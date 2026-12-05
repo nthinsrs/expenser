@@ -96,3 +96,29 @@ SELECT value FROM setting WHERE key = ? AND deleted = 0;
 upsertSetting:
 INSERT INTO setting (id, key, value, updated_at, deleted) VALUES (?, ?, ?, ?, 0)
 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, deleted = 0;
+
+-- Milestone 2
+
+setCategorySortOrder:
+UPDATE category SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id;
+
+allEntries:
+SELECT * FROM entry WHERE deleted = 0 ORDER BY date DESC, updated_at DESC;
+
+-- Keeps tombstones: a generated occurrence the user deleted is never brought back.
+insertEntryIfAbsent:
+INSERT OR IGNORE INTO entry (id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0);
+
+allRecurring:
+SELECT * FROM recurring WHERE deleted = 0 ORDER BY paused, description;
+
+recurringById:
+SELECT * FROM recurring WHERE id = ? AND deleted = 0;
+
+upsertRecurring:
+INSERT OR REPLACE INTO recurring (id, amount_cents, kind, category_id, description, rule, start_date, end_date, paused, updated_at, deleted)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0);
+
+softDeleteRecurring:
+UPDATE recurring SET deleted = 1, updated_at = :updatedAt WHERE id = :id;

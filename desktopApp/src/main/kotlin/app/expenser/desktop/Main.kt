@@ -1,6 +1,9 @@
 package app.expenser.desktop
 
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import org.jetbrains.skia.Image
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -15,6 +18,10 @@ import app.expenser.data.createDesktopDatabase
 import app.expenser.ui.App
 import app.expenser.ui.Navigator
 
+private val appIcon: BitmapPainter? = Thread.currentThread().contextClassLoader
+    .getResourceAsStream("expenser.png")
+    ?.use { BitmapPainter(Image.makeFromEncoded(it.readAllBytes()).toComposeImageBitmap()) }
+
 fun main() {
     val repository = ExpenserRepository(createDesktopDatabase())
     application {
@@ -22,12 +29,13 @@ fun main() {
         Window(
             onCloseRequest = ::exitApplication,
             title = "Expenser",
+            icon = appIcon,
             state = rememberWindowState(size = DpSize(480.dp, 900.dp)),
             onPreviewKeyEvent = {
                 if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) navigator.back() else false
             },
         ) {
-            App(repository, navigator)
+            App(repository, navigator, appVersion = System.getProperty("expenser.version").orEmpty())
         }
     }
 }

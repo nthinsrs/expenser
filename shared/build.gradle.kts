@@ -41,11 +41,14 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             api(libs.kotlinx.datetime)
             implementation(libs.sqldelight.coroutines)
+            implementation(libs.lifecycle.runtime.compose)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
         androidMain.dependencies {
+            implementation(libs.androidx.biometric)
+            implementation(libs.androidx.fragment)
             implementation(libs.sqldelight.android)
             implementation(libs.androidx.activity.compose)
             implementation(libs.kotlinx.coroutines.android)

@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +59,10 @@ import app.expenser.domain.MonthSummary
 import app.expenser.domain.Tone
 import app.expenser.resources.Res
 import app.expenser.resources.add_entry
+import app.expenser.resources.all_entries
+import app.expenser.resources.settings
+import app.expenser.resources.overall_budget
+import app.expenser.domain.BudgetStatus
 import app.expenser.resources.by_category
 import app.expenser.resources.income
 import app.expenser.resources.income_sources
@@ -80,6 +86,8 @@ fun MonthScreen(
     onMonthChange: (MonthKey) -> Unit,
     onAdd: () -> Unit,
     onOpenCategory: (String) -> Unit,
+    onSearch: () -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     val anchor = remember { MonthKey.of(today()) }
     val pager = rememberPagerState(initialPage = PAGE_ORIGIN + anchor.monthsUntil(month)) { PAGE_COUNT }
@@ -109,6 +117,8 @@ fun MonthScreen(
                 onPrevious = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
                 onNext = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
                 onToday = { scope.launch { pager.animateScrollToPage(PAGE_ORIGIN) } },
+                onSearch = onSearch,
+                onSettings = onSettings,
             )
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
                 val pageMonth = anchor.plus(page - PAGE_ORIGIN)
@@ -119,9 +129,17 @@ fun MonthScreen(
 }
 
 @Composable
-private fun MonthSwitcher(month: MonthKey, isCurrent: Boolean, onPrevious: () -> Unit, onNext: () -> Unit, onToday: () -> Unit) {
+private fun MonthSwitcher(
+    month: MonthKey,
+    isCurrent: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onToday: () -> Unit,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onPrevious) {
@@ -133,12 +151,15 @@ private fun MonthSwitcher(month: MonthKey, isCurrent: Boolean, onPrevious: () ->
                     monthTitle(month),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
                 )
             }
         }
         IconButton(onClick = onNext) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.next_month))
         }
+        IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, stringResource(Res.string.all_entries)) }
+        IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(Res.string.settings)) }
     }
 }
 
@@ -150,6 +171,7 @@ private fun MonthPage(
     onOpenCategory: (String) -> Unit,
 ) {
     val categories by repository.categories.collectAsState(initial = emptyList())
+    val overall by repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY).collectAsState(initial = null)
     val entriesFlow = remember(month) { repository.entriesForMonth(month) }
     val entries by entriesFlow.collectAsState(initial = null)
     val summary = remember(categories, entries) {
@@ -163,7 +185,7 @@ private fun MonthPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (summary == null) return@LazyColumn
-        item("hero") { HeroCard(summary, Modifier.widthIn(max = 640.dp)) }
+        item("hero") { HeroCard(summary, overall?.toLongOrNull()?.takeIf { it > 0 }, Modifier.widthIn(max = 640.dp)) }
         val visibleRows = summary.expenseRows
         if (visibleRows.isNotEmpty()) {
             item("categories") {
@@ -201,7 +223,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun HeroCard(summary: MonthSummary, modifier: Modifier = Modifier) {
+private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, modifier: Modifier = Modifier) {
     val slices = summary.expenseRows.filter { it.totalCents > 0 }
         .map { DonutSlice(it.category.id, it.totalCents, it.category.color) }
     SectionCard(modifier) {
@@ -254,6 +276,16 @@ private fun HeroCard(summary: MonthSummary, modifier: Modifier = Modifier) {
                     )
                 }
             }
+        }
+        if (overallBudgetCents != null) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(Res.string.overall_budget),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+            BudgetBar(BudgetStatus(summary.spentCents, overallBudgetCents))
         }
     }
 }

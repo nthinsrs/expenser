@@ -143,7 +143,7 @@ fun categoryIcon(key: String): ImageVector = when (key) {
     "other" -> Icons.Rounded.MoreHoriz
     "pay" -> Icons.Rounded.Payments
     "other_income" -> Icons.Rounded.Savings
-    else -> Icons.AutoMirrored.Rounded.Label
+    else -> extraCategoryIcon(key) ?: Icons.AutoMirrored.Rounded.Label
 }
 
 val Category.color: Color get() = Color(colour)
@@ -272,4 +272,19 @@ fun BudgetBar(status: BudgetStatus, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** Categories that can be chosen for a new entry: right kind, not archived, parent not archived. */
+fun pickableCategories(all: List<Category>, kind: app.expenser.domain.Kind): List<Category> {
+    val byId = all.associateBy { it.id }
+    return all.filter { c ->
+        c.kind == kind && !c.archived && (c.parentId == null || byId[c.parentId]?.archived == false)
+    }
+}
+
+/** Resolves category names outside composition (CSV export, search), translating built-in names. */
+@Composable
+fun categoryNameResolver(): (Category) -> String {
+    val translated = builtinNames.mapValues { stringResource(it.value) }
+    return remember(translated) { { c: Category -> if (c.name.startsWith("@")) translated[c.name.drop(1)] ?: c.name.drop(1) else c.name } }
 }

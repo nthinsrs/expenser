@@ -224,7 +224,7 @@ fun EntryScreen(
                 AmountDisplay(expression, amount, kind)
 
                 CategoryPicker(
-                    categories = categories.filter { it.kind == kind && !it.archived },
+                    categories = pickableCategories(categories, kind),
                     selectedId = categoryId,
                     openParentId = openParentId,
                     onOpenParent = { openParentId = it },
@@ -326,7 +326,7 @@ private fun AmountDisplay(expression: String, amount: Long?, kind: Kind) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CategoryPicker(
+internal fun CategoryPicker(
     categories: List<Category>,
     selectedId: String?,
     openParentId: String?,

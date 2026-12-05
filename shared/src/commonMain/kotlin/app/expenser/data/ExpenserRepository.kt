@@ -2,6 +2,10 @@ package app.expenser.data
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOneOrNull
+import app.expenser.domain.Recurrence
+import app.expenser.domain.RecurrenceRule
+import app.expenser.domain.Recurring
 import app.expenser.db.ExpenserDatabase
 import app.expenser.domain.Category
 import app.expenser.domain.Entry
@@ -18,6 +22,7 @@ import kotlin.time.Clock
 import kotlin.uuid.Uuid
 import app.expenser.db.Category as CategoryRow
 import app.expenser.db.Entry as EntryRow
+import app.expenser.db.Recurring as RecurringRow
 
 class ExpenserRepository(
     private val db: ExpenserDatabase,
@@ -92,8 +97,71 @@ class ExpenserRepository(
         )
     }
 
+
+    // ---- Milestone 2 ----
+
+    val allEntries: Flow<List<Entry>> =
+        q.allEntries().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
+
+    val recurring: Flow<List<Recurring>> =
+        q.allRecurring().asFlow().mapToList(io).map { rows -> rows.mapNotNull { it.toDomain() } }
+
+    fun settingFlow(key: String): Flow<String?> = q.settingValue(key).asFlow().mapToOneOrNull(io)
+
+    suspend fun recurringById(id: String): Recurring? = withContext(io) {
+        q.recurringById(id).executeAsOneOrNull()?.toDomain()
+    }
+
+    /** Creates or updates a category (also used to archive and to set its budget). */
+    suspend fun saveCategory(c: Category) = withContext(io) {
+        q.upsertCategory(
+            c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(),
+            c.archived, c.monthlyBudgetCents, now(), false,
+        )
+    }
+
+    /** Persists a new order for sibling categories (index = sort order). */
+    suspend fun reorderCategories(idsInOrder: List<String>) = withContext(io) {
+        val t = now()
+        db.transaction { idsInOrder.forEachIndexed { i, id -> q.setCategorySortOrder(i.toLong(), t, id) } }
+    }
+
+    suspend fun saveRecurring(r: Recurring, today: LocalDate) = withContext(io) {
+        q.upsertRecurring(
+            r.id, r.amountCents, r.kind.dbValue, r.categoryId, r.description.trim(), r.rule.encode(),
+            r.startDate.toString(), r.endDate?.toString(), r.paused, now(),
+        )
+        generateRecurring(today)
+    }
+
+    suspend fun deleteRecurring(id: String) = withContext(io) { q.softDeleteRecurring(updatedAt = now(), id = id) }
+
+    /**
+     * Creates any occurrences that are due up to [today]. Ids are UUID v5 of recurring id + date,
+     * so running this again (or on another device) never duplicates, and deleted occurrences stay deleted.
+     */
+    suspend fun generateRecurring(today: LocalDate): Int = withContext(io) {
+        val rules = q.allRecurring().executeAsList().mapNotNull { it.toDomain() }
+        var created = 0
+        db.transaction {
+            val t = now()
+            rules.forEach { r ->
+                Recurrence.dueEntries(r, today).forEach { e ->
+                    q.insertEntryIfAbsent(
+                        e.id, e.amountCents, e.kind.dbValue, e.categoryId, e.description, e.date.toString(), e.recurringId, t,
+                    )
+                    created++
+                }
+            }
+        }
+        created
+    }
+
+    suspend fun allEntriesOnce(): List<Entry> = withContext(io) { q.allEntries().executeAsList().map { it.toDomain() } }
     companion object {
         const val SEED_KEY = "seed.version"
+        const val OVERALL_BUDGET_KEY = "budget.overall_cents"
+        const val LOCK_KEY = "lock.enabled"
         fun newId(): String = Uuid.random().toString()
     }
 }
@@ -119,3 +187,18 @@ private fun EntryRow.toDomain() = Entry(
     date = LocalDate.parse(date),
     recurringId = recurring_id,
 )
+
+private fun RecurringRow.toDomain(): Recurring? {
+    val parsed = RecurrenceRule.parse(rule) ?: return null
+    return Recurring(
+        id = id,
+        amountCents = amount_cents,
+        kind = Kind.fromDb(kind),
+        categoryId = category_id,
+        description = description,
+        rule = parsed,
+        startDate = LocalDate.parse(start_date),
+        endDate = end_date?.let(LocalDate::parse),
+        paused = paused,
+    )
+}

@@ -25,10 +25,25 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "app.expenser.desktop.MainKt"
+        jvmArgs += "-Dexpenser.version=${libs.versions.app.version.get()}"
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "Expenser"
-            packageVersion = "0.1.0"
+            packageVersion = libs.versions.app.version.get()
+            description = "Expense and income tracker"
+            vendor = "Expenser"
+            modules("java.sql", "jdk.unsupported")
+            windows {
+                iconFile.set(project.file("icons/expenser.ico"))
+                // Fixed so later MSIs upgrade this install in place.
+                upgradeUuid = "18336c95-d092-4f43-8668-d0b54d420f1a"
+                menuGroup = "Expenser"
+                shortcut = true
+                menu = true
+                // Per-user install: no administrator rights needed.
+                perUserInstall = true
+                dirChooser = false
+            }
         }
     }
 }

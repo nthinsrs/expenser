@@ -74,3 +74,9 @@ object Money {
     fun percent(part: Long, total: Long): Int =
         if (total <= 0L) 0 else divRound(part * 100, total).toInt()
 }
+
+/** True when [query] looks like an amount and matches [cents] ("12.5", "12,50", "12"). */
+fun Money.plainMatch(cents: Long, query: String): Boolean {
+    val parsed = parseCents(query) ?: return false
+    return parsed == cents || (!query.contains('.') && !query.contains(',') && parsed / 100 == cents / 100)
+}
