@@ -1,0 +1,126 @@
+package app.expenser.domain
+
+/** Colour signal for amounts and bars. */
+enum class Tone { NORMAL, WARNING, DANGER }
+
+data class BudgetStatus(val spentCents: Long, val budgetCents: Long) {
+    /** Fraction used, may exceed 1. */
+    val fraction: Float get() = if (budgetCents <= 0) 0f else spentCents.toFloat() / budgetCents.toFloat()
+
+    /** Amber from 80% used, red only when over the budget. */
+    val tone: Tone
+        get() = when {
+            spentCents > budgetCents -> Tone.DANGER
+            spentCents * 10 >= budgetCents * 8 -> Tone.WARNING
+            else -> Tone.NORMAL
+        }
+
+    val remainingCents: Long get() = budgetCents - spentCents
+}
+
+/** One top-level category in a month, with its sub-categories rolled up into it. */
+data class CategoryTotal(
+    val category: Category,
+    val totalCents: Long,
+    /** Whole percent of the month's total for the same kind. */
+    val percentOfMonth: Int,
+    val entryCount: Int,
+    val budget: BudgetStatus?,
+)
+
+/** What the month header is allowed to show. */
+sealed interface Headline {
+    val spentCents: Long
+
+    /** No income recorded this month: show spending only. Never a balance, never a negative number. */
+    data class SpentOnly(override val spentCents: Long) : Headline
+
+    /** Income recorded: show income, spent and what is left. */
+    data class WithIncome(
+        val incomeCents: Long,
+        override val spentCents: Long,
+    ) : Headline {
+        val leftCents: Long get() = incomeCents - spentCents
+
+        /** Amber when below 10% of income, red only when negative. */
+        val leftTone: Tone
+            get() = when {
+                leftCents < 0 -> Tone.DANGER
+                leftCents * 10 < incomeCents -> Tone.WARNING
+                else -> Tone.NORMAL
+            }
+    }
+
+    companion object {
+        fun of(spentCents: Long, incomeCents: Long, hasIncomeEntries: Boolean): Headline =
+            if (!hasIncomeEntries) SpentOnly(spentCents) else WithIncome(incomeCents, spentCents)
+    }
+}
+
+data class MonthSummary(
+    val spentCents: Long,
+    val incomeCents: Long,
+    val hasIncome: Boolean,
+    val expenseRows: List<CategoryTotal>,
+    val incomeRows: List<CategoryTotal>,
+) {
+    val headline: Headline get() = Headline.of(spentCents, incomeCents, hasIncome)
+}
+
+object MonthAggregator {
+
+    /** The top-level category id an entry rolls up into. */
+    fun rootId(categoryId: String, byId: Map<String, Category>): String =
+        byId[categoryId]?.parentId?.takeIf { byId.containsKey(it) } ?: categoryId
+
+    /**
+     * Aggregates one month. [entries] must already be limited to the month and exclude deleted rows.
+     * Sub-category totals roll up into their parent. Income never counts toward budgets.
+     */
+    fun summarize(categories: List<Category>, entries: List<Entry>): MonthSummary {
+        val byId = categories.associateBy { it.id }
+        val expenses = entries.filter { it.kind == Kind.EXPENSE }
+        val incomes = entries.filter { it.kind == Kind.INCOME }
+        val spent = expenses.sumOf { it.amountCents }
+        val income = incomes.sumOf { it.amountCents }
+
+        val expenseRows = rows(expenses, spent, byId, Kind.EXPENSE, includeBudgetedEmpty = categories)
+        val incomeRows = rows(incomes, income, byId, Kind.INCOME, includeBudgetedEmpty = emptyList())
+        return MonthSummary(spent, income, incomes.isNotEmpty(), expenseRows, incomeRows)
+    }
+
+    private fun rows(
+        entries: List<Entry>,
+        monthTotal: Long,
+        byId: Map<String, Category>,
+        kind: Kind,
+        includeBudgetedEmpty: List<Category>,
+    ): List<CategoryTotal> {
+        val grouped = entries.groupBy { rootId(it.categoryId, byId) }
+        val budgetedIds = includeBudgetedEmpty
+            .filter { it.kind == kind && it.parentId == null && !it.archived && it.monthlyBudgetCents != null }
+            .map { it.id }
+        val ids = (grouped.keys + budgetedIds).distinct()
+        return ids.map { id ->
+            val list = grouped[id].orEmpty()
+            val total = list.sumOf { it.amountCents }
+            val category = byId[id] ?: Category(id, "?", null, kind, 0xFF9E9E9E, "other")
+            val budgetCents = if (kind == Kind.EXPENSE) category.monthlyBudgetCents else null
+            CategoryTotal(
+                category = category,
+                totalCents = total,
+                percentOfMonth = Money.percent(total, monthTotal),
+                entryCount = list.size,
+                budget = budgetCents?.let { BudgetStatus(total, it) },
+            )
+        }.sortedWith(compareByDescending<CategoryTotal> { it.totalCents }.thenBy { it.category.sortOrder })
+    }
+
+    /** Entries of one top-level category (and its sub-categories) in a month, newest first. */
+    fun entriesForRoot(rootId: String, categories: List<Category>, entries: List<Entry>): List<Entry> {
+        val byId = categories.associateBy { it.id }
+        return entries
+            .filter { rootId(it.categoryId, byId) == rootId }
+            .sortedByDescending { it.date }
+    }
+}

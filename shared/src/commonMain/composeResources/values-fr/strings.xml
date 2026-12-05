@@ -1,0 +1,69 @@
+<resources>
+    <string name="app_name">Expenser</string>
+    <string name="spent_this_month">Dépensé ce mois-ci</string>
+    <string name="income">Revenus</string>
+    <string name="spent">Dépensé</string>
+    <string name="left">Reste</string>
+    <string name="by_category">Par catégorie</string>
+    <string name="income_sources">Revenus</string>
+    <string name="percent_of_month">%1$s % du mois</string>
+    <string name="budget_of">%1$s sur %2$s</string>
+    <string name="budget_over">%1$s de dépassement</string>
+    <string name="budget_left">Reste %1$s</string>
+    <string name="no_expenses_title">Aucune dépense pour l’instant</string>
+    <string name="no_expenses_body">Touchez + pour ajouter votre première dépense du mois.</string>
+    <string name="add_entry">Ajouter une entrée</string>
+    <string name="new_entry">Nouvelle entrée</string>
+    <string name="edit_entry">Modifier l’entrée</string>
+    <string name="expense">Dépense</string>
+    <string name="income_kind">Revenu</string>
+    <string name="category">Catégorie</string>
+    <string name="description">Description</string>
+    <string name="description_hint">C’était pour quoi?</string>
+    <string name="date">Date</string>
+    <string name="today">Aujourd’hui</string>
+    <string name="yesterday">Hier</string>
+    <string name="save">Enregistrer</string>
+    <string name="delete">Supprimer</string>
+    <string name="cancel">Annuler</string>
+    <string name="ok">OK</string>
+    <string name="back">Retour</string>
+    <string name="close">Fermer</string>
+    <string name="delete_title">Supprimer cette entrée?</string>
+    <string name="delete_body">Elle sera retirée de vos mois et de vos totaux.</string>
+    <string name="general">Général</string>
+    <string name="all_categories">Toutes les catégories</string>
+    <plurals name="entries_count">
+        <item quantity="one">%1$s entrée</item>
+        <item quantity="other">%1$s entrées</item>
+    </plurals>
+    <string name="no_entries">Aucune entrée ce mois-ci.</string>
+    <string name="total">Total</string>
+    <string name="budget">Budget</string>
+    <string name="previous_month">Mois précédent</string>
+    <string name="next_month">Mois suivant</string>
+    <string name="this_month">Ce mois-ci</string>
+    <string name="choose_category">Choisissez une catégorie</string>
+    <string name="sum_preview">= %1$s</string>
+    <string-array name="months">
+        <item>janvier</item><item>février</item><item>mars</item><item>avril</item>
+        <item>mai</item><item>juin</item><item>juillet</item><item>août</item>
+        <item>septembre</item><item>octobre</item><item>novembre</item><item>décembre</item>
+    </string-array>
+    <string name="cat_groceries">Épicerie</string>
+    <string name="cat_restaurants">Restaurants</string>
+    <string name="cat_coffee">Café</string>
+    <string name="cat_transport">Transport</string>
+    <string name="cat_fuel">Essence</string>
+    <string name="cat_transit">Transport en commun</string>
+    <string name="cat_parking">Stationnement</string>
+    <string name="cat_housing">Logement</string>
+    <string name="cat_utilities">Services publics</string>
+    <string name="cat_health">Santé</string>
+    <string name="cat_entertainment">Divertissement</string>
+    <string name="cat_shopping">Magasinage</string>
+    <string name="cat_subscriptions">Abonnements</string>
+    <string name="cat_other">Autre</string>
+    <string name="cat_pay">Paie</string>
+    <string name="cat_other_income">Autres revenus</string>
+</resources>

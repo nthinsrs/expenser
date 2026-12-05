@@ -1,0 +1,98 @@
+-- Every synced table carries: id (UUID text), updated_at (UTC epoch ms), deleted (tombstone).
+-- Money is stored as integer cents. Entry dates are local calendar dates, YYYY-MM-DD.
+
+CREATE TABLE category (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    parent_id TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    colour INTEGER NOT NULL,
+    icon TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    monthly_budget_cents INTEGER,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE TABLE entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    category_id TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    date TEXT NOT NULL,
+    recurring_id TEXT,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX entry_date ON entry(date);
+CREATE INDEX entry_category ON entry(category_id);
+
+CREATE TABLE recurring (
+    id TEXT NOT NULL PRIMARY KEY,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    category_id TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    rule TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT,
+    paused INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE TABLE setting (
+    id TEXT NOT NULL PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+-- Categories
+
+allCategories:
+SELECT * FROM category WHERE deleted = 0 ORDER BY sort_order, name;
+
+upsertCategory:
+INSERT OR REPLACE INTO category (id, name, parent_id, kind, colour, icon, sort_order, archived, monthly_budget_cents, updated_at, deleted)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+countCategories:
+SELECT COUNT(*) FROM category;
+
+-- Entries
+
+entriesBetween:
+SELECT * FROM entry
+WHERE deleted = 0 AND date >= :startDate AND date <= :endDate
+ORDER BY date DESC, updated_at DESC;
+
+entryById:
+SELECT * FROM entry WHERE id = ?;
+
+upsertEntry:
+INSERT OR REPLACE INTO entry (id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeleteEntry:
+UPDATE entry SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+descriptionSuggestions:
+SELECT description FROM entry
+WHERE deleted = 0 AND category_id = :categoryId AND description != '' AND description LIKE :prefix || '%'
+GROUP BY description
+ORDER BY COUNT(*) DESC, MAX(date) DESC
+LIMIT 8;
+
+-- Settings
+
+settingValue:
+SELECT value FROM setting WHERE key = ? AND deleted = 0;
+
+upsertSetting:
+INSERT INTO setting (id, key, value, updated_at, deleted) VALUES (?, ?, ?, ?, 0)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, deleted = 0;

@@ -1,0 +1,69 @@
+<resources>
+    <string name="app_name">Expenser</string>
+    <string name="spent_this_month">Spent this month</string>
+    <string name="income">Income</string>
+    <string name="spent">Spent</string>
+    <string name="left">Left</string>
+    <string name="by_category">By category</string>
+    <string name="income_sources">Income</string>
+    <string name="percent_of_month">%1$s% of month</string>
+    <string name="budget_of">%1$s of %2$s</string>
+    <string name="budget_over">%1$s over</string>
+    <string name="budget_left">%1$s left</string>
+    <string name="no_expenses_title">Nothing spent yet</string>
+    <string name="no_expenses_body">Tap + to add your first expense of the month.</string>
+    <string name="add_entry">Add entry</string>
+    <string name="new_entry">New entry</string>
+    <string name="edit_entry">Edit entry</string>
+    <string name="expense">Expense</string>
+    <string name="income_kind">Income</string>
+    <string name="category">Category</string>
+    <string name="description">Description</string>
+    <string name="description_hint">What was it for?</string>
+    <string name="date">Date</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="delete_title">Delete this entry?</string>
+    <string name="delete_body">It will be removed from your months and totals.</string>
+    <string name="general">General</string>
+    <string name="all_categories">All categories</string>
+    <plurals name="entries_count">
+        <item quantity="one">%1$s entry</item>
+        <item quantity="other">%1$s entries</item>
+    </plurals>
+    <string name="no_entries">No entries this month.</string>
+    <string name="total">Total</string>
+    <string name="budget">Budget</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+    <string name="this_month">This month</string>
+    <string name="choose_category">Choose a category</string>
+    <string name="sum_preview">= %1$s</string>
+    <string-array name="months">
+        <item>January</item><item>February</item><item>March</item><item>April</item>
+        <item>May</item><item>June</item><item>July</item><item>August</item>
+        <item>September</item><item>October</item><item>November</item><item>December</item>
+    </string-array>
+    <string name="cat_groceries">Groceries</string>
+    <string name="cat_restaurants">Restaurants</string>
+    <string name="cat_coffee">Coffee</string>
+    <string name="cat_transport">Transport</string>
+    <string name="cat_fuel">Fuel</string>
+    <string name="cat_transit">Public transit</string>
+    <string name="cat_parking">Parking</string>
+    <string name="cat_housing">Housing</string>
+    <string name="cat_utilities">Utilities</string>
+    <string name="cat_health">Health</string>
+    <string name="cat_entertainment">Entertainment</string>
+    <string name="cat_shopping">Shopping</string>
+    <string name="cat_subscriptions">Subscriptions</string>
+    <string name="cat_other">Other</string>
+    <string name="cat_pay">Pay</string>
+    <string name="cat_other_income">Other income</string>
+</resources>
