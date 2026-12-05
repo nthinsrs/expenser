@@ -142,7 +142,11 @@ fun CategoryScreen(
                     }
                     entries.forEachIndexed { i, e ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        EntryRow(e, subName = byId[e.categoryId]?.takeIf { it.id != rootId }?.displayName()) { onOpenEntry(e.id) }
+                        EntryRow(
+                            e,
+                            subName = byId[e.categoryId]?.takeIf { it.id != rootId }?.displayName(),
+                            rootName = root?.displayName() ?: "",
+                        ) { onOpenEntry(e.id) }
                     }
                 }
             }
@@ -151,14 +155,14 @@ fun CategoryScreen(
 }
 
 @Composable
-private fun EntryRow(entry: Entry, subName: String?, onClick: () -> Unit) {
+private fun EntryRow(entry: Entry, subName: String?, rootName: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                entry.description.ifBlank { subName ?: "—" },
+                entry.description.ifBlank { subName ?: rootName },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
