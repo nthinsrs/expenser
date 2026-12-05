@@ -1,6 +1,27 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+}
+
+/**
+ * Release signing is read from a properties file that never enters git. Its location comes from
+ * `expenser.signing.file` in local.properties (or the EXPENSER_SIGNING_FILE environment variable).
+ * The file holds storeFile (relative to the file itself), storePassword, keyAlias and keyPassword.
+ * Without it, release builds are left unsigned.
+ */
+val releaseSigning: Properties? = run {
+    val local = Properties().apply {
+        rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
+    }
+    val path = local.getProperty("expenser.signing.file") ?: System.getenv("EXPENSER_SIGNING_FILE")
+    path?.let(::File)?.takeIf { it.exists() }?.let { f ->
+        Properties().apply {
+            f.reader().use { load(it) }
+            setProperty("storeFile", f.parentFile.resolve(getProperty("storeFile")).absolutePath)
+        }
+    }
 }
 
 android {
@@ -26,10 +47,23 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        releaseSigning?.let { p ->
+            create("release") {
+                storeFile = file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }
