@@ -57,6 +57,11 @@ import app.expenser.domain.MonthAggregator
 import app.expenser.domain.MonthKey
 import app.expenser.domain.MonthSummary
 import app.expenser.domain.Tone
+import app.expenser.domain.UpdateInfo
+import app.expenser.resources.update_banner
+import app.expenser.resources.update_download
+import app.expenser.resources.update_later
+import androidx.compose.ui.platform.LocalUriHandler
 import app.expenser.resources.Res
 import app.expenser.resources.add_entry
 import app.expenser.resources.all_entries
@@ -88,6 +93,8 @@ fun MonthScreen(
     onOpenCategory: (String) -> Unit,
     onSearch: () -> Unit = {},
     onSettings: () -> Unit = {},
+    update: UpdateInfo? = null,
+    onDismissUpdate: () -> Unit = {},
 ) {
     val anchor = remember { MonthKey.of(today()) }
     val pager = rememberPagerState(initialPage = PAGE_ORIGIN + anchor.monthsUntil(month)) { PAGE_COUNT }
@@ -120,6 +127,7 @@ fun MonthScreen(
                 onSearch = onSearch,
                 onSettings = onSettings,
             )
+            if (update != null) UpdateBanner(update, onDismissUpdate)
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
                 val pageMonth = anchor.plus(page - PAGE_ORIGIN)
                 MonthPage(repository, pageMonth, padding.calculateBottomPadding(), onOpenCategory)
@@ -352,3 +360,28 @@ private fun CategoryRow(row: CategoryTotal, showPercent: Boolean = true, onClick
     }
 }
 
+
+@Composable
+private fun UpdateBanner(update: UpdateInfo, onDismiss: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(Res.string.update_banner, update.version),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.update_later)) }
+                TextButton(onClick = { uriHandler.openUri(if (isAndroid) update.apkUrl else update.msiUrl) }) {
+                    Text(stringResource(Res.string.update_download))
+                }
+            }
+        }
+    }
+}

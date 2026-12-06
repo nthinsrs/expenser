@@ -162,6 +162,7 @@ class ExpenserRepository(
         const val SEED_KEY = "seed.version"
         const val OVERALL_BUDGET_KEY = "budget.overall_cents"
         const val LOCK_KEY = "lock.enabled"
+        const val UPDATE_AUTO_KEY = "update.auto"
         fun newId(): String = Uuid.random().toString()
     }
 }

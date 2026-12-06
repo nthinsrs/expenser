@@ -44,6 +44,20 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Csv
 import app.expenser.domain.Keypad
 import app.expenser.domain.Money
+import app.expenser.domain.UpdateInfo
+import app.expenser.data.UpdateChecker
+import app.expenser.data.UpdateResult
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.ui.platform.LocalUriHandler
+import app.expenser.resources.updates_section
+import app.expenser.resources.check_updates
+import app.expenser.resources.update_checking
+import app.expenser.resources.update_latest
+import app.expenser.resources.update_failed
+import app.expenser.resources.update_available
+import app.expenser.resources.update_auto
+import app.expenser.resources.update_auto_hint
 import app.expenser.resources.Res
 import app.expenser.resources.app_lock
 import app.expenser.resources.app_lock_hint_android
@@ -78,6 +92,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onCategories: () -> Unit,
     onRecurring: () -> Unit,
+    onUpdateFound: (UpdateInfo) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -85,6 +100,10 @@ fun SettingsScreen(
     val authenticator = rememberAuthenticator()
     val overall by repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY).collectAsState(initial = null)
     val lockOn by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = null)
+    val autoUpdate by repository.settingFlow(ExpenserRepository.UPDATE_AUTO_KEY).collectAsState(initial = null)
+    var checkState by remember { mutableStateOf<UpdateResult?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
     var editBudget by remember { mutableStateOf(false) }
     var lockAvailable by remember { mutableStateOf<Boolean?>(null) }
     val categories by repository.categories.collectAsState(initial = emptyList())
@@ -172,6 +191,46 @@ fun SettingsScreen(
                                 if (ok) scope.launch { repository.putSetting(ExpenserRepository.LOCK_KEY, if (enabled) "0" else "1") }
                             }
                         },
+                    )
+                }
+            }
+            item("updates") {
+                SectionCard(Modifier.widthIn(max = 640.dp)) {
+                    SectionLabel(stringResource(Res.string.updates_section))
+                    val result = checkState
+                    NavRow(
+                        stringResource(Res.string.check_updates),
+                        subtitle = when {
+                            checking -> stringResource(Res.string.update_checking)
+                            result is UpdateResult.Available -> stringResource(Res.string.update_available, result.info.version)
+                            result == UpdateResult.UpToDate -> stringResource(Res.string.update_latest)
+                            result == UpdateResult.Failed -> stringResource(Res.string.update_failed)
+                            else -> null
+                        },
+                        leading = { SettingIcon(Icons.Rounded.SystemUpdate) },
+                        onClick = {
+                            if (checking) return@NavRow
+                            if (result is UpdateResult.Available) {
+                                uriHandler.openUri(if (isAndroid) result.info.apkUrl else result.info.msiUrl)
+                                return@NavRow
+                            }
+                            checking = true
+                            scope.launch {
+                                val r = UpdateChecker.check(appVersion)
+                                checkState = r
+                                checking = false
+                                if (r is UpdateResult.Available) onUpdateFound(r.info)
+                            }
+                        },
+                    )
+                    Divider()
+                    val auto = autoUpdate != "0"
+                    NavRow(
+                        stringResource(Res.string.update_auto),
+                        subtitle = stringResource(Res.string.update_auto_hint),
+                        leading = { SettingIcon(Icons.Rounded.Sync) },
+                        trailing = { Switch(checked = auto, onCheckedChange = null) },
+                        onClick = { scope.launch { repository.putSetting(ExpenserRepository.UPDATE_AUTO_KEY, if (auto) "0" else "1") } },
                     )
                 }
             }

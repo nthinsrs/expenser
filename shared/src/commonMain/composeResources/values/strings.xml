@@ -112,6 +112,17 @@
     <string name="unlock">Unlock</string>
     <string name="unlock_title">Unlock Expenser</string>
     <string name="locked">Expenser is locked</string>
+    <string name="updates_section">Updates</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">You have the latest version.</string>
+    <string name="update_failed">Couldn’t check for updates. Try again later.</string>
+    <string name="update_available">Version %1$s is available. Tap to download.</string>
+    <string name="update_auto">Check automatically</string>
+    <string name="update_auto_hint">Once when the app opens. Only contacts GitHub.</string>
+    <string name="update_banner">Expenser %1$s is available</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
     <string name="version">Version %1$s</string>
     <string name="data_section">Data</string>
     <string name="security_section">Security</string>

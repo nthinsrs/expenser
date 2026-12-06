@@ -19,6 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.expenser.data.ExpenserRepository
+import app.expenser.data.UpdateChecker
+import app.expenser.data.UpdateResult
+import app.expenser.domain.UpdateInfo
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import androidx.compose.runtime.DisposableEffect
@@ -84,6 +87,14 @@ fun App(
     var locked by remember { mutableStateOf<Boolean?>(null) }
     var stoppedAt by remember { mutableStateOf<Long?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateDismissed by remember { mutableStateOf(false) }
+
+    // Optional update check, once per app start. The only network request the app makes.
+    LaunchedEffect(appVersion) {
+        if (appVersion.isEmpty() || repository.setting(ExpenserRepository.UPDATE_AUTO_KEY) == "0") return@LaunchedEffect
+        (UpdateChecker.check(appVersion) as? UpdateResult.Available)?.let { update = it.info }
+    }
 
     LaunchedEffect(Unit) {
         repository.seedIfNeeded()
@@ -116,7 +127,12 @@ fun App(
         when (locked) {
             null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {}
             true -> LockScreen(onUnlocked = { locked = false })
-            false -> AppContent(repository, navigator, appVersion)
+            false -> AppContent(
+                repository, navigator, appVersion,
+                update = update.takeUnless { updateDismissed },
+                onUpdateFound = { update = it; updateDismissed = false },
+                onDismissUpdate = { updateDismissed = true },
+            )
         }
     }
 }
@@ -126,7 +142,14 @@ private const val LOADING = "\u0000loading"
 private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 
 @Composable
-private fun AppContent(repository: ExpenserRepository, navigator: Navigator, appVersion: String) {
+private fun AppContent(
+    repository: ExpenserRepository,
+    navigator: Navigator,
+    appVersion: String,
+    update: UpdateInfo?,
+    onUpdateFound: (UpdateInfo) -> Unit,
+    onDismissUpdate: () -> Unit,
+) {
     PlatformBackHandler(enabled = navigator.canGoBack) { navigator.back() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AnimatedContent(
@@ -148,6 +171,8 @@ private fun AppContent(repository: ExpenserRepository, navigator: Navigator, app
                     onOpenCategory = { navigator.push(Screen.CategoryDetail(it, navigator.month)) },
                     onSearch = { navigator.push(Screen.AllEntries) },
                     onSettings = { navigator.push(Screen.Settings) },
+                    update = update,
+                    onDismissUpdate = onDismissUpdate,
                 )
                 is Screen.Edit -> EntryScreen(repository, screen.entryId, screen.presetCategoryId, onDone = back)
                 is Screen.CategoryDetail -> CategoryScreen(
@@ -164,6 +189,7 @@ private fun AppContent(repository: ExpenserRepository, navigator: Navigator, app
                     onBack = back,
                     onCategories = { navigator.push(Screen.Categories) },
                     onRecurring = { navigator.push(Screen.RecurringList) },
+                    onUpdateFound = onUpdateFound,
                 )
                 Screen.Categories -> CategoriesScreen(repository, onBack = back) { id, kind, parent ->
                     navigator.push(Screen.CategoryEdit(id, kind, parent))
