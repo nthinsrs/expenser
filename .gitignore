@@ -29,6 +29,3 @@ release-signing.*
 *.env
 secrets.properties
 google-services.json
-
-# Local Claude Code settings
-.claude/settings.local.json

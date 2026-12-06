@@ -40,3 +40,20 @@ Requires JDK 17+ and the Android SDK (compile SDK 37.2).
 ## Toolchain
 
 Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · Gradle 9.9.3 · SQLDelight 2.4.1
+
+## Security and privacy
+
+- All data stays on the device in a local SQLite database: the app's private storage on Android, `%APPDATA%\Expenser` on Windows. There is no account, no sync and no analytics.
+- The database is not encrypted. The optional app lock (biometrics or screen lock on Android, Windows Hello on Windows) only hides the app's screens; it does not protect the database file from someone with access to the device or user account.
+- On Android, data is excluded from cloud backups. A direct device-to-device transfer when setting up a new phone still copies it. Use CSV export to keep your own copy.
+- The only network access is the optional update check, which downloads a manifest from GitHub and accepts it only if its ECDSA signature matches the public key built into the app. Builds from a fork cannot push updates to existing installs.
+
+To report a security issue, please open a GitHub security advisory on this repository rather than a public issue.
+
+## Contributing
+
+This is a small personal project. Bug reports and suggestions are welcome as issues. Pull requests may not be reviewed quickly or merged, so please open an issue first for anything larger than a small fix.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
