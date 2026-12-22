@@ -1,6 +1,6 @@
 [versions]
-app-version = "0.6.0"
-app-versionCode = "6"
+app-version = "0.7.0"
+app-versionCode = "7"
 kotlin = "2.5.0"
 compose-multiplatform = "1.13.0"
 agp = "9.5.3"
@@ -18,7 +18,7 @@ material-icons = "1.7.3"
 android-compileSdk = "37"
 android-compileSdkMinor = "2"
 android-targetSdk = "37"
-# The code is written and checked for 26 (Android 8). Lower this once it has been tried on Android 8 to 11.
+# Android 12: the photo picker, dynamic colours and silent updates of the app itself all start there.
 android-minSdk = "31"
 
 [libraries]

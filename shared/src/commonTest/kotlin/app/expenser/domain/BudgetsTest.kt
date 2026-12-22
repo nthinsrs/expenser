@@ -1,5 +1,6 @@
 package app.expenser.domain
 
+import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -16,7 +17,7 @@ class BudgetsTest {
     private fun of(
         month: MonthKey, past: List<PastBudget> = emptyList(), from: MonthKey? = oct, spent: Map<MonthKey, Map<String, Long>> = emptyMap(),
         overall: Long? = 50_000,
-    ) = Budgets.of(month, cats, overall, past, from, current = dec, spent = spent)
+    ) = Budgets.of(month, cats.map { it.copy(carryFrom = from) }, overall, past, from, current = dec, spent = spent)
 
     @Test fun withoutCarryingEveryMonthIsTheSame() {
         val b = of(dec, from = null, spent = mapOf(nov to mapOf("food" to 1L)))
@@ -41,6 +42,28 @@ class BudgetsTest {
         assertEquals(0, of(oct).byCategory["food"]?.carriedCents)
         assertEquals(10_000, of(dec, from = nov).byCategory["food"]?.carriedCents)
         assertEquals(0, of(MonthKey(2027, 1)).byCategory["food"]?.carriedCents)
+    }
+
+    @Test fun everyBudgetHasItsOwnChoice() {
+        val two = listOf(food.copy(carryFrom = nov), pets.copy(monthlyBudgetCents = 2_000))
+        val b = Budgets.of(dec, two, 50_000, current = dec, spent = mapOf(oct to mapOf("food" to 1L), nov to mapOf("food" to 4_000L)))
+        assertEquals(mapOf("food" to Budget(10_000, 6_000), "pets" to Budget(2_000)), b.byCategory)
+        assertEquals(Budget(50_000), b.overall)
+        assertEquals(nov, Budgets.carryStart(nov, true, LocalDate(2026, 12, 5)))
+        assertEquals(dec, Budgets.carryStart(null, true, LocalDate(2026, 12, 5)))
+        assertNull(Budgets.carryStart(nov, false, LocalDate(2026, 12, 5)))
+    }
+
+    @Test fun theUsualMonthIsTheMiddleOne() {
+        fun spend(month: Int, cents: Long, category: String = "snacks") = Entry("$month$cents$category", cents, Kind.EXPENSE, category, "", LocalDate(2026, month, 3))
+        val entries = listOf(spend(8, 30_400), spend(9, 41_000), spend(10, 300_000), spend(11, 39_600), spend(12, 1), spend(9, 5_000, "pets"))
+        val today = LocalDate(2026, 12, 20)
+        val usual = Budgets.usual(cats, entries, today)
+        // 304, 396, 410 and 3000: halfway between 396 and 410.
+        assertEquals(40_000, usual["food"])
+        assertNull(usual["pets"], "most months cost nothing")
+        assertEquals(43_000, usual[Budgets.OVERALL])
+        assertEquals(emptyMap(), Budgets.usual(cats, entries.filter { it.date.month.ordinal >= 10 }, today), "one month is not a habit")
     }
 
     @Test fun aChangedBudgetLeavesEarlierMonthsAlone() {

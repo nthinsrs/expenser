@@ -9,15 +9,10 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoveDown
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,33 +23,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
-import app.expenser.data.UpdateChecker
-import app.expenser.data.UpdateResult
 import app.expenser.domain.CsvFile
-import app.expenser.domain.Keypad
-import app.expenser.domain.Money
-import app.expenser.domain.UpdateInfo
 import app.expenser.resources.Res
-import app.expenser.resources.amount
 import app.expenser.resources.app_lock
 import app.expenser.resources.app_lock_hint
 import app.expenser.resources.app_lock_unavailable
+import app.expenser.resources.budgets
+import app.expenser.resources.budgets_hint
 import app.expenser.resources.budgets_section
-import app.expenser.resources.carry_budget
-import app.expenser.resources.carry_budget_hint
 import app.expenser.resources.categories
-import app.expenser.resources.check_updates
 import app.expenser.resources.data_encrypted
 import app.expenser.resources.data_not_encrypted
 import app.expenser.resources.goals
 import app.expenser.resources.goals_hint
-import app.expenser.resources.not_set
 import app.expenser.resources.notifications_blocked
-import app.expenser.resources.overall_budget
-import app.expenser.resources.overall_budget_hint
 import app.expenser.resources.planning_section
 import app.expenser.resources.recurring_entries
 import app.expenser.resources.remind_budgets
@@ -62,20 +46,11 @@ import app.expenser.resources.remind_budgets_hint
 import app.expenser.resources.remind_recurring
 import app.expenser.resources.remind_recurring_hint
 import app.expenser.resources.reminders_section
-import app.expenser.resources.remove_budget
-import app.expenser.resources.save
 import app.expenser.resources.security_section
 import app.expenser.resources.settings
 import app.expenser.resources.tags
 import app.expenser.resources.tags_hint
 import app.expenser.resources.unlock_title
-import app.expenser.resources.update_auto
-import app.expenser.resources.update_auto_hint
-import app.expenser.resources.update_available
-import app.expenser.resources.update_checking
-import app.expenser.resources.update_failed
-import app.expenser.resources.update_latest
-import app.expenser.resources.updates_section
 import app.expenser.resources.version
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
@@ -87,12 +62,13 @@ fun SettingsScreen(
     appVersion: String,
     onBack: () -> Unit,
     onCategories: () -> Unit,
+    onBudgets: () -> Unit,
     onRecurring: () -> Unit,
     onGoals: () -> Unit,
     onTags: () -> Unit,
     onImport: (CsvFile) -> Unit,
     onReports: () -> Unit,
-    onUpdateFound: (UpdateInfo) -> Unit = {},
+    updates: UpdateControl? = null,
     encrypted: Boolean? = null,
     atData: Boolean = false,
 ) {
@@ -100,14 +76,7 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
     val authenticator = rememberAuthenticator()
     val notifications = rememberNotificationAccess()
-    val overall by repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY).collectAsState(initial = null)
-    val carry by repository.settingFlow(ExpenserRepository.BUDGET_CARRY_KEY).collectAsState(initial = null)
     val lockOn by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = null)
-    val autoUpdate by repository.settingFlow(ExpenserRepository.UPDATE_AUTO_KEY).collectAsState(initial = null)
-    var checkState by remember { mutableStateOf<UpdateResult?>(null) }
-    var checking by remember { mutableStateOf(false) }
-    val uriHandler = LocalUriHandler.current
-    var editBudget by remember { mutableStateOf(false) }
     var lockAvailable by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) { lockAvailable = authenticator.isAvailable() }
 
@@ -124,18 +93,11 @@ fun SettingsScreen(
                 )
                 Divider()
                 NavRow(
-                    stringResource(Res.string.overall_budget),
-                    subtitle = overall?.toLongOrNull()?.let { moneyCompact(it) } ?: stringResource(Res.string.not_set),
+                    stringResource(Res.string.budgets),
+                    subtitle = stringResource(Res.string.budgets_hint),
                     leading = { SettingIcon(Icons.Rounded.Savings) },
-                    onClick = { editBudget = true },
+                    onClick = onBudgets,
                 )
-                Divider()
-                SwitchRow(
-                    stringResource(Res.string.carry_budget),
-                    checked = !carry.isNullOrEmpty(),
-                    subtitle = stringResource(Res.string.carry_budget_hint),
-                    leading = { SettingIcon(Icons.Rounded.MoveDown) },
-                ) { on -> scope.launch { repository.setBudgetCarry(on, today()) } }
             }
         }
         item("planning") {
@@ -205,68 +167,9 @@ fun SettingsScreen(
                 }
             }
         }
-        item("updates") {
-            SectionCard {
-                SectionTitle(stringResource(Res.string.updates_section))
-                val result = checkState
-                NavRow(
-                    stringResource(Res.string.check_updates),
-                    subtitle = when {
-                        checking -> stringResource(Res.string.update_checking)
-                        result is UpdateResult.Available -> stringResource(Res.string.update_available, result.info.version)
-                        result == UpdateResult.UpToDate -> stringResource(Res.string.update_latest)
-                        result == UpdateResult.Failed -> stringResource(Res.string.update_failed)
-                        else -> null
-                    },
-                    leading = { SettingIcon(Icons.Rounded.SystemUpdate) },
-                    onClick = {
-                        if (checking) return@NavRow
-                        if (result is UpdateResult.Available) {
-                            uriHandler.openUri(result.info.apkUrl)
-                            return@NavRow
-                        }
-                        checking = true
-                        scope.launch {
-                            val r = UpdateChecker.check(appVersion)
-                            checkState = r
-                            checking = false
-                            if (r is UpdateResult.Available) onUpdateFound(r.info)
-                        }
-                    },
-                )
-                Divider()
-                SwitchRow(
-                    stringResource(Res.string.update_auto),
-                    checked = autoUpdate != "0",
-                    subtitle = stringResource(Res.string.update_auto_hint),
-                    leading = { SettingIcon(Icons.Rounded.Sync) },
-                ) { on -> scope.launch { repository.putSetting(ExpenserRepository.UPDATE_AUTO_KEY, if (on) "1" else "0") } }
-            }
-        }
+        if (updates != null) item("updates") { UpdateSection(repository, updates) }
         item("version") {
             Note(stringResource(Res.string.version, appVersion))
-        }
-    }
-
-    if (editBudget) {
-        var text by remember { mutableStateOf(overall?.toLongOrNull()?.let { Keypad.fromCents(it) }.orEmpty()) }
-        val cents = Money.parseCents(text)
-        FormDialog(
-            stringResource(Res.string.overall_budget), stringResource(Res.string.save),
-            onDismiss = { editBudget = false },
-            canConfirm = cents != null && cents > 0,
-            onConfirm = {
-                scope.launch { repository.setOverallBudget(cents) }
-                editBudget = false
-            },
-        ) {
-            AmountField(text, { text = it }, stringResource(Res.string.amount), supporting = stringResource(Res.string.overall_budget_hint))
-            if (!overall.isNullOrEmpty()) {
-                TextButton(onClick = {
-                    scope.launch { repository.setOverallBudget(null) }
-                    editBudget = false
-                }) { Text(stringResource(Res.string.remove_budget)) }
-            }
         }
     }
 }

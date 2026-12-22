@@ -39,6 +39,12 @@ actual fun rememberAuthenticator(): Authenticator = object : Authenticator {
 }
 
 @Composable
+actual fun rememberInstallAccess() = object : InstallAccess {
+    override fun isGranted() = false
+    override suspend fun request() = false
+}
+
+@Composable
 actual fun rememberNotificationAccess() = object : NotificationAccess {
     override suspend fun request() = false
 }

@@ -1,9 +1,12 @@
 package app.expenser.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -11,9 +14,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
@@ -26,6 +32,7 @@ import app.expenser.resources.Res
 import app.expenser.resources.add_entry
 import app.expenser.resources.entries_count
 import app.expenser.resources.no_entries
+import app.expenser.resources.set_budget
 import app.expenser.resources.total
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -52,6 +59,8 @@ fun CategoryScreen(
     val expenseTotal = entries.filter { it.kind == Kind.EXPENSE }.sumOf { it.amountCents }
     val total = if (root?.kind == Kind.INCOME) entries.filter { it.kind == Kind.INCOME }.sumOf { it.amountCents } else expenseTotal
     val byId = categories.associateBy { it.id }
+    var editBudget by remember { mutableStateOf(false) }
+    if (editBudget && root != null) BudgetDialog(repository, BudgetOf.One(root), usualCents = null) { editBudget = false }
 
     ListScreen(
         root?.displayName().orEmpty(), onBack, subtitle = monthTitle(month),
@@ -73,9 +82,18 @@ fun CategoryScreen(
                         )
                     }
                 }
-                budgets.byCategory[rootId]?.let { budget ->
-                    Spacer(Modifier.height(16.dp))
-                    BudgetBar(BudgetStatus(expenseTotal, budget))
+                val budget = budgets.byCategory[rootId]
+                // A budget is set from now on, so an earlier month only shows the one it had.
+                val canSet = root.kind == Kind.EXPENSE && month >= MonthKey.of(today())
+                if (budget != null) {
+                    Spacer(Modifier.height(8.dp))
+                    BudgetBar(
+                        BudgetStatus(expenseTotal, budget),
+                        Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = canSet) { editBudget = true }.padding(vertical = 8.dp),
+                    )
+                } else if (canSet) {
+                    Spacer(Modifier.height(12.dp))
+                    SecondaryButton(stringResource(Res.string.set_budget), { editBudget = true }, Modifier.fillMaxWidth())
                 }
             }
         }

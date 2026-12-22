@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,8 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.expenser.data.BackupAdvice
 import app.expenser.data.ExpenserRepository
+import app.expenser.domain.BudgetStatus
 import app.expenser.domain.CategoryTotal
 import app.expenser.domain.Favourite
 import app.expenser.domain.Forecast
@@ -66,7 +68,6 @@ import app.expenser.domain.MonthAggregator
 import app.expenser.domain.MonthKey
 import app.expenser.domain.MonthSummary
 import app.expenser.domain.Tone
-import app.expenser.domain.UpdateInfo
 import app.expenser.resources.Res
 import app.expenser.resources.add_entry
 import app.expenser.resources.advice_auto_failed
@@ -74,6 +75,7 @@ import app.expenser.resources.advice_never
 import app.expenser.resources.advice_old
 import app.expenser.resources.advice_restore
 import app.expenser.resources.all_entries
+import app.expenser.resources.budgets
 import app.expenser.resources.by_category
 import app.expenser.resources.income
 import app.expenser.resources.income_sources
@@ -88,8 +90,6 @@ import app.expenser.resources.restore_confirm
 import app.expenser.resources.settings
 import app.expenser.resources.spent_this_month
 import app.expenser.resources.trends
-import app.expenser.resources.update_banner
-import app.expenser.resources.update_download
 import app.expenser.resources.update_later
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -111,10 +111,10 @@ fun MonthScreen(
     onChangeFavourite: (Favourite) -> Unit = {},
     onSearch: () -> Unit = {},
     onTrends: () -> Unit = {},
+    onBudgets: () -> Unit = {},
     onSettings: () -> Unit = {},
     onBackups: () -> Unit = {},
-    update: UpdateInfo? = null,
-    onDismissUpdate: () -> Unit = {},
+    updates: UpdateControl? = null,
     advice: BackupAdvice? = null,
     onDismissAdvice: () -> Unit = {},
 ) {
@@ -156,11 +156,8 @@ fun MonthScreen(
                 onSearch = onSearch,
                 onSettings = onSettings,
             )
-            val uriHandler = LocalUriHandler.current
-            if (update != null) {
-                Banner(
-                    stringResource(Res.string.update_banner, update.version), onDismissUpdate, stringResource(Res.string.update_download),
-                ) { uriHandler.openUri(update.apkUrl) }
+            if (updates?.hasNews == true) {
+                UpdateBanner(updates)
             } else if (advice != null) {
                 val text = when (advice) {
                     BackupAdvice.AUTO_FAILED -> Res.string.advice_auto_failed
@@ -169,13 +166,13 @@ fun MonthScreen(
                     BackupAdvice.RESTORE -> Res.string.advice_restore
                 }
                 val action = if (advice == BackupAdvice.RESTORE) Res.string.restore_confirm else Res.string.settings
-                Banner(stringResource(text), onDismissAdvice, stringResource(action), onBackups)
+                Banner(stringResource(text), stringResource(Res.string.update_later) to onDismissAdvice, stringResource(action) to onBackups)
             }
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
                 val pageMonth = anchor.plus(page - PAGE_ORIGIN)
                 MonthPage(
                     repository, pageMonth, pageMonth == anchor, padding.calculateBottomPadding(),
-                    onAddFavourite, onChangeFavourite, onOpenCategory, onOpenGoal, onTrends,
+                    onAddFavourite, onChangeFavourite, onOpenCategory, onOpenGoal, onTrends, onBudgets,
                 )
             }
         }
@@ -223,6 +220,7 @@ private fun MonthPage(
     onOpenCategory: (String) -> Unit,
     onOpenGoal: (String) -> Unit,
     onTrends: () -> Unit,
+    onBudgets: () -> Unit,
 ) {
     val categories by repository.categories.collectAsState(initial = emptyList())
     val budgets by remember(month) { repository.budgets(month) }.collectAsState(initial = null)
@@ -247,7 +245,7 @@ private fun MonthPage(
         val chips = favourites ?: return@LazyColumn
         val open = goals?.filter { !it.isReached } ?: return@LazyColumn
         if (summary == null) return@LazyColumn
-        item("hero") { HeroCard(summary, forecast, onTrends) }
+        item("hero") { HeroCard(summary, forecast, onTrends, onBudgets) }
         if (chips.isNotEmpty()) {
             item("favourites") {
                 FavouriteChips(
@@ -261,7 +259,7 @@ private fun MonthPage(
         if (visibleRows.isNotEmpty()) {
             item("categories") {
                 SectionCard {
-                    SectionTitle(stringResource(Res.string.by_category))
+                    SectionTitle(stringResource(Res.string.by_category), action = stringResource(Res.string.budgets), onAction = onBudgets)
                     visibleRows.forEachIndexed { i, row ->
                         if (i > 0) Divider()
                         CategoryRow(row, stringResource(Res.string.percent_of_month, row.percentOfMonth.toString())) { onOpenCategory(row.category.id) }
@@ -285,7 +283,7 @@ private fun MonthPage(
 }
 
 @Composable
-private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () -> Unit) {
+private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () -> Unit, onBudgets: () -> Unit) {
     val slices = summary.expenseRows.filter { it.totalCents > 0 }
         .map { DonutSlice(it.category.id, it.totalCents, it.category.color) }
     SectionCard {
@@ -347,14 +345,16 @@ private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () ->
         }
         if (forecast != null) ForecastPills(forecast)
         if (summary.overall != null) {
-            Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(Res.string.overall_budget),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(6.dp))
-            BudgetBar(summary.overall)
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onBudgets).padding(vertical = 8.dp)) {
+                Text(
+                    stringResource(Res.string.overall_budget),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                BudgetBar(summary.overall)
+            }
         }
     }
 }
@@ -368,7 +368,12 @@ fun AnimatedAmount(cents: Long, style: TextStyle) {
 }
 
 @Composable
-internal fun CategoryRow(row: CategoryTotal, note: String?, onClick: (() -> Unit)? = null) {
+internal fun CategoryRow(row: CategoryTotal, note: String?, onClick: (() -> Unit)? = null) =
+    SpentRow({ CategoryBadge(row.category) }, row.category.displayName(), note, row.totalCents, row.budget, onClick)
+
+/** What was spent on something, with its budget when it has one. */
+@Composable
+internal fun SpentRow(leading: @Composable () -> Unit, title: String, note: String?, cents: Long, budget: BudgetStatus?, onClick: (() -> Unit)? = null) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -376,42 +381,41 @@ internal fun CategoryRow(row: CategoryTotal, note: String?, onClick: (() -> Unit
             .padding(vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryBadge(row.category)
+            leading()
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    row.category.displayName(),
+                    title,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (note != null) Note(note)
             }
-            Text(money(row.totalCents), style = MaterialTheme.typography.titleMedium.merge(Tabular))
+            Text(money(cents), style = MaterialTheme.typography.titleMedium.merge(Tabular))
         }
-        AnimatedVisibility(row.budget != null) {
-            row.budget?.let { BudgetBar(it, Modifier.padding(start = RowIcon + 16.dp, top = 10.dp)) }
+        AnimatedVisibility(budget != null) {
+            budget?.let { BudgetBar(it, Modifier.padding(start = RowIcon + 16.dp, top = 10.dp)) }
         }
     }
 }
 
 @Composable
-private fun Banner(text: String, onDismiss: () -> Unit, action: String, onAction: () -> Unit) {
+internal fun Banner(text: String, vararg actions: Pair<String, () -> Unit>) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.contentWidth(),
         ) {
-            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 60.dp).padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.update_later)) }
-                TextButton(onClick = onAction) { Text(action) }
+                actions.forEach { (label, onClick) -> TextButton(onClick = onClick) { Text(label) } }
             }
         }
     }

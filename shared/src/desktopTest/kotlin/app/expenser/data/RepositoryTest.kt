@@ -216,10 +216,10 @@ class RepositoryTest {
         val r = repo { now }
         r.seedIfNeeded()
         fun spend(cents: Long, month: Int) = Entry(ExpenserRepository.newId(), cents, Kind.EXPENSE, housing, "", LocalDate(2026, month, 3))
-        suspend fun setBudget(cents: Long?) = r.saveCategory(r.categories.first().first { it.id == housing }.copy(monthlyBudgetCents = cents))
+        suspend fun setBudget(cents: Long?, carry: Boolean = true) = r.setBudget(r.categories.first().first { it.id == housing }, cents, carry)
         suspend fun budget(month: Int) = r.budgets(MonthKey(2026, month)).first().byCategory[housing]
 
-        setBudget(10_000); r.setBudgetCarry(true, LocalDate(2026, 10, 15))
+        setBudget(10_000)
         r.saveEntry(spend(7_000, 10)); r.saveEntry(spend(1, 9))
         now = LocalDate(2026, 11, 15).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
         assertEquals(Budget(10_000, 3_000), budget(11))
@@ -230,8 +230,13 @@ class RepositoryTest {
         assertEquals(Budget(30_000, 3_000), budget(11))
         assertEquals(Budget(30_000, 0), budget(12), "November is not over")
         assertEquals(33_000, r.budgetReminders(MonthKey(2026, 11)).also { assertTrue(it.isEmpty()) }.let { budget(11)!!.cents })
-        r.setBudgetCarry(false, LocalDate(2026, 11, 15))
+        assertNull(r.budgets(MonthKey(2026, 11)).first().overall)
+        r.setOverallBudget(50_000, carry = false)
+        assertEquals(Budget(50_000, 0), r.budgets(MonthKey(2026, 11)).first().overall, "its own choice")
+        setBudget(30_000, carry = false)
         assertEquals(Budget(30_000, 0), budget(11))
+        setBudget(null)
+        assertNull(r.categories.first().first { it.id == housing }.carryFrom)
     }
 
     @Test fun importingTwiceAddsNothing() = runBlocking {

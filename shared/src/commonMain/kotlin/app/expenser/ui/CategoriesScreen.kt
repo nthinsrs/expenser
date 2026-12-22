@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
+import app.expenser.domain.Budgets
 import app.expenser.domain.Category
 import app.expenser.domain.Keypad
 import app.expenser.domain.Kind
@@ -53,12 +54,10 @@ import app.expenser.resources.categories
 import app.expenser.resources.colour
 import app.expenser.resources.edit_category
 import app.expenser.resources.icon
-import app.expenser.resources.monthly_budget
 import app.expenser.resources.move_down
 import app.expenser.resources.move_up
 import app.expenser.resources.name
 import app.expenser.resources.new_category
-import app.expenser.resources.no_budget_hint
 import app.expenser.resources.none_top_level
 import app.expenser.resources.parent_category
 import app.expenser.resources.sub_count
@@ -191,6 +190,7 @@ fun CategoryEditScreen(
     var colour by remember { mutableStateOf(CategoryPalette.first()) }
     var icon by remember { mutableStateOf("label") }
     var budget by remember { mutableStateOf("") }
+    var carry by remember { mutableStateOf(false) }
     var archived by remember { mutableStateOf(false) }
     val builtinName = existing?.takeIf { it.name.startsWith("@") }?.displayName()
 
@@ -201,6 +201,7 @@ fun CategoryEditScreen(
             colour = existing.colour
             icon = existing.icon
             budget = existing.monthlyBudgetCents?.let { Keypad.fromCents(it) }.orEmpty()
+            carry = existing.carryFrom != null
             archived = existing.archived
             loaded = true
         }
@@ -208,8 +209,10 @@ fun CategoryEditScreen(
 
     val hasChildren = existing != null && all.any { it.parentId == existing.id }
     val parentChoices = all.filter { it.kind == kind && it.parentId == null && it.id != categoryId && !it.archived }
-    val budgetCents = budget.takeIf { it.isNotBlank() }?.let { Money.parseCents(it) }
-    val budgetValid = budget.isBlank() || (budgetCents != null && budgetCents > 0)
+    // A sub-category counts in the budget of the category it belongs to.
+    val hasBudget = kind == Kind.EXPENSE && parentId == null
+    val budgetCents = budget.takeIf { hasBudget && it.isNotBlank() }?.let { Money.parseCents(it) }
+    val budgetValid = !hasBudget || budget.isBlank() || (budgetCents != null && budgetCents > 0)
     val canSave = loaded && name.isNotBlank() && budgetValid
 
     fun save() = scope.launch {
@@ -224,7 +227,8 @@ fun CategoryEditScreen(
             icon = icon,
             sortOrder = existing?.takeIf { it.parentId == parentId }?.sortOrder ?: ((siblings.maxOfOrNull { it.sortOrder } ?: -1) + 1),
             archived = archived,
-            monthlyBudgetCents = if (kind == Kind.EXPENSE) budgetCents else null,
+            monthlyBudgetCents = budgetCents,
+            carryFrom = Budgets.carryStart(existing?.carryFrom, carry && budgetCents != null, today()),
         )
         repository.saveCategory(c)
         onDone()
@@ -281,14 +285,7 @@ fun CategoryEditScreen(
             }
         }
 
-        if (kind == Kind.EXPENSE) {
-            AmountField(
-                value = budget,
-                onChange = { budget = it },
-                label = stringResource(Res.string.monthly_budget),
-                supporting = stringResource(Res.string.no_budget_hint),
-            )
-        }
+        if (hasBudget) BudgetFields(budget, { budget = it }, carry, { carry = it }, optional = true)
 
         if (existing != null) {
             SwitchRow(stringResource(Res.string.archive), archived, subtitle = stringResource(Res.string.archive_hint)) { archived = it }

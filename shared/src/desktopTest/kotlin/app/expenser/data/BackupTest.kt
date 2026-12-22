@@ -7,6 +7,7 @@ import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
 import app.expenser.domain.Goal
 import app.expenser.domain.Kind
+import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Recurring
 import app.expenser.domain.Seed
@@ -24,6 +25,8 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -70,11 +73,10 @@ class BackupTest {
         old.saveEntry(entry(3), parts = listOf(entry(4), entry(5)))
         old.saveTag(Tag(id(60), "Trip")); old.saveEntry(entry(6).copy(tagIds = listOf(id(60))))
         old.saveGoal(Goal(id(61), "Bike", 80000, LocalDate(2027, 6, 1))); old.saveDeposit(Deposit(id(62), id(61), 5000, LocalDate(2026, 12, 1)))
-        old.setBudgetCarry(true, LocalDate(2026, 12, 1))
         old.putFavouriteFirst(Favourite(id(70), Kind.EXPENSE, groceries, null, "Milk"))
         old.saveRecurring(rent, LocalDate(2026, 12, 1))
-        old.saveCategory(old.categories.first().first { it.id == groceries }.copy(monthlyBudgetCents = 60000))
-        old.setOverallBudget(250000)
+        old.setBudget(old.categories.first().first { it.id == groceries }, 60000, carry = true)
+        old.setOverallBudget(250000, carry = true)
         old.putSetting(ExpenserRepository.LOCK_KEY, "1")
         val file = old.backup()
 
@@ -92,7 +94,8 @@ class BackupTest {
         assertEquals(old.goals.first(), new.goals.first())
         assertEquals(5000L, new.goals.first().single().savedCents)
         assertEquals(listOf(id(60)), new.entry(id(6))?.tagIds)
-        assertEquals("2026-12", new.setting(ExpenserRepository.BUDGET_CARRY_KEY))
+        assertFalse(new.setting(ExpenserRepository.BUDGET_CARRY_KEY).isNullOrEmpty())
+        assertEquals(old.budgets(MonthKey(2026, 12)).first(), new.budgets(MonthKey(2026, 12)).first())
         assertEquals(old.exportLedger().pastBudgets, new.exportLedger().pastBudgets)
         assertEquals(2, new.exportLedger().pastBudgets.size)
         assertEquals(old.allEntriesOnce(), new.allEntriesOnce())
@@ -103,6 +106,8 @@ class BackupTest {
         assertNull(new.setting(ExpenserRepository.LOCK_KEY), "the app lock belongs to the device")
         // The starter categories of the new install are younger, but nobody changed them.
         assertEquals(60000L, new.categories.first().first { it.id == groceries }.monthlyBudgetCents)
+        assertNotNull(new.categories.first().first { it.id == groceries }.carryFrom)
+        assertEquals(old.categories.first(), new.categories.first())
     }
 
     @Test fun mergeKeepsTheLastChange() = runBlocking {
@@ -208,7 +213,12 @@ class BackupTest {
         assertTrue(file.delete())
     }
 
+    private fun dropVersion5(driver: JdbcSqliteDriver) {
+        driver.execute(null, "ALTER TABLE category DROP COLUMN carry_from", 0)
+    }
+
     private fun dropVersion4(driver: JdbcSqliteDriver) {
+        dropVersion5(driver)
         listOf("tag", "goal", "goal_deposit", "past_budget").forEach { driver.execute(null, "DROP TABLE $it", 0) }
         driver.execute(null, "ALTER TABLE entry DROP COLUMN tag_ids", 0)
     }
@@ -227,10 +237,31 @@ class BackupTest {
             assertEquals(listOf(4200L, 1000L), new.purchase(id(1)).map { it.amountCents })
             assertEquals(emptyList(), new.entry(id(1))?.tagIds)
             new.saveTag(Tag(id(60), "Trip")); new.saveEntry(entry(3).copy(tagIds = listOf(id(60))))
-            new.saveGoal(Goal(id(61), "Bike", 80000)); new.setOverallBudget(1000)
-            assertEquals(ExpenserDatabase.Schema.version, 4L)
+            new.saveGoal(Goal(id(61), "Bike", 80000)); new.setOverallBudget(1000, carry = false)
+            assertEquals(ExpenserDatabase.Schema.version, 5L)
             assertEquals(1, new.exportLedger().goals.size)
         }
         assertTrue(file.delete())
+    }
+
+    @Test fun version4HadOneChoiceToCarryOverForAllBudgets() = runBlocking {
+        listOf("2026-11", "").forEach { from ->
+            val file = File.createTempFile("expenser", ".db").apply { delete(); deleteOnExit() }
+            val url = "jdbc:sqlite:${file.absolutePath}"
+            JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
+                val old = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
+                old.seedIfNeeded(); old.setBudget(old.categories.first().first { it.id == groceries }, 60000, carry = false)
+                old.putSetting(ExpenserRepository.BUDGET_CARRY_KEY, from)
+                dropVersion5(driver)
+                driver.execute(null, "PRAGMA user_version = 4", 0)
+            }
+            JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
+                val new = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined).categories.first()
+                assertEquals(MonthKey.parse(from), new.first { it.id == groceries }.carryFrom)
+                assertEquals(60000, new.first { it.id == groceries }.monthlyBudgetCents)
+                assertTrue(new.filter { it.id != groceries }.all { it.carryFrom == null })
+            }
+            assertTrue(file.delete())
+        }
     }
 }

@@ -1,11 +1,17 @@
 package app.expenser.domain
 
-/** What the signed update manifest announces. */
+/** What the signed update manifest announces. The file is only installed when its [size] and [sha256] are exactly these. */
 data class UpdateInfo(
     val version: String,
     val apkUrl: String,
+    val size: Long,
+    /** Lower case. */
+    val sha256: String,
     val notes: String,
-)
+    private val notesFr: String = "",
+) {
+    fun notes(language: String): String = notesFr.takeIf { language == "fr" && it.isNotEmpty() } ?: notes
+}
 
 /**
  * The update manifest is a small flat JSON file published with each release, next to a detached
@@ -16,14 +22,19 @@ object UpdateManifest {
     const val MANIFEST_URL = RELEASES + "latest/download/expenser-update.json"
     const val SIGNATURE_URL = RELEASES + "latest/download/expenser-update.json.sig"
 
+    private const val MAX_SIZE = 100L * 1024 * 1024
+    private val SHA256 = Regex("[0-9a-f]{64}")
+
     /** Download links must point at this project's own releases. */
     fun isTrustedUrl(url: String): Boolean = url.startsWith(RELEASES) && url.none { it.isWhitespace() }
 
     fun parse(json: String): UpdateInfo? {
         val version = stringField(json, "version") ?: return null
         val apk = stringField(json, "apk") ?: return null
-        if (parseVersion(version) == null) return null
-        return UpdateInfo(version, apk, stringField(json, "notes").orEmpty())
+        val size = stringField(json, "size")?.toLongOrNull() ?: return null
+        val sha256 = stringField(json, "sha256") ?: return null
+        if (parseVersion(version) == null || size !in 1..MAX_SIZE || !SHA256.matches(sha256)) return null
+        return UpdateInfo(version, apk, size, sha256, stringField(json, "notes").orEmpty(), stringField(json, "notes_fr").orEmpty())
     }
 
     /** True when [candidate] is a strictly higher x.y.z version than [current]. */

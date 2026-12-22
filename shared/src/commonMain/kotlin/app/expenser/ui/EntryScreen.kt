@@ -367,8 +367,8 @@ private fun AmountDisplay(
             FitText(
                 shown,
                 MaterialTheme.typography.displaySmall.merge(Tabular),
-                if (expression.isEmpty()) MaterialTheme.colorScheme.outline else accent,
                 Modifier.padding(horizontal = 52.dp),
+                if (expression.isEmpty()) MaterialTheme.colorScheme.outline else accent,
             )
             if (favourite != null) {
                 IconToggleButton(favourite, { onToggleFavourite() }, Modifier.align(Alignment.CenterEnd)) {

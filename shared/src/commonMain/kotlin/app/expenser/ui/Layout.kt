@@ -290,12 +290,15 @@ fun SectionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.
     }
 }
 
-/** The heading of a card. */
+/** The heading of a card. [action] is a way to something that belongs to all of it. */
 @Composable
-fun SectionTitle(text: String, note: String? = null) {
-    Column(Modifier.padding(bottom = 8.dp)) {
-        FieldLabel(text)
-        if (note != null) Note(note)
+fun SectionTitle(text: String, note: String? = null, action: String? = null, onAction: () -> Unit = {}) {
+    Row(Modifier.padding(bottom = if (action == null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            FieldLabel(text)
+            if (note != null) Note(note)
+        }
+        if (action != null) TextButton(onClick = onAction) { Text(action) }
     }
 }
 
@@ -462,14 +465,14 @@ fun StatPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            FitText(amount, MaterialTheme.typography.titleLarge.merge(Tabular), color)
+            FitText(amount, MaterialTheme.typography.titleLarge.merge(Tabular), color = color)
         }
     }
 }
 
 /** One line that gets smaller rather than cut off: a shortened amount would be a wrong amount. */
 @Composable
-fun FitText(text: String, style: TextStyle, color: Color = MaterialTheme.colorScheme.onSurface, modifier: Modifier = Modifier) {
+fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     BasicText(
         text, modifier,
         style = style.copy(color = color),
@@ -545,7 +548,7 @@ fun MenuItem(text: String, icon: (@Composable () -> Unit)? = null, onClick: () -
 fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, danger: Boolean = false, onConfirm: () -> Unit) =
     FormDialog(title, confirm, onDismiss, danger = danger, onConfirm = onConfirm) { Text(body) }
 
-/** A dialog with something to fill in or choose. Cancel is always there; [confirm] is null when tapping the content is enough. */
+/** A dialog with something to fill in, choose or read. [confirm] is null when tapping the content is enough, [dismiss] when there is nothing to cancel. */
 @Composable
 fun FormDialog(
     title: String,
@@ -554,7 +557,7 @@ fun FormDialog(
     canConfirm: Boolean = true,
     danger: Boolean = false,
     onConfirm: () -> Unit = {},
-    dismiss: String = stringResource(Res.string.cancel),
+    dismiss: String? = stringResource(Res.string.cancel),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AlertDialog(
@@ -567,7 +570,7 @@ fun FormDialog(
                 TextButton(onClick = onConfirm, enabled = canConfirm, colors = colors) { Text(confirm) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
+        dismissButton = dismiss?.let { { TextButton(onClick = onDismiss) { Text(it) } } },
     )
 }
 

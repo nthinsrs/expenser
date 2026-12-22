@@ -38,8 +38,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.expenser.data.ExpenserRepository
-import app.expenser.data.UpdateChecker
-import app.expenser.data.UpdateResult
+import app.expenser.data.Updater
+import app.expenser.domain.Budgets
 import app.expenser.domain.Category
 import app.expenser.domain.CsvFile
 import app.expenser.domain.Entry
@@ -49,7 +49,6 @@ import app.expenser.domain.Money
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Reminder
 import app.expenser.domain.Trends
-import app.expenser.domain.UpdateInfo
 import app.expenser.resources.Res
 import app.expenser.resources.budget_alert_near
 import app.expenser.resources.budget_alert_over
@@ -94,6 +93,7 @@ sealed interface Screen {
     data object Tags : Screen
     data class TagDetail(val tagId: String) : Screen
     data object Goals : Screen
+    data object Budgets : Screen
     data class GoalDetail(val goalId: String) : Screen
     data class GoalEdit(val goalId: String?) : Screen
     data class Import(val file: CsvFile) : Screen
@@ -168,18 +168,16 @@ fun App(
     appVersion: String = "",
     /** Whether the database is encrypted; null where it never is. */
     encrypted: Boolean? = null,
+    updater: Updater? = null,
 ) {
     val lockSetting by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = LOADING)
     var locked by remember { mutableStateOf<Boolean?>(null) }
     var stoppedAt by remember { mutableStateOf<Long?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var update by remember { mutableStateOf<UpdateInfo?>(null) }
-    var updateDismissed by remember { mutableStateOf(false) }
 
-    // Optional update check, once per app start. The only network request the app makes.
-    LaunchedEffect(appVersion) {
-        if (appVersion.isEmpty() || repository.setting(ExpenserRepository.UPDATE_AUTO_KEY) == "0") return@LaunchedEffect
-        (UpdateChecker.check(appVersion) as? UpdateResult.Available)?.let { update = it.info }
+    // Optional, once per app start. The only thing the app uses the network for.
+    LaunchedEffect(updater) {
+        if (updater != null && repository.setting(ExpenserRepository.UPDATE_AUTO_KEY) != "0") updater.check(fetch = true)
     }
 
     LaunchedEffect(Unit) {
@@ -217,12 +215,7 @@ fun App(
         when (locked) {
             null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {}
             true -> LockScreen(onUnlocked = { locked = false })
-            false -> AppContent(
-                repository, navigator, appVersion, encrypted,
-                update = update.takeUnless { updateDismissed },
-                onUpdateFound = { update = it; updateDismissed = false },
-                onDismissUpdate = { updateDismissed = true },
-            )
+            false -> AppContent(repository, navigator, appVersion, encrypted, rememberUpdateControl(updater, repository, appVersion))
         }
     }
 }
@@ -237,9 +230,7 @@ private fun AppContent(
     navigator: Navigator,
     appVersion: String,
     encrypted: Boolean?,
-    update: UpdateInfo?,
-    onUpdateFound: (UpdateInfo) -> Unit,
-    onDismissUpdate: () -> Unit,
+    updates: UpdateControl,
 ) {
     PlatformBackHandler(enabled = navigator.canGoBack) { navigator.back() }
     // Messages about something done on a screen that has closed since.
@@ -311,10 +302,10 @@ private fun AppContent(
                     onChangeFavourite = { navigator.push(Screen.Edit(favourite = it)) },
                     onSearch = { navigator.push(Screen.AllEntries) },
                     onTrends = { navigator.push(Screen.Trends) },
+                    onBudgets = { navigator.push(Screen.Budgets) },
                     onSettings = { navigator.push(Screen.Settings()) },
                     onBackups = { navigator.push(Screen.Settings(atData = true)) },
-                    update = update,
-                    onDismissUpdate = onDismissUpdate,
+                    updates = updates,
                     advice = advice,
                     onDismissAdvice = { scope.launch { repository.putSetting(ExpenserRepository.BACKUP_ADVICE_KEY, today().toString()) } },
                 )
@@ -351,13 +342,15 @@ private fun AppContent(
                     encrypted = encrypted,
                     onBack = back,
                     onCategories = { navigator.push(Screen.Categories) },
+                    onBudgets = { navigator.push(Screen.Budgets) },
                     onRecurring = { navigator.push(Screen.RecurringList) },
                     onGoals = { navigator.push(Screen.Goals) },
                     onTags = { navigator.push(Screen.Tags) },
                     onImport = { navigator.push(Screen.Import(it)) },
                     onReports = { navigator.push(Screen.Reports(navigator.month)) },
-                    onUpdateFound = onUpdateFound,
+                    updates = updates,
                 )
+                Screen.Budgets -> BudgetsScreen(repository, onBack = back) { navigator.push(Screen.CategoryEdit(null, Kind.EXPENSE, null)) }
                 Screen.Categories -> CategoriesScreen(repository, onBack = back) { id, kind, parent ->
                     navigator.push(Screen.CategoryEdit(id, kind, parent))
                 }

@@ -12,7 +12,9 @@ CREATE TABLE category (
     archived INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
     monthly_budget_cents INTEGER,
     updated_at INTEGER NOT NULL,
-    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    -- The month (YYYY-MM) from which unused budget is carried over. NULL: it is not.
+    carry_from TEXT
 );
 
 CREATE TABLE entry (
@@ -122,8 +124,8 @@ allCategories:
 SELECT * FROM category WHERE deleted = 0 ORDER BY sort_order, name;
 
 upsertCategory:
-INSERT OR REPLACE INTO category (id, name, parent_id, kind, colour, icon, sort_order, archived, monthly_budget_cents, updated_at, deleted)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO category (id, name, parent_id, kind, colour, icon, sort_order, archived, monthly_budget_cents, updated_at, deleted, carry_from)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 countCategories:
 SELECT COUNT(*) FROM category;

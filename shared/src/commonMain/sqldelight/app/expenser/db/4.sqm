@@ -1,0 +1,5 @@
+-- Version 5: every budget has its own choice to carry over what is left. It used to be one choice for all.
+ALTER TABLE category ADD COLUMN carry_from TEXT;
+
+UPDATE category SET carry_from = (SELECT value FROM setting WHERE key = 'budget.carry_from' AND deleted = 0 AND value != '')
+WHERE monthly_budget_cents IS NOT NULL;

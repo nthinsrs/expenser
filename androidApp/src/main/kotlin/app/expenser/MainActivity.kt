@@ -1,5 +1,6 @@
 package app.expenser
 
+import android.app.NotificationManager
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -12,6 +13,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.expenser.data.AndroidData
+import app.expenser.data.AndroidUpdates
+import app.expenser.data.AppInFront
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Kind
 import app.expenser.ui.App
@@ -41,6 +44,9 @@ class MainActivity : FragmentActivity() {
             launch {
                 repository.settingFlow(ExpenserRepository.AUTO_TARGET_KEY).collect { BackupJob.schedule(this@MainActivity, on = !it.isNullOrEmpty()) }
             }
+            launch {
+                repository.settingFlow(ExpenserRepository.UPDATE_AUTO_KEY).collect { UpdateJob.schedule(this@MainActivity, on = it != "0") }
+            }
             combine(
                 repository.allEntries,
                 repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY),
@@ -48,7 +54,8 @@ class MainActivity : FragmentActivity() {
                 repository.settingFlow(ExpenserRepository.LOCK_KEY),
             ) { _, _, _, _ -> }.collect { SpendingWidget.refresh(this@MainActivity) }
         }
-        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        val version = AndroidUpdates.versionName(this)
+        val updater = AndroidUpdates.of(this)
         setContent {
             val state by AndroidData.state.collectAsState()
             DataGate(
@@ -56,8 +63,20 @@ class MainActivity : FragmentActivity() {
                 onRetry = { lifecycleScope.launch { AndroidData.open(this@MainActivity) } },
                 onPassword = { lifecycleScope.launch { AndroidData.open(this@MainActivity, it) } },
                 onStartAgain = { lifecycleScope.launch { AndroidData.startAgain(this@MainActivity) } },
-            ) { App(it.repository, navigator, appVersion = version, encrypted = it.encrypted) }
+            ) { App(it.repository, navigator, appVersion = version, encrypted = it.encrypted, updater = updater) }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppInFront.set(true)
+        // Said once in a notification, which is not needed any more.
+        getSystemService(NotificationManager::class.java).cancel(ReminderReceiver.UPDATED, 1)
+    }
+
+    override fun onPause() {
+        AppInFront.set(false)
+        super.onPause()
     }
 
     /** For tablets, Chromebooks and phones with a real keyboard. Text fields get the keys first. */

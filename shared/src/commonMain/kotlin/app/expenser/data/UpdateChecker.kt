@@ -17,11 +17,11 @@ internal const val UPDATE_PUBLIC_KEY =
     "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEp98CwHDCLMix1pG/5PSZiXL4Xkck" +
         "3jeJdbzdHIaZzvfLUqvLDxJrUJyjG73BEPh5I6K4xxicR0qoYdyriZv8DQ=="
 
-/** HTTPS GET; null on any failure or if the body is larger than [maxBytes]. The only network use in the app. */
+/** HTTPS GET; null on any failure or if the body is larger than [maxBytes]. */
 internal expect suspend fun httpsGet(url: String, maxBytes: Int): ByteArray?
 
-/** Verifies a DER ECDSA P-256 / SHA-256 signature against [UPDATE_PUBLIC_KEY]. */
-internal expect fun verifyUpdateSignature(data: ByteArray, signature: ByteArray): Boolean
+/** Verifies a DER ECDSA P-256 / SHA-256 signature. */
+internal expect fun verifyUpdateSignature(data: ByteArray, signature: ByteArray, publicKey: String): Boolean
 
 object UpdateChecker {
     suspend fun check(currentVersion: String): UpdateResult {
@@ -30,8 +30,8 @@ object UpdateChecker {
         return evaluate(manifest, signature, currentVersion)
     }
 
-    internal fun evaluate(manifest: ByteArray, signature: ByteArray, currentVersion: String): UpdateResult {
-        if (!verifyUpdateSignature(manifest, signature)) return UpdateResult.Failed
+    internal fun evaluate(manifest: ByteArray, signature: ByteArray, currentVersion: String, publicKey: String = UPDATE_PUBLIC_KEY): UpdateResult {
+        if (!verifyUpdateSignature(manifest, signature, publicKey)) return UpdateResult.Failed
         val info = UpdateManifest.parse(manifest.decodeToString()) ?: return UpdateResult.Failed
         if (!UpdateManifest.isTrustedUrl(info.apkUrl)) return UpdateResult.Failed
         return if (UpdateManifest.isNewer(info.version, currentVersion)) UpdateResult.Available(info) else UpdateResult.UpToDate

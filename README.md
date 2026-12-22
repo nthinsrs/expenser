@@ -4,7 +4,8 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 
 ## What it does
 
-- Expenses and income in a few taps, with a calculator keypad, categories and sub-categories, recurring entries and monthly budgets. What is left of a budget can be carried over to the next month.
+- Expenses and income in a few taps, with a calculator keypad, categories and sub-categories, recurring entries.
+- Monthly budgets, one for all spending and one for each category you choose. For each of them, what is left can be carried over to the next month.
 - Favourites that add a usual expense with one tap, and purchases split over several categories.
 - What is left per day and what the month will probably come to, from what is planned and what you usually spend.
 - What your subscriptions and other recurring expenses cost per month and per year.
@@ -17,7 +18,8 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
 - Import from another app or a bank, from a CSV file.
 - A home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
-- French and English, light and dark.
+- Updates from inside the app.
+- French and English, light and dark. Android 12 or later.
 
 ## Modules
 
@@ -33,7 +35,7 @@ The `desktop` target of `shared` only exists to run the tests on a PC, screens i
 All synced tables carry `id` (UUID text), `updated_at` (UTC epoch ms) and `deleted` (tombstone).
 Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 
-- `category`: name, parent (one level of sub-categories), kind, colour, icon, order, archived, monthly budget
+- `category`: name, parent (one level of sub-categories), kind, colour, icon, order, archived, monthly budget and since when it is carried over
 - `entry`: amount, kind, category, description, date, optional recurring link, and for a split purchase the id of its main entry, tag ids
 - `favourite`: kind, category, description, optional amount, order
 - `tag`: name
@@ -50,7 +52,7 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 - With income, the header shows Income, Spent and Left. Left turns amber below 10% of income and red only when negative.
 - Sub-category totals roll up into their parent. Income never counts toward budgets.
 - Budget bars turn amber at 80% and red when over.
-- With carrying over switched on, what is left of a budget at the end of a month is added to the next one, starting with the month it was switched on. It adds up from month to month. Overspending is never carried.
+- Every budget has its own choice to carry over. What is left of it at the end of a month is then added to the next one, starting with the month this was switched on. It adds up from month to month. Overspending is never carried.
 - Money put aside for a goal is not an expense and changes no total.
 - The forecast adds up what is spent, what is planned (recurring entries still to come and entries with a later date) and the usual everyday spending. That is the middle value of the same days in up to three earlier months. In the first weeks of use it is taken from the current month, without its most expensive days.
 
@@ -90,7 +92,7 @@ Requires JDK 17+ and the Android SDK (compile SDK 37.2).
 
 ```
 ./gradlew :shared:desktopTest                       # unit tests
-./gradlew :shared:lintAndroidMain :androidApp:lintRelease      # includes a check for calls missing on older Android versions
+./gradlew :shared:lintAndroidMain :androidApp:lintRelease      # includes a check for calls missing on Android 12
 ./gradlew :androidApp:assembleDebug                 # debug APK
 ```
 
@@ -107,7 +109,8 @@ Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · G
 - The optional app lock (biometrics or screen lock) hides the app's screens, the app in the recent apps, and amounts in the widget and reminders.
 - Receipt photos are re-encoded when added, which drops their location and other metadata. They come from the camera app or the system photo picker, so the app has no camera or storage permission.
 - Reminders and automatic backup are off until switched on, and run on the phone.
-- The only network access is the optional update check, which downloads a manifest from GitHub and accepts it only if its ECDSA signature matches the public key built into the app. Builds from a fork cannot push updates to existing installs.
+- The network is only used for updates of the app itself. It downloads a manifest from GitHub and accepts it only if its ECDSA signature matches the public key built into the app. The manifest holds the size and SHA-256 of the APK, which are checked again while the file is handed to Android's installer. Android then only accepts a file signed with the same key as the installed app. Builds from a fork cannot push updates to existing installs.
+- With automatic updates on, a new version is looked for when the app opens and once a day over Wi-Fi. It installs by itself only after you allowed Expenser to install updates in Android's settings, and only while the app has not been used for half an hour.
 
 To report a security issue, please open a GitHub security advisory on this repository rather than a public issue.
 

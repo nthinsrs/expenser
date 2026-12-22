@@ -8,4 +8,7 @@
     <string name="widget_hidden" translatable="false">••••</string>
     <string name="widget_empty">$0.00</string>
     <string name="reminders">Reminders</string>
+    <string name="updates">Updates</string>
+    <string name="updated">Expenser is now at version %1$s</string>
+    <string name="updated_open">Tap to open it again.</string>
 </resources>

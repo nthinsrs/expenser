@@ -30,6 +30,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -207,7 +208,7 @@ class ExpenserRepository(
             newCategories.forEach { c -> if (c.id in used) c.parentId?.let(used::add) }
             val present = q.categoryRows().executeAsList().filter { !it.deleted }.mapTo(HashSet()) { it.id }
             newCategories.filter { it.id in used && it.id !in present }.forEach { c ->
-                q.upsertCategory(c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(), c.archived, c.monthlyBudgetCents, t, false)
+                putCategory(c, t)
             }
             added.forEach { e -> q.insertEntryIfAbsent(e.id, e.amountCents, e.kind.dbValue, e.categoryId, e.description.trim(), e.date.toString(), null, t) }
             added.size
@@ -232,12 +233,7 @@ class ExpenserRepository(
             if (q.countCategories().executeAsOne() == 0L) {
                 // Time 0: whatever a person changed elsewhere is newer than an untouched starter category.
                 val t = 0L
-                Seed.categories.forEach { c ->
-                    q.upsertCategory(
-                        c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(),
-                        c.archived, c.monthlyBudgetCents, t, false,
-                    )
-                }
+                Seed.categories.forEach { putCategory(it, t) }
             }
             q.upsertSetting(newId(), SEED_KEY, Seed.VERSION, now())
         }
@@ -245,16 +241,19 @@ class ExpenserRepository(
 
     // ---- Budgets ----
 
-    /** Sets the budget for all spending, or removes it. */
-    suspend fun setOverallBudget(cents: Long?) = withContext(io) {
+    /** Sets the budget for all spending, or removes it. With [carry], what is left of it is added to the next month's. */
+    suspend fun setOverallBudget(cents: Long?, carry: Boolean) = withContext(io) {
         db.transaction {
             rememberBudget(Budgets.OVERALL, q.settingValue(OVERALL_BUDGET_KEY).executeAsOneOrNull()?.toLongOrNull(), cents)
+            val before = q.settingValue(BUDGET_CARRY_KEY).executeAsOneOrNull()?.let(MonthKey::parse)
             q.upsertSetting(newId(), OVERALL_BUDGET_KEY, cents?.toString().orEmpty(), now())
+            q.upsertSetting(newId(), BUDGET_CARRY_KEY, Budgets.carryStart(before, carry && cents != null, today())?.text.orEmpty(), now())
         }
     }
 
-    /** From this month on, what is left of a budget is added to the one of the next month. */
-    suspend fun setBudgetCarry(on: Boolean, today: LocalDate) = putSetting(BUDGET_CARRY_KEY, if (on) MonthKey.of(today).text else "")
+    /** The same for one category. */
+    suspend fun setBudget(category: Category, cents: Long?, carry: Boolean) =
+        saveCategory(category.copy(monthlyBudgetCents = cents, carryFrom = Budgets.carryStart(category.carryFrom, carry && cents != null, today())))
 
     /** Keeps what a budget was before this month, so that a change does not rewrite the months before. */
     private fun rememberBudget(categoryId: String, old: Long?, new: Long?) {
@@ -269,14 +268,17 @@ class ExpenserRepository(
             rows.mapNotNull { r -> MonthKey.parse(r.until_month)?.let { PastBudget(r.category_id, it, r.amount_cents) } }
         }
         val current = MonthKey.of(today())
-        val carried = settingFlow(BUDGET_CARRY_KEY).map { it?.let(MonthKey::parse) }.flatMapLatest { from ->
-            if (from == null || month <= from || month > current) flowOf(null to emptyMap())
-            else q.spentPerMonth(from.firstDay.toString(), month.firstDay.toString()).asFlow().mapToList(io).map { rows ->
-                from to rows.groupBy { MonthKey.parse(it.month) ?: month }.mapValues { (_, r) -> r.associate { it.category_id to it.cents } }
+        val overallFrom = settingFlow(BUDGET_CARRY_KEY).map { it?.let(MonthKey::parse) }
+        // Only the months that something may be left from.
+        val spent = combine(categories, overallFrom) { all, from -> (all.map { it.carryFrom } + from).filterNotNull().minOrNull() }
+            .distinctUntilChanged().flatMapLatest { from ->
+                if (from == null || month <= from || month > current) flowOf(emptyMap())
+                else q.spentPerMonth(from.firstDay.toString(), month.firstDay.toString()).asFlow().mapToList(io).map { rows ->
+                    rows.groupBy { MonthKey.parse(it.month) ?: month }.mapValues { (_, r) -> r.associate { it.category_id to it.cents } }
+                }
             }
-        }
-        return combine(categories, settingFlow(OVERALL_BUDGET_KEY), past, carried) { all, overall, before, (from, spent) ->
-            Budgets.of(month, all, overall?.toLongOrNull(), before, from, current, spent)
+        return combine(categories, settingFlow(OVERALL_BUDGET_KEY), overallFrom, past, spent) { all, overall, from, before, sums ->
+            Budgets.of(month, all, overall?.toLongOrNull(), before, from, current, sums)
         }.flowOn(io)
     }
 
@@ -298,12 +300,14 @@ class ExpenserRepository(
     suspend fun saveCategory(c: Category) = withContext(io) {
         db.transaction {
             q.categoryById(c.id).executeAsOneOrNull()?.let { rememberBudget(c.id, it.monthly_budget_cents, c.monthlyBudgetCents) }
-            q.upsertCategory(
-                c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(),
-                c.archived, c.monthlyBudgetCents, now(), false,
-            )
+            putCategory(c, now())
         }
     }
+
+    private fun putCategory(c: Category, updatedAt: Long) = q.upsertCategory(
+        c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(),
+        c.archived, c.monthlyBudgetCents, updatedAt, false, c.carryFrom?.text,
+    )
 
     /** Persists a new order for sibling categories (index = sort order). */
     suspend fun reorderCategories(idsInOrder: List<String>) = withContext(io) {
@@ -483,7 +487,7 @@ class ExpenserRepository(
             ledger.categories.filter { it.changedAt isNewerThan categoryTimes[it.id] }.forEach { c ->
                 q.upsertCategory(
                     c.id, c.name, c.parentId, c.kind, c.colour, c.icon, c.sortOrder, c.archived, c.monthlyBudgetCents,
-                    c.updatedAt, c.deleted,
+                    c.updatedAt, c.deleted, c.carryFrom,
                 )
             }
             val entryTimes = q.entryRows().executeAsList().associate { it.id to it.updated_at }
@@ -546,10 +550,13 @@ class ExpenserRepository(
         const val SEED_KEY = "seed.version"
         const val OVERALL_BUDGET_KEY = "budget.overall_cents"
 
-        /** The month from which unused budget is carried over, or empty when it is not. */
+        /** The month from which what is left of the overall budget is carried over, or empty when it is not. */
         const val BUDGET_CARRY_KEY = "budget.carry_from"
         const val LOCK_KEY = "lock.enabled"
         const val UPDATE_AUTO_KEY = "update.auto"
+
+        /** The version that was found and, on the next lines, what is new in it: shown once it is installed. */
+        const val UPDATE_NEWS_KEY = "update.news"
         const val LAST_BACKUP_KEY = "backup.last"
         const val REMIND_BUDGETS_KEY = "remind.budgets"
         const val REMIND_RECURRING_KEY = "remind.recurring"
@@ -587,6 +594,7 @@ private fun CategoryRow.toDomain() = Category(
     sortOrder = sort_order.toInt(),
     archived = archived,
     monthlyBudgetCents = monthly_budget_cents,
+    carryFrom = carry_from?.let(MonthKey::parse),
 )
 
 private fun EntryRow.toDomain() = Entry(
@@ -606,7 +614,7 @@ private fun String.toIds(): List<String> = split(' ').filter { it.isNotEmpty() }
 private fun FavouriteRow.toDomain() = Favourite(id, Kind.fromDb(kind), category_id, amount_cents, description, sort_order.toInt())
 
 private fun CategoryRow.toRecord() = CategoryRecord(
-    id, name, parent_id, kind, colour, icon, sort_order, archived, monthly_budget_cents, updated_at, deleted,
+    id, name, parent_id, kind, colour, icon, sort_order, archived, monthly_budget_cents, updated_at, deleted, carry_from,
 )
 
 private fun EntryRow.toRecord() = EntryRecord(

@@ -57,7 +57,9 @@ data class Ledger(
     }
 
     private fun isValid(): Boolean =
-        categories.all { isId(it.id) && isKind(it.kind) && (it.parentId == null || isId(it.parentId)) } &&
+        categories.all {
+            isId(it.id) && isKind(it.kind) && (it.parentId == null || isId(it.parentId)) && (it.carryFrom == null || MonthKey.parse(it.carryFrom) != null)
+        } &&
             entries.all {
                 isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isDate(it.date) &&
                     (it.splitId == null || isId(it.splitId)) && it.tags.all(::isId)
@@ -91,6 +93,7 @@ data class CategoryRecord(
     @SerialName("monthly_budget_cents") val monthlyBudgetCents: Long? = null,
     @SerialName("updated_at") val updatedAt: Long,
     val deleted: Boolean,
+    @SerialName("carry_from") val carryFrom: String? = null,
 ) {
     /**
      * When the row was last changed by a person. A starter category nobody touched counts as the oldest

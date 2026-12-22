@@ -37,8 +37,8 @@ internal actual suspend fun httpsGet(url: String, maxBytes: Int): ByteArray? = w
     }.getOrNull()
 }
 
-internal actual fun verifyUpdateSignature(data: ByteArray, signature: ByteArray): Boolean = runCatching {
-    val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(UPDATE_PUBLIC_KEY)))
+internal actual fun verifyUpdateSignature(data: ByteArray, signature: ByteArray, publicKey: String): Boolean = runCatching {
+    val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(publicKey)))
     Signature.getInstance("SHA256withECDSA").run {
         initVerify(key)
         update(data)

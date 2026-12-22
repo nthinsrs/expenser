@@ -21,6 +21,8 @@ data class Category(
     val sortOrder: Int = 0,
     val archived: Boolean = false,
     val monthlyBudgetCents: Long? = null,
+    /** The month from which unused budget moves on to the next one. Null: it does not. */
+    val carryFrom: MonthKey? = null,
 )
 
 data class Entry(

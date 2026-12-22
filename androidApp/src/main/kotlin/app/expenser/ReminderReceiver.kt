@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.expenser.data.AndroidData
+import app.expenser.data.AndroidUpdates
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Reminder
@@ -29,7 +30,12 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             // Alarms do not survive a restart or an update of the app.
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> schedule(context)
+            Intent.ACTION_BOOT_COMPLETED -> schedule(context)
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                schedule(context)
+                // The system closed the app to update it and does not let it open again by itself.
+                AndroidUpdates.justAskedFor(context)?.let { updated(context, it) }
+            }
             ACTION_REMIND -> {
                 schedule(context)
                 runAsync {
@@ -43,6 +49,8 @@ class ReminderReceiver : BroadcastReceiver() {
     companion object {
         private const val ACTION_REMIND = "app.expenser.action.REMIND"
         private const val CHANNEL = "reminders"
+        private const val UPDATE_CHANNEL = "updates"
+        const val UPDATED = "updated"
         private val TIME = LocalTime.of(9, 0)
 
         fun schedule(context: Context) {
@@ -53,6 +61,15 @@ class ReminderReceiver : BroadcastReceiver() {
             val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             context.getSystemService(AlarmManager::class.java)
                 .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pending)
+        }
+
+        private fun updated(context: Context, version: String) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (!manager.areNotificationsEnabled()) return
+            manager.createNotificationChannel(
+                NotificationChannel(UPDATE_CHANNEL, context.getString(R.string.updates), NotificationManager.IMPORTANCE_DEFAULT),
+            )
+            show(context, manager, UPDATED, context.getString(R.string.updated, version), context.getString(R.string.updated_open), UPDATE_CHANNEL)
         }
 
         private suspend fun remind(context: Context) {
@@ -86,8 +103,8 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         @SuppressLint("MissingPermission") // Checked with areNotificationsEnabled above.
-        private fun show(context: Context, manager: NotificationManager, key: String, title: String, text: String?) {
-            val notification = Notification.Builder(context, CHANNEL)
+        private fun show(context: Context, manager: NotificationManager, key: String, title: String, text: String?, channel: String = CHANNEL) {
+            val notification = Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(text)

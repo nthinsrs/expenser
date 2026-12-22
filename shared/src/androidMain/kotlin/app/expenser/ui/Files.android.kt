@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.Settings
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -14,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import app.expenser.data.AndroidData
+import app.expenser.data.AndroidUpdates
 import app.expenser.data.BackupKey
 import app.expenser.data.BackupTarget
 import app.expenser.data.DocumentTarget
@@ -128,3 +131,21 @@ actual fun rememberFileAccess(): FileAccess {
 
 /** Cancellation has to keep travelling up; everything else is a failed save. */
 private fun Throwable.asFailure(): SaveResult = if (this is kotlinx.coroutines.CancellationException) throw this else SaveResult.FAILED
+
+@Composable
+actual fun rememberInstallAccess(): InstallAccess {
+    val context = LocalContext.current.applicationContext
+    val asking = remember { Asking<Intent, ActivityResult>() }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { asking.answer(it) }
+    return remember(context, launcher) {
+        object : InstallAccess {
+            override fun isGranted() = AndroidUpdates.mayInstall(context)
+
+            override suspend fun request(): Boolean {
+                val screen = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
+                runCatching { asking.ask(launcher, screen) }
+                return isGranted()
+            }
+        }
+    }
+}
