@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.expenser.data.BackupAdvice
 import app.expenser.data.ExpenserRepository
-import app.expenser.domain.BudgetStatus
 import app.expenser.domain.CategoryTotal
 import app.expenser.domain.Favourite
 import app.expenser.domain.Forecast
@@ -107,6 +106,7 @@ fun MonthScreen(
     onMonthChange: (MonthKey) -> Unit,
     onAdd: () -> Unit,
     onOpenCategory: (String) -> Unit,
+    onOpenGoal: (String) -> Unit = {},
     onAddFavourite: (Favourite) -> Unit = {},
     onChangeFavourite: (Favourite) -> Unit = {},
     onSearch: () -> Unit = {},
@@ -175,7 +175,7 @@ fun MonthScreen(
                 val pageMonth = anchor.plus(page - PAGE_ORIGIN)
                 MonthPage(
                     repository, pageMonth, pageMonth == anchor, padding.calculateBottomPadding(),
-                    onAddFavourite, onChangeFavourite, onOpenCategory, onTrends,
+                    onAddFavourite, onChangeFavourite, onOpenCategory, onOpenGoal, onTrends,
                 )
             }
         }
@@ -221,18 +221,20 @@ private fun MonthPage(
     onAddFavourite: (Favourite) -> Unit,
     onChangeFavourite: (Favourite) -> Unit,
     onOpenCategory: (String) -> Unit,
+    onOpenGoal: (String) -> Unit,
     onTrends: () -> Unit,
 ) {
     val categories by repository.categories.collectAsState(initial = emptyList())
-    val overall by repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY).collectAsState(initial = null)
+    val budgets by remember(month) { repository.budgets(month) }.collectAsState(initial = null)
     val entriesFlow = remember(month) { repository.entriesForMonth(month) }
     val entries by entriesFlow.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     val day = today()
     val forecast by remember(isCurrent, day) { if (isCurrent) repository.forecast(day) else flowOf(null) }.collectAsState(initial = null)
-    val favourites by remember(isCurrent) { if (isCurrent) repository.favourites else flowOf(emptyList()) }.collectAsState(initial = emptyList())
-    val summary = remember(categories, entries) {
-        entries?.let { MonthAggregator.summarize(categories, it) }
+    val favourites by remember(isCurrent) { if (isCurrent) repository.favourites else flowOf(emptyList()) }.collectAsState(initial = null)
+    val goals by remember(isCurrent) { if (isCurrent) repository.goals else flowOf(emptyList()) }.collectAsState(initial = null)
+    val summary = remember(categories, entries, budgets) {
+        entries?.let { e -> budgets?.let { MonthAggregator.summarize(categories, e, it) } }
     }
 
     LazyColumn(
@@ -241,12 +243,15 @@ private fun MonthPage(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Nothing until everything is there, so that the list comes back where it was.
+        val chips = favourites ?: return@LazyColumn
+        val open = goals?.filter { !it.isReached } ?: return@LazyColumn
         if (summary == null) return@LazyColumn
-        item("hero") { HeroCard(summary, overall?.toLongOrNull()?.takeIf { it > 0 }, forecast, onTrends) }
-        if (favourites.isNotEmpty()) {
+        item("hero") { HeroCard(summary, forecast, onTrends) }
+        if (chips.isNotEmpty()) {
             item("favourites") {
                 FavouriteChips(
-                    favourites, categories, onAddFavourite, onChangeFavourite,
+                    chips, categories, onAddFavourite, onChangeFavourite,
                     onMoveToFront = { scope.launch { repository.putFavouriteFirst(it) } },
                     onRemove = { scope.launch { repository.deleteFavourite(it.id) } },
                 )
@@ -259,7 +264,7 @@ private fun MonthPage(
                     SectionTitle(stringResource(Res.string.by_category))
                     visibleRows.forEachIndexed { i, row ->
                         if (i > 0) Divider()
-                        CategoryRow(row) { onOpenCategory(row.category.id) }
+                        CategoryRow(row, stringResource(Res.string.percent_of_month, row.percentOfMonth.toString())) { onOpenCategory(row.category.id) }
                     }
                 }
             }
@@ -270,16 +275,17 @@ private fun MonthPage(
                     SectionTitle(stringResource(Res.string.income_sources))
                     summary.incomeRows.forEachIndexed { i, row ->
                         if (i > 0) Divider()
-                        CategoryRow(row, showPercent = false) { onOpenCategory(row.category.id) }
+                        CategoryRow(row, null) { onOpenCategory(row.category.id) }
                     }
                 }
             }
         }
+        if (open.isNotEmpty()) item("goals") { GoalsCard(open, onOpenGoal) }
     }
 }
 
 @Composable
-private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, forecast: Forecast?, onTrends: () -> Unit) {
+private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () -> Unit) {
     val slices = summary.expenseRows.filter { it.totalCents > 0 }
         .map { DonutSlice(it.category.id, it.totalCents, it.category.color) }
     SectionCard {
@@ -340,7 +346,7 @@ private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, forecast:
             }
         }
         if (forecast != null) ForecastPills(forecast)
-        if (overallBudgetCents != null) {
+        if (summary.overall != null) {
             Spacer(Modifier.height(16.dp))
             Text(
                 stringResource(Res.string.overall_budget),
@@ -348,7 +354,7 @@ private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, forecast:
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(6.dp))
-            BudgetBar(BudgetStatus(summary.spentCents, overallBudgetCents))
+            BudgetBar(summary.overall)
         }
     }
 }
@@ -362,11 +368,11 @@ fun AnimatedAmount(cents: Long, style: TextStyle) {
 }
 
 @Composable
-private fun CategoryRow(row: CategoryTotal, showPercent: Boolean = true, onClick: () -> Unit) {
+internal fun CategoryRow(row: CategoryTotal, note: String?, onClick: (() -> Unit)? = null) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -379,9 +385,7 @@ private fun CategoryRow(row: CategoryTotal, showPercent: Boolean = true, onClick
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showPercent) {
-                    Note(stringResource(Res.string.percent_of_month, row.percentOfMonth.toString()))
-                }
+                if (note != null) Note(note)
             }
             Text(money(row.totalCents), style = MaterialTheme.typography.titleMedium.merge(Tabular))
         }

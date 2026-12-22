@@ -4,9 +4,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoveDown
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Savings
@@ -30,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.data.UpdateChecker
 import app.expenser.data.UpdateResult
+import app.expenser.domain.CsvFile
 import app.expenser.domain.Keypad
 import app.expenser.domain.Money
 import app.expenser.domain.UpdateInfo
@@ -39,14 +43,19 @@ import app.expenser.resources.app_lock
 import app.expenser.resources.app_lock_hint
 import app.expenser.resources.app_lock_unavailable
 import app.expenser.resources.budgets_section
+import app.expenser.resources.carry_budget
+import app.expenser.resources.carry_budget_hint
 import app.expenser.resources.categories
 import app.expenser.resources.check_updates
 import app.expenser.resources.data_encrypted
 import app.expenser.resources.data_not_encrypted
+import app.expenser.resources.goals
+import app.expenser.resources.goals_hint
 import app.expenser.resources.not_set
 import app.expenser.resources.notifications_blocked
 import app.expenser.resources.overall_budget
 import app.expenser.resources.overall_budget_hint
+import app.expenser.resources.planning_section
 import app.expenser.resources.recurring_entries
 import app.expenser.resources.remind_budgets
 import app.expenser.resources.remind_budgets_hint
@@ -57,6 +66,8 @@ import app.expenser.resources.remove_budget
 import app.expenser.resources.save
 import app.expenser.resources.security_section
 import app.expenser.resources.settings
+import app.expenser.resources.tags
+import app.expenser.resources.tags_hint
 import app.expenser.resources.unlock_title
 import app.expenser.resources.update_auto
 import app.expenser.resources.update_auto_hint
@@ -77,6 +88,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onCategories: () -> Unit,
     onRecurring: () -> Unit,
+    onGoals: () -> Unit,
+    onTags: () -> Unit,
+    onImport: (CsvFile) -> Unit,
     onReports: () -> Unit,
     onUpdateFound: (UpdateInfo) -> Unit = {},
     encrypted: Boolean? = null,
@@ -87,6 +101,7 @@ fun SettingsScreen(
     val authenticator = rememberAuthenticator()
     val notifications = rememberNotificationAccess()
     val overall by repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY).collectAsState(initial = null)
+    val carry by repository.settingFlow(ExpenserRepository.BUDGET_CARRY_KEY).collectAsState(initial = null)
     val lockOn by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = null)
     val autoUpdate by repository.settingFlow(ExpenserRepository.UPDATE_AUTO_KEY).collectAsState(initial = null)
     var checkState by remember { mutableStateOf<UpdateResult?>(null) }
@@ -98,7 +113,7 @@ fun SettingsScreen(
 
     val unlockTitle = stringResource(Res.string.unlock_title)
 
-    ListScreen(stringResource(Res.string.settings), onBack, snackbar = snackbar, state = rememberLazyListState(if (atData) 2 else 0)) {
+    ListScreen(stringResource(Res.string.settings), onBack, snackbar = snackbar, state = rememberLazyListState(if (atData) 3 else 0)) {
         item("budgets") {
             SectionCard {
                 SectionTitle(stringResource(Res.string.budgets_section))
@@ -115,10 +130,35 @@ fun SettingsScreen(
                     onClick = { editBudget = true },
                 )
                 Divider()
+                SwitchRow(
+                    stringResource(Res.string.carry_budget),
+                    checked = !carry.isNullOrEmpty(),
+                    subtitle = stringResource(Res.string.carry_budget_hint),
+                    leading = { SettingIcon(Icons.Rounded.MoveDown) },
+                ) { on -> scope.launch { repository.setBudgetCarry(on, today()) } }
+            }
+        }
+        item("planning") {
+            SectionCard {
+                SectionTitle(stringResource(Res.string.planning_section))
                 NavRow(
                     stringResource(Res.string.recurring_entries),
                     leading = { SettingIcon(Icons.Rounded.Repeat) },
                     onClick = onRecurring,
+                )
+                Divider()
+                NavRow(
+                    stringResource(Res.string.goals),
+                    subtitle = stringResource(Res.string.goals_hint),
+                    leading = { SettingIcon(Icons.Rounded.Flag) },
+                    onClick = onGoals,
+                )
+                Divider()
+                NavRow(
+                    stringResource(Res.string.tags),
+                    subtitle = stringResource(Res.string.tags_hint),
+                    leading = { SettingIcon(Icons.AutoMirrored.Rounded.Label) },
+                    onClick = onTags,
                 )
             }
         }
@@ -142,7 +182,7 @@ fun SettingsScreen(
                 )
             }
         }
-        item("data") { DataSection(repository, snackbar, onReports) }
+        item("data") { DataSection(repository, snackbar, onReports, onImport) }
         item("security") {
             SectionCard {
                 SectionTitle(stringResource(Res.string.security_section))
@@ -216,14 +256,14 @@ fun SettingsScreen(
             onDismiss = { editBudget = false },
             canConfirm = cents != null && cents > 0,
             onConfirm = {
-                scope.launch { repository.putSetting(ExpenserRepository.OVERALL_BUDGET_KEY, cents.toString()) }
+                scope.launch { repository.setOverallBudget(cents) }
                 editBudget = false
             },
         ) {
             AmountField(text, { text = it }, stringResource(Res.string.amount), supporting = stringResource(Res.string.overall_budget_hint))
             if (!overall.isNullOrEmpty()) {
                 TextButton(onClick = {
-                    scope.launch { repository.putSetting(ExpenserRepository.OVERALL_BUDGET_KEY, "") }
+                    scope.launch { repository.setOverallBudget(null) }
                     editBudget = false
                 }) { Text(stringResource(Res.string.remove_budget)) }
             }

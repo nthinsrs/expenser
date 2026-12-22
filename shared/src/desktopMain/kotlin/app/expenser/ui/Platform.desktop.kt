@@ -53,7 +53,7 @@ actual fun rememberPhotoPicker(): PhotoPicker = object : PhotoPicker {
 @Composable
 actual fun rememberFileAccess(): FileAccess = object : FileAccess {
     override suspend fun save(suggestedName: String, mimeType: String, write: suspend (FileOut) -> Unit) = SaveResult.CANCELLED
-    override suspend fun openBackup(): ReadableFile? = null
+    override suspend fun open(mimeTypes: List<String>): ReadableFile? = null
     override suspend fun writePrivate(name: String, write: suspend (FileOut) -> Unit) = Unit
     override suspend fun readPrivate(name: String): ReadableFile? = null
     override suspend fun deletePrivate(name: String) = Unit

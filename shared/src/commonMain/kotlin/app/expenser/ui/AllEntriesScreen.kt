@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Category
 import app.expenser.domain.EntryFilter
-import app.expenser.domain.EntryLabel
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import app.expenser.resources.Res
@@ -75,15 +74,18 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
     var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
     var period by rememberSaveable { mutableStateOf(Period.ALL) }
     var rootId by rememberSaveable { mutableStateOf<String?>(null) }
+    var tagId by rememberSaveable { mutableStateOf<String?>(null) }
+    val tags by repository.tags.collectAsState(initial = emptyList())
     val nameOf = categoryNameResolver()
     val byId = categories.associateBy { it.id }
 
-    val filtered = remember(entries, categories, query, kind, period, rootId) {
-        EntryFilter(query, kind, rootId, period.from(today()), null).apply(entries.orEmpty(), categories, nameOf)
+    val filtered = remember(entries, categories, tags, query, kind, period, rootId, tagId) {
+        EntryFilter(query, kind, rootId, period.from(today()), null, tagId).apply(entries.orEmpty(), categories, tags, nameOf)
     }
     val grouped = remember(filtered) { filtered.groupBy { it.date }.toList() }
 
     ListScreen(stringResource(Res.string.all_entries), onBack) {
+        if (entries == null || categories.isEmpty()) return@ListScreen
         item("search") {
             Column(Modifier.contentWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -103,6 +105,7 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
                         FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(stringResource(label)) })
                     }
                     CategoryFilterChip(categories, rootId) { rootId = it }
+                    TagFilterChip(tags, tagId) { tagId = it }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Period.entries.forEach { p ->
@@ -128,17 +131,7 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
                 EmptyText(stringResource(Res.string.no_results))
             }
         }
-        items(grouped, key = { it.first.toString() }) { (date, list) ->
-            SectionCard {
-                SectionTitle(formatDate(date))
-                list.forEachIndexed { i, e ->
-                    if (i > 0) Divider()
-                    val category = byId[e.categoryId]
-                    val label = EntryLabel.of(e.description, category?.displayName(), category?.parentId?.let(byId::get)?.displayName())
-                    EntryRow(e, category, label.title, label.subtitle, hasReceipt = e.id in withReceipt) { onOpenEntry(e.id) }
-                }
-            }
-        }
+        items(grouped, key = { it.first.toString() }) { (date, list) -> DayCard(date, list, byId, withReceipt, onOpenEntry) }
     }
 }
 

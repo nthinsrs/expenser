@@ -12,7 +12,7 @@ class ReportTest {
 
     @Test fun keepsTheEndsOfTheRangeAndSortsOldestFirst() {
         val all = listOf(e("d", "2026-12-01"), e("c", "2026-11-30"), e("b", "2026-11-01"), e("a", "2026-10-31"))
-        val r = Report.of(cats, all, LocalDate(2026, 11, 1), LocalDate(2026, 11, 30))
+        val r = Report.of(cats, all, LocalDate(2026, 11, 1), LocalDate(2026, 11, 30), Budgets.of(MonthKey(2026, 11), cats, null))
         assertEquals(listOf("b", "c"), r.entries.map { it.id })
         assertEquals(200, r.summary.spentCents)
         assertTrue(r.months.isEmpty())

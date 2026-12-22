@@ -96,9 +96,9 @@ class CsvTest {
         )
         val csv = Csv.export(entries, listOf(parent, fuel)) { it.name }
         val lines = csv.trimEnd().split("\r\n")
-        assertEquals("date,kind,amount,category,subcategory,description", lines[0])
-        assertEquals("2026-12-01,expense,12.00,Transport,,'=SUM(A1)", lines[1])
-        assertEquals("2026-12-03,expense,45.50,Transport,Fuel,\"Gas, \"\"premium\"\"\"", lines[2])
+        assertEquals("date,kind,amount,category,subcategory,description,tags", lines[0])
+        assertEquals("2026-12-01,expense,12.00,Transport,,'=SUM(A1),", lines[1])
+        assertEquals("2026-12-03,expense,45.50,Transport,Fuel,\"Gas, \"\"premium\"\"\",", lines[2])
     }
 
     @Test fun plainAmounts() {

@@ -2,20 +2,28 @@ package app.expenser.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.db.ExpenserDatabase
+import app.expenser.domain.Budget
+import app.expenser.domain.CsvFile
+import app.expenser.domain.Deposit
 import app.expenser.domain.Entry
 import app.expenser.domain.EntryFilter
 import app.expenser.domain.Favourite
+import app.expenser.domain.Goal
+import app.expenser.domain.ImportPlan
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Recurring
 import app.expenser.domain.Reminder
 import app.expenser.domain.Seed
+import app.expenser.domain.Tag
 import app.expenser.domain.Uuid5
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -99,7 +107,7 @@ class RepositoryTest {
         r.seedIfNeeded()
         val december = MonthKey(2026, 12)
         val groceries = r.categories.first().first { it.id == Seed.idFor("groceries") }
-        r.setBudget(groceries, 10000)
+        r.saveCategory(groceries.copy(monthlyBudgetCents = 10000))
         assertEquals(emptyList(), r.budgetReminders(december))
 
         r.saveEntry(Entry("e1", 8500, Kind.EXPENSE, groceries.id, "", LocalDate(2026, 12, 3)))
@@ -170,5 +178,79 @@ class RepositoryTest {
         assertEquals(null, r.favourites.first().last().amountCents)
         r.deleteFavourite(id(1))
         assertEquals(listOf(id(2)), r.favourites.first().map { it.id })
+    }
+
+    @Test fun tagsGoAwayWithoutTheirEntries() = runBlocking {
+        val r = repo()
+        val (a, b) = "11111111-1111-4111-8111-111111111111" to "22222222-2222-4222-8222-222222222222"
+        r.saveTag(Tag(a, "Trip ")); r.saveTag(Tag(b, "Work"))
+        val e = Entry(ExpenserRepository.newId(), 100, Kind.EXPENSE, housing, "", LocalDate(2026, 12, 2), tagIds = listOf(a, b))
+        val part = e.copy(id = ExpenserRepository.newId(), tagIds = listOf(a))
+        r.saveEntry(e, parts = listOf(part))
+        assertEquals(listOf(a, b), r.recentTagIds(LocalDate(2026, 12, 1)))
+        assertEquals(emptyList(), r.recentTagIds(LocalDate(2026, 12, 3)))
+        r.deleteTag(a)
+        assertEquals(listOf("Work"), r.tags.first().map { it.name })
+        assertEquals(listOf(b), r.entry(e.id)?.tagIds)
+        assertEquals(emptyList(), r.entry(part.id)?.tagIds)
+    }
+
+    @Test fun goalsAddUpWhatWasPutAside() = runBlocking {
+        val r = repo()
+        val day = LocalDate(2026, 12, 2)
+        r.saveGoal(Goal("b", "Later", 1000)); r.saveGoal(Goal("a", "Soon", 1000, day))
+        r.saveDeposit(Deposit("1", "a", 700, day)); r.saveDeposit(Deposit("2", "a", -200, day))
+        assertEquals(listOf("Soon" to 500L, "Later" to 0L), r.goals.first().map { it.name to it.savedCents })
+        r.setDepositDeleted("2", true)
+        assertEquals(700, r.goals.first().first().savedCents)
+        r.setDepositDeleted("2", false)
+        assertEquals(2, r.deposits("a").first().size)
+        assertEquals(500, r.goals.first().first().savedCents)
+        r.deleteGoal("a")
+        assertEquals(listOf("Later"), r.goals.first().map { it.name })
+        assertTrue(r.allEntriesOnce().isEmpty(), "putting money aside is not spending")
+    }
+
+    @Test fun budgetsRememberWhatTheyWereAndCarryWhatIsLeft() = runBlocking {
+        var now = LocalDate(2026, 10, 15).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+        val r = repo { now }
+        r.seedIfNeeded()
+        fun spend(cents: Long, month: Int) = Entry(ExpenserRepository.newId(), cents, Kind.EXPENSE, housing, "", LocalDate(2026, month, 3))
+        suspend fun setBudget(cents: Long?) = r.saveCategory(r.categories.first().first { it.id == housing }.copy(monthlyBudgetCents = cents))
+        suspend fun budget(month: Int) = r.budgets(MonthKey(2026, month)).first().byCategory[housing]
+
+        setBudget(10_000); r.setBudgetCarry(true, LocalDate(2026, 10, 15))
+        r.saveEntry(spend(7_000, 10)); r.saveEntry(spend(1, 9))
+        now = LocalDate(2026, 11, 15).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+        assertEquals(Budget(10_000, 3_000), budget(11))
+        assertNull(budget(9), "there was no budget in September")
+        // Two changes in one month: October keeps what it had.
+        setBudget(20_000); setBudget(30_000)
+        assertEquals(Budget(10_000, 0), budget(10))
+        assertEquals(Budget(30_000, 3_000), budget(11))
+        assertEquals(Budget(30_000, 0), budget(12), "November is not over")
+        assertEquals(33_000, r.budgetReminders(MonthKey(2026, 11)).also { assertTrue(it.isEmpty()) }.let { budget(11)!!.cents })
+        r.setBudgetCarry(false, LocalDate(2026, 11, 15))
+        assertEquals(Budget(30_000, 0), budget(11))
+    }
+
+    @Test fun importingTwiceAddsNothing() = runBlocking {
+        val r = repo()
+        r.seedIfNeeded()
+        val rows = CsvFile.read("date,amount,category\n2026-12-01,-5,Pets\n2026-12-01,-5,Pets\n2026-12-02,-7,Food\n".encodeToByteArray())!!.rows()
+        suspend fun import() = ImportPlan.build(rows, emptyMap(), r.categories.first(), listOf(1)) { it.name }.let { r.importEntries(it.newCategories, it.entries) }
+        val plan = ImportPlan.build(rows, emptyMap(), r.categories.first(), listOf(1)) { it.name }
+        assertEquals(3, r.countNew(plan.entries))
+        assertEquals(3, import())
+        assertEquals(0, r.countNew(plan.entries))
+        assertEquals(Seed.categories.size + 2, r.categories.first().size)
+        assertEquals(1700, r.spentIn(MonthKey(2026, 12)))
+        r.deleteEntry(r.allEntriesOnce().first().id)
+        assertEquals(0, import(), "a deleted entry does not come back")
+        // The same entries under another name: nothing to add, so no empty category either.
+        val renamed = plan.newCategories.map { it.copy(id = ExpenserRepository.newId()) }
+        assertEquals(0, r.importEntries(renamed, plan.entries))
+        assertEquals(Seed.categories.size + 2, r.categories.first().size)
+        assertEquals(2, r.allEntriesOnce().size)
     }
 }

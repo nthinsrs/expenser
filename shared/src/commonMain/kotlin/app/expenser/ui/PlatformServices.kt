@@ -15,8 +15,8 @@ interface FileAccess {
     /** Asks where to save, then runs [write] off the main thread. A failed file is removed again. */
     suspend fun save(suggestedName: String, mimeType: String, write: suspend (FileOut) -> Unit): SaveResult
 
-    /** Asks for a backup file. Null when the user cancels. */
-    suspend fun openBackup(): ReadableFile?
+    /** Asks for a file to read, preferably of one of these types. Null when the user cancels. */
+    suspend fun open(mimeTypes: List<String>): ReadableFile?
 
     /** Replaces a private file only once [write] has finished. */
     suspend fun writePrivate(name: String, write: suspend (FileOut) -> Unit)

@@ -44,8 +44,9 @@ class MainActivity : FragmentActivity() {
             combine(
                 repository.allEntries,
                 repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY),
+                repository.settingFlow(ExpenserRepository.BUDGET_CARRY_KEY),
                 repository.settingFlow(ExpenserRepository.LOCK_KEY),
-            ) { _, _, _ -> }.collect { SpendingWidget.refresh(this@MainActivity) }
+            ) { _, _, _, _ -> }.collect { SpendingWidget.refresh(this@MainActivity) }
         }
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         setContent {

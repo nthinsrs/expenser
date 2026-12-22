@@ -1,5 +1,8 @@
 package app.expenser.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,9 +41,11 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -52,6 +57,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,9 +65,11 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -76,16 +84,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -93,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.expenser.domain.Category
 import app.expenser.domain.Entry
+import app.expenser.domain.EntryLabel
 import app.expenser.domain.Kind
 import app.expenser.resources.Res
 import app.expenser.resources.back
@@ -103,6 +116,8 @@ import app.expenser.resources.income_kind
 import app.expenser.resources.receipt
 import app.expenser.resources.save
 import app.expenser.resources.split_title
+import app.expenser.resources.tag
+import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -115,7 +130,10 @@ fun Modifier.contentWidth(): Modifier = widthIn(max = 640.dp).fillMaxWidth()
 internal val screenInsets: WindowInsets
     @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 
-/** A screen with cards in a list, and a round button when there is something to add. */
+/**
+ * A screen with cards in a list, and a round button when there is something to add.
+ * [content] adds nothing until its data is there: that way the list comes back where it was after another screen.
+ */
 @Composable
 fun ListScreen(
     title: String,
@@ -170,6 +188,7 @@ fun FormScreen(
     onSave: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
     snackbar: SnackbarHostState? = null,
+    saveLabel: String = stringResource(Res.string.save),
     aboveSave: (@Composable ColumnScope.(beside: Boolean) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -192,7 +211,7 @@ fun FormScreen(
             val controls: @Composable (Modifier) -> Unit = {
                 Column(it.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.Bottom) {
                     aboveSave?.invoke(this, beside)
-                    PrimaryButton(stringResource(Res.string.save), onSave, enabled = canSave)
+                    PrimaryButton(saveLabel, onSave, enabled = canSave)
                 }
             }
             if (beside) {
@@ -343,6 +362,11 @@ fun SwitchRow(
     Switch(checked = checked, enabled = enabled, onCheckedChange = null)
 }
 
+/** A row to tick. */
+@Composable
+fun CheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    ListRow(Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onChange), title, null, null) { Checkbox(checked, onCheckedChange = null) }
+
 @Composable
 private fun ListRow(
     modifier: Modifier,
@@ -357,7 +381,7 @@ private fun ListRow(
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
             if (subtitle != null) Note(subtitle)
         }
         Spacer(Modifier.width(12.dp))
@@ -377,7 +401,7 @@ fun AmountText(cents: Long, kind: Kind) {
     )
 }
 
-/** One entry in a list, with small icons before the amount for a receipt and for a split purchase. */
+/** One entry in a list, with small icons before the amount for a tag, a split purchase and a receipt. */
 @Composable
 fun EntryRow(entry: Entry, category: Category?, title: String, subtitle: String?, hasReceipt: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -390,9 +414,24 @@ fun EntryRow(entry: Entry, category: Category?, title: String, subtitle: String?
             if (subtitle != null) Note(subtitle)
         }
         Spacer(Modifier.width(12.dp))
+        if (entry.tagIds.isNotEmpty()) RowMark(Icons.AutoMirrored.Outlined.Label, stringResource(Res.string.tag))
         if (entry.splitId != null) RowMark(Icons.AutoMirrored.Rounded.CallSplit, stringResource(Res.string.split_title))
         if (hasReceipt) RowMark(Icons.AutoMirrored.Rounded.ReceiptLong, stringResource(Res.string.receipt))
         AmountText(entry.amountCents, entry.kind)
+    }
+}
+
+/** The entries of one day in a list. */
+@Composable
+fun DayCard(date: LocalDate, entries: List<Entry>, byId: Map<String, Category>, withReceipt: Set<String>, onOpenEntry: (String) -> Unit) {
+    SectionCard {
+        SectionTitle(formatDate(date))
+        entries.forEachIndexed { i, e ->
+            if (i > 0) Divider()
+            val category = byId[e.categoryId]
+            val label = EntryLabel.of(e.description, category?.displayName(), category?.parentId?.let(byId::get)?.displayName())
+            EntryRow(e, category, label.title, label.subtitle, hasReceipt = e.id in withReceipt) { onOpenEntry(e.id) }
+        }
     }
 }
 
@@ -437,6 +476,35 @@ fun FitText(text: String, style: TextStyle, color: Color = MaterialTheme.colorSc
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize),
+    )
+}
+
+/** A name to type. */
+@Composable
+fun NameField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.take(40)) },
+        label = { Text(label) },
+        singleLine = true,
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+    )
+}
+
+/** How much of something is done, from 0 to 1. */
+@Composable
+fun ProgressLine(fraction: Float, color: Color) {
+    val animated by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(700, easing = FastOutSlowInEasing))
+    LinearProgressIndicator(
+        progress = { animated },
+        modifier = Modifier.fillMaxWidth().height(8.dp),
+        color = color,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        strokeCap = StrokeCap.Round,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
     )
 }
 

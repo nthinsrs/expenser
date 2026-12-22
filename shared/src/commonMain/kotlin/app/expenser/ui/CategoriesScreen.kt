@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +74,7 @@ fun CategoriesScreen(
 ) {
     val scope = rememberCoroutineScope()
     val all by repository.categories.collectAsState(initial = emptyList())
-    var kind by remember { mutableStateOf(Kind.EXPENSE) }
+    var kind by rememberSaveable { mutableStateOf(Kind.EXPENSE) }
     val ofKind = all.filter { it.kind == kind }
     val tops = ofKind.filter { it.parentId == null }.sortedBy { it.sortOrder }
     val activeTops = tops.filter { !it.archived }
@@ -91,6 +92,7 @@ fun CategoriesScreen(
         stringResource(Res.string.categories), onBack,
         addLabel = stringResource(Res.string.new_category), onAdd = { onEdit(null, kind, null) },
     ) {
+        if (all.isEmpty()) return@ListScreen
         item("kind") { KindChoice(kind) { kind = it } }
         item("active") {
             SectionCard {

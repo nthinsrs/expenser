@@ -81,9 +81,8 @@ actual fun rememberFileAccess(): FileAccess {
                 }
             }
 
-            override suspend fun openBackup(): ReadableFile? {
-                // Some file apps give a zip no type of its own, so anything can be picked; the content is checked.
-                val uri = opening.ask(open, arrayOf("application/zip", "application/octet-stream", "*/*")) ?: return null
+            override suspend fun open(mimeTypes: List<String>): ReadableFile? {
+                val uri = opening.ask(open, mimeTypes.toTypedArray()) ?: return null
                 return ReadableFile { context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException() }
             }
 

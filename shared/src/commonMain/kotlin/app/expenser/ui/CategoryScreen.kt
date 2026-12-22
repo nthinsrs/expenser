@@ -20,6 +20,7 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.domain.BudgetStatus
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthAggregator
+import app.expenser.domain.MonthBudgets
 import app.expenser.domain.MonthKey
 import app.expenser.resources.Res
 import app.expenser.resources.add_entry
@@ -40,11 +41,12 @@ fun CategoryScreen(
 ) {
     val categories by repository.categories.collectAsState(initial = emptyList())
     val entriesFlow = remember(month) { repository.entriesForMonth(month) }
-    val monthEntries by entriesFlow.collectAsState(initial = emptyList())
+    val monthEntries by entriesFlow.collectAsState(initial = null)
     val withReceipt by repository.entriesWithReceipts.collectAsState(initial = emptySet())
+    val budgets by remember(month) { repository.budgets(month) }.collectAsState(initial = MonthBudgets.NONE)
     val root = categories.firstOrNull { it.id == rootId }
     val entries = remember(categories, monthEntries, rootId) {
-        MonthAggregator.entriesForRoot(rootId, categories, monthEntries)
+        MonthAggregator.entriesForRoot(rootId, categories, monthEntries.orEmpty())
     }
     // Budgets compare against expenses only; income never counts toward a budget.
     val expenseTotal = entries.filter { it.kind == Kind.EXPENSE }.sumOf { it.amountCents }
@@ -55,6 +57,7 @@ fun CategoryScreen(
         root?.displayName().orEmpty(), onBack, subtitle = monthTitle(month),
         addLabel = stringResource(Res.string.add_entry), onAdd = onAdd,
     ) {
+        if (monthEntries == null || root == null) return@ListScreen
         item("header") {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -70,7 +73,7 @@ fun CategoryScreen(
                         )
                     }
                 }
-                root?.monthlyBudgetCents?.takeIf { root.kind == Kind.EXPENSE }?.let { budget ->
+                budgets.byCategory[rootId]?.let { budget ->
                     Spacer(Modifier.height(16.dp))
                     BudgetBar(BudgetStatus(expenseTotal, budget))
                 }

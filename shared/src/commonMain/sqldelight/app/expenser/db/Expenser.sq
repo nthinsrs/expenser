@@ -26,7 +26,9 @@ CREATE TABLE entry (
     updated_at INTEGER NOT NULL,
     deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
     -- The id of the main entry of a split purchase, on the main entry too. NULL for a normal entry.
-    split_id TEXT
+    split_id TEXT,
+    -- Tag ids separated by spaces.
+    tag_ids TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX entry_date ON entry(date);
@@ -77,6 +79,43 @@ CREATE TABLE favourite (
     deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
 );
 
+CREATE TABLE tag (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE TABLE goal (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    target_cents INTEGER NOT NULL CHECK (target_cents > 0),
+    target_date TEXT,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+-- Money put aside for a goal, or taken out again when negative. It is not spending.
+CREATE TABLE goal_deposit (
+    id TEXT NOT NULL PRIMARY KEY,
+    goal_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+-- What a budget was up to and including a month (YYYY-MM), before it was changed. The current amount is
+-- in category, or in setting for the overall budget, whose category_id here is 'overall'.
+CREATE TABLE past_budget (
+    id TEXT NOT NULL PRIMARY KEY,
+    category_id TEXT NOT NULL,
+    until_month TEXT NOT NULL,
+    amount_cents INTEGER,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
 -- Categories
 
 allCategories:
@@ -100,8 +139,8 @@ entryById:
 SELECT * FROM entry WHERE id = ?;
 
 upsertEntry:
-INSERT OR REPLACE INTO entry (id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted, split_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO entry (id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted, split_id, tag_ids)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- In the order they were saved.
 entriesOfSplit:
@@ -183,6 +222,91 @@ SELECT * FROM favourite;
 clearFavourites:
 DELETE FROM favourite;
 
+-- Tags
+
+allTags:
+SELECT * FROM tag WHERE deleted = 0 ORDER BY name COLLATE NOCASE;
+
+upsertTag:
+INSERT OR REPLACE INTO tag (id, name, updated_at, deleted) VALUES (?, ?, ?, ?);
+
+softDeleteTag:
+UPDATE tag SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+removeTagFromEntries:
+UPDATE entry SET tag_ids = trim(replace(' ' || tag_ids || ' ', ' ' || :id || ' ', ' ')), updated_at = :updatedAt
+WHERE ' ' || tag_ids || ' ' LIKE '% ' || :id || ' %';
+
+-- The tags of the entries saved last, for suggestions.
+recentTagIds:
+SELECT tag_ids FROM entry WHERE deleted = 0 AND tag_ids != '' AND date >= :since ORDER BY updated_at DESC LIMIT 10;
+
+tagRows:
+SELECT * FROM tag;
+
+clearTags:
+DELETE FROM tag;
+
+-- Savings goals
+
+goalsWithSavings:
+SELECT goal.id, goal.name, goal.target_cents, goal.target_date,
+    COALESCE((SELECT SUM(amount_cents) FROM goal_deposit WHERE goal_id = goal.id AND deleted = 0), 0) AS saved_cents
+FROM goal WHERE deleted = 0 ORDER BY target_date IS NULL, target_date, name COLLATE NOCASE;
+
+upsertGoal:
+INSERT OR REPLACE INTO goal (id, name, target_cents, target_date, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?);
+
+softDeleteGoal:
+UPDATE goal SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+depositsOfGoal:
+SELECT * FROM goal_deposit WHERE goal_id = ? AND deleted = 0 ORDER BY date DESC, updated_at DESC, rowid DESC;
+
+upsertDeposit:
+INSERT OR REPLACE INTO goal_deposit (id, goal_id, amount_cents, date, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?);
+
+setDepositDeleted:
+UPDATE goal_deposit SET deleted = :deleted, updated_at = :updatedAt WHERE id = :id;
+
+goalRows:
+SELECT * FROM goal;
+
+depositRows:
+SELECT * FROM goal_deposit;
+
+clearGoals:
+DELETE FROM goal;
+
+clearDeposits:
+DELETE FROM goal_deposit;
+
+-- Budgets of earlier months
+
+allPastBudgets:
+SELECT * FROM past_budget WHERE deleted = 0;
+
+-- The first change in a month counts: that is what the budget was before the month.
+insertPastBudgetIfAbsent:
+INSERT OR IGNORE INTO past_budget (id, category_id, until_month, amount_cents, updated_at, deleted) VALUES (?, ?, ?, ?, ?, 0);
+
+upsertPastBudget:
+INSERT OR REPLACE INTO past_budget (id, category_id, until_month, amount_cents, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?);
+
+pastBudgetRows:
+SELECT * FROM past_budget;
+
+clearPastBudgets:
+DELETE FROM past_budget;
+
+spentPerMonth:
+SELECT CAST(substr(date, 1, 7) AS TEXT) AS month, category_id, COALESCE(SUM(amount_cents), 0) AS cents FROM entry
+WHERE deleted = 0 AND kind = 'expense' AND date >= :from AND date < :before
+GROUP BY substr(date, 1, 7), category_id;
+
+categoryById:
+SELECT * FROM category WHERE id = ?;
+
 -- Receipts
 
 receiptIdsForEntry:
@@ -237,6 +361,10 @@ SELECT MAX(t) FROM (
     UNION ALL SELECT MAX(updated_at) AS t FROM recurring
     UNION ALL SELECT MAX(updated_at) AS t FROM receipt
     UNION ALL SELECT MAX(updated_at) AS t FROM favourite
+    UNION ALL SELECT MAX(updated_at) AS t FROM tag
+    UNION ALL SELECT MAX(updated_at) AS t FROM goal
+    UNION ALL SELECT MAX(updated_at) AS t FROM goal_deposit
+    UNION ALL SELECT MAX(updated_at) AS t FROM past_budget
     UNION ALL SELECT MAX(updated_at) AS t FROM setting WHERE key IN :settings
 );
 

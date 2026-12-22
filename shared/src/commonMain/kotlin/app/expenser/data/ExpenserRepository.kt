@@ -8,26 +8,39 @@ import app.expenser.domain.Recurrence
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Recurring
 import app.expenser.db.ExpenserDatabase
+import app.expenser.domain.Budgets
 import app.expenser.domain.Category
+import app.expenser.domain.Deposit
 import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
 import app.expenser.domain.Forecast
+import app.expenser.domain.Goal
 import app.expenser.domain.Kind
+import app.expenser.domain.MonthBudgets
 import app.expenser.domain.MonthKey
+import app.expenser.domain.PastBudget
 import app.expenser.domain.Reminder
 import app.expenser.domain.Reminders
 import app.expenser.domain.Seed
+import app.expenser.domain.Tag
+import app.expenser.domain.Uuid5
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import app.expenser.db.Category as CategoryRow
 import app.expenser.db.Entry as EntryRow
@@ -94,6 +107,7 @@ class ExpenserRepository(
                     updated_at = t,
                     deleted = false,
                     split_id = splitId,
+                    tag_ids = e.tagIds.joinToString(" "),
                 )
             }
             removeReceipts.forEach { q.softDeleteReceipt(empty = NO_DATA, updatedAt = t, id = it) }
@@ -134,6 +148,72 @@ class ExpenserRepository(
 
     suspend fun deleteFavourite(id: String) = withContext(io) { q.softDeleteFavourite(updatedAt = now(), id = id) }
 
+    // ---- Tags ----
+
+    val tags: Flow<List<Tag>> = q.allTags().asFlow().mapToList(io).map { rows -> rows.map { Tag(it.id, it.name) } }
+
+    suspend fun saveTag(tag: Tag) = withContext(io) { q.upsertTag(tag.id, tag.name.trim(), now(), false) }
+
+    /** The entries stay, without the tag. */
+    suspend fun deleteTag(id: String) = withContext(io) {
+        db.transaction {
+            val t = now()
+            q.softDeleteTag(updatedAt = t, id = id)
+            q.removeTagFromEntries(id = id, updatedAt = t)
+        }
+    }
+
+    /** The tags on entries dated [since] or later, the last used first. */
+    suspend fun recentTagIds(since: LocalDate): List<String> = withContext(io) {
+        q.recentTagIds(since.toString()).executeAsList().flatMap { it.toIds() }.distinct()
+    }
+
+    // ---- Savings goals ----
+
+    /** The most urgent first. */
+    val goals: Flow<List<Goal>> = q.goalsWithSavings().asFlow().mapToList(io).map { rows ->
+        rows.map { Goal(it.id, it.name, it.target_cents, it.target_date?.let(LocalDate::parse), it.saved_cents) }
+    }
+
+    fun deposits(goalId: String): Flow<List<Deposit>> = q.depositsOfGoal(goalId).asFlow().mapToList(io).map { rows ->
+        rows.map { Deposit(it.id, it.goal_id, it.amount_cents, LocalDate.parse(it.date)) }
+    }
+
+    /** What was put aside is kept apart; [Goal.savedCents] is not written. */
+    suspend fun saveGoal(g: Goal) = withContext(io) { q.upsertGoal(g.id, g.name.trim(), g.targetCents, g.targetDate?.toString(), now(), false) }
+
+    suspend fun deleteGoal(id: String) = withContext(io) { q.softDeleteGoal(updatedAt = now(), id = id) }
+
+    suspend fun saveDeposit(d: Deposit) = withContext(io) { q.upsertDeposit(d.id, d.goalId, d.amountCents, d.date.toString(), now(), false) }
+
+    suspend fun setDepositDeleted(id: String, deleted: Boolean) = withContext(io) { q.setDepositDeleted(deleted = deleted, updatedAt = now(), id = id) }
+
+    // ---- Import from another app ----
+
+    /** How many of [entries] importing would add. */
+    suspend fun countNew(entries: List<Entry>): Int = withContext(io) {
+        val known = q.entryRows().executeAsList().mapTo(HashSet()) { it.id }
+        entries.count { it.id !in known }
+    }
+
+    /** Adds what is not there yet and returns how many entries that were. Entries deleted since an earlier import stay deleted. */
+    suspend fun importEntries(newCategories: List<Category>, entries: List<Entry>): Int = withContext(io) {
+        db.transactionWithResult {
+            val t = now()
+            val known = q.entryRows().executeAsList().mapTo(HashSet()) { it.id }
+            val added = entries.filter { it.id !in known }
+            // Only the categories that these entries need. One that was deleted since an earlier import comes back.
+            val used = added.mapTo(HashSet()) { it.categoryId }
+            newCategories.forEach { c -> if (c.id in used) c.parentId?.let(used::add) }
+            val present = q.categoryRows().executeAsList().filter { !it.deleted }.mapTo(HashSet()) { it.id }
+            newCategories.filter { it.id in used && it.id !in present }.forEach { c ->
+                q.upsertCategory(c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(), c.archived, c.monthlyBudgetCents, t, false)
+            }
+            added.forEach { e -> q.insertEntryIfAbsent(e.id, e.amountCents, e.kind.dbValue, e.categoryId, e.description.trim(), e.date.toString(), null, t) }
+            added.size
+        }
+    }
+
     suspend fun descriptionSuggestions(categoryId: String, prefix: String): List<String> = withContext(io) {
         q.descriptionSuggestions(categoryId, prefix.trim()).executeAsList()
     }
@@ -163,14 +243,44 @@ class ExpenserRepository(
         }
     }
 
-    /** Sets or clears the monthly budget of a category. */
-    suspend fun setBudget(category: Category, budgetCents: Long?) = withContext(io) {
-        q.upsertCategory(
-            category.id, category.name, category.parentId, category.kind.dbValue, category.colour, category.icon,
-            category.sortOrder.toLong(), category.archived, budgetCents, now(), false,
-        )
+    // ---- Budgets ----
+
+    /** Sets the budget for all spending, or removes it. */
+    suspend fun setOverallBudget(cents: Long?) = withContext(io) {
+        db.transaction {
+            rememberBudget(Budgets.OVERALL, q.settingValue(OVERALL_BUDGET_KEY).executeAsOneOrNull()?.toLongOrNull(), cents)
+            q.upsertSetting(newId(), OVERALL_BUDGET_KEY, cents?.toString().orEmpty(), now())
+        }
     }
 
+    /** From this month on, what is left of a budget is added to the one of the next month. */
+    suspend fun setBudgetCarry(on: Boolean, today: LocalDate) = putSetting(BUDGET_CARRY_KEY, if (on) MonthKey.of(today).text else "")
+
+    /** Keeps what a budget was before this month, so that a change does not rewrite the months before. */
+    private fun rememberBudget(categoryId: String, old: Long?, new: Long?) {
+        if (old == new) return
+        val until = MonthKey.of(today()).plus(-1).text
+        q.insertPastBudgetIfAbsent(Uuid5.from(PAST_BUDGET_NAMESPACE, "$categoryId|$until"), categoryId, until, old, now())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun budgets(month: MonthKey): Flow<MonthBudgets> {
+        val past = q.allPastBudgets().asFlow().mapToList(io).map { rows ->
+            rows.mapNotNull { r -> MonthKey.parse(r.until_month)?.let { PastBudget(r.category_id, it, r.amount_cents) } }
+        }
+        val current = MonthKey.of(today())
+        val carried = settingFlow(BUDGET_CARRY_KEY).map { it?.let(MonthKey::parse) }.flatMapLatest { from ->
+            if (from == null || month <= from || month > current) flowOf(null to emptyMap())
+            else q.spentPerMonth(from.firstDay.toString(), month.firstDay.toString()).asFlow().mapToList(io).map { rows ->
+                from to rows.groupBy { MonthKey.parse(it.month) ?: month }.mapValues { (_, r) -> r.associate { it.category_id to it.cents } }
+            }
+        }
+        return combine(categories, settingFlow(OVERALL_BUDGET_KEY), past, carried) { all, overall, before, (from, spent) ->
+            Budgets.of(month, all, overall?.toLongOrNull(), before, from, current, spent)
+        }.flowOn(io)
+    }
+
+    private fun today(): LocalDate = Instant.fromEpochMilliseconds(now()).toLocalDateTime(TimeZone.currentSystemDefault()).date
 
     val allEntries: Flow<List<Entry>> =
         q.allEntries().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
@@ -186,10 +296,13 @@ class ExpenserRepository(
 
     /** Creates or updates a category (also used to archive and to set its budget). */
     suspend fun saveCategory(c: Category) = withContext(io) {
-        q.upsertCategory(
-            c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(),
-            c.archived, c.monthlyBudgetCents, now(), false,
-        )
+        db.transaction {
+            q.categoryById(c.id).executeAsOneOrNull()?.let { rememberBudget(c.id, it.monthly_budget_cents, c.monthlyBudgetCents) }
+            q.upsertCategory(
+                c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(),
+                c.archived, c.monthlyBudgetCents, now(), false,
+            )
+        }
     }
 
     /** Persists a new order for sibling categories (index = sort order). */
@@ -235,8 +348,8 @@ class ExpenserRepository(
     fun forecast(today: LocalDate): Flow<Forecast> {
         val month = MonthKey.of(today)
         return combine(
-            entriesBetween(month.plus(-Forecast.MONTHS_BACK).firstDay, month.lastDay), recurring, settingFlow(OVERALL_BUDGET_KEY),
-        ) { entries, rules, budget -> Forecast.of(today, entries, firstEntryDate(), rules, budget?.toLongOrNull()) }.flowOn(io)
+            entriesBetween(month.plus(-Forecast.MONTHS_BACK).firstDay, month.lastDay), recurring, budgets(month),
+        ) { entries, rules, budgets -> Forecast.of(today, entries, firstEntryDate(), rules, budgets.overall?.cents) }.flowOn(io)
     }
 
     // ---- Reminders ----
@@ -246,7 +359,7 @@ class ExpenserRepository(
         Reminders.budgets(
             categories = q.allCategories().executeAsList().map { it.toDomain() },
             monthEntries = q.entriesBetween(month.firstDay.toString(), month.lastDay.toString()).executeAsList().map { it.toDomain() },
-            overallCents = q.settingValue(OVERALL_BUDGET_KEY).executeAsOneOrNull()?.toLongOrNull(),
+            budgets = budgets(month).first(),
             month = month,
         )
     }
@@ -335,6 +448,11 @@ class ExpenserRepository(
                     .map { SettingRecord(it.key, it.value_, it.updated_at) },
                 receipts = q.receiptRows().executeAsList().map { ReceiptRecord(it.id, it.entry_id, it.updated_at, it.deleted) },
                 favourites = q.favouriteRows().executeAsList().map { it.toRecord() },
+                tags = q.tagRows().executeAsList().map { TagRecord(it.id, it.name, it.updated_at, it.deleted) },
+                goals = q.goalRows().executeAsList().map { GoalRecord(it.id, it.name, it.target_cents, it.target_date, it.updated_at, it.deleted) },
+                deposits = q.depositRows().executeAsList().map { DepositRecord(it.id, it.goal_id, it.amount_cents, it.date, it.updated_at, it.deleted) },
+                pastBudgets = q.pastBudgetRows().executeAsList()
+                    .map { PastBudgetRecord(it.id, it.category_id, it.until_month, it.amount_cents, it.updated_at, it.deleted) },
             )
         }
     }
@@ -355,6 +473,10 @@ class ExpenserRepository(
                 q.clearRecurring()
                 q.clearReceipts()
                 q.clearFavourites()
+                q.clearTags()
+                q.clearGoals()
+                q.clearDeposits()
+                q.clearPastBudgets()
                 BACKED_UP_SETTINGS.forEach { key -> q.upsertSetting(newId(), key, "", 0) }
             }
             val categoryTimes = q.categoryRows().executeAsList().associate { it.id to it.toRecord().changedAt }
@@ -369,6 +491,7 @@ class ExpenserRepository(
             entries.forEach { e ->
                 q.upsertEntry(
                     e.id, e.amountCents, e.kind, e.categoryId, e.description, e.date, e.recurringId, e.updatedAt, e.deleted, e.splitId,
+                    e.tags.joinToString(" "),
                 )
             }
             val recurringTimes = q.recurringRows().executeAsList().associate { it.id to it.updated_at }
@@ -382,6 +505,17 @@ class ExpenserRepository(
             ledger.favourites.filter { it.updatedAt isNewerThan favouriteTimes[it.id] }.forEach { f ->
                 q.upsertFavourite(f.id, f.kind, f.categoryId, f.amountCents, f.description, f.sortOrder, f.updatedAt, f.deleted)
             }
+            val tagTimes = q.tagRows().executeAsList().associate { it.id to it.updated_at }
+            ledger.tags.filter { it.updatedAt isNewerThan tagTimes[it.id] }.forEach { q.upsertTag(it.id, it.name, it.updatedAt, it.deleted) }
+            val goalTimes = q.goalRows().executeAsList().associate { it.id to it.updated_at }
+            ledger.goals.filter { it.updatedAt isNewerThan goalTimes[it.id] }
+                .forEach { q.upsertGoal(it.id, it.name, it.targetCents, it.targetDate, it.updatedAt, it.deleted) }
+            val depositTimes = q.depositRows().executeAsList().associate { it.id to it.updated_at }
+            ledger.deposits.filter { it.updatedAt isNewerThan depositTimes[it.id] }
+                .forEach { q.upsertDeposit(it.id, it.goalId, it.amountCents, it.date, it.updatedAt, it.deleted) }
+            val pastTimes = q.pastBudgetRows().executeAsList().associate { it.id to it.updated_at }
+            ledger.pastBudgets.filter { it.updatedAt isNewerThan pastTimes[it.id] }
+                .forEach { q.upsertPastBudget(it.id, it.categoryId, it.untilMonth, it.amountCents, it.updatedAt, it.deleted) }
             val settingTimes = q.settingRows().executeAsList().associate { it.key to it.updated_at }
             ledger.settings.filter { it.key in BACKED_UP_SETTINGS && it.updatedAt isNewerThan settingTimes[it.key] }
                 .forEach { q.upsertSetting(newId(), it.key, it.value, it.updatedAt) }
@@ -411,6 +545,9 @@ class ExpenserRepository(
     companion object {
         const val SEED_KEY = "seed.version"
         const val OVERALL_BUDGET_KEY = "budget.overall_cents"
+
+        /** The month from which unused budget is carried over, or empty when it is not. */
+        const val BUDGET_CARRY_KEY = "budget.carry_from"
         const val LOCK_KEY = "lock.enabled"
         const val UPDATE_AUTO_KEY = "update.auto"
         const val LAST_BACKUP_KEY = "backup.last"
@@ -433,7 +570,8 @@ class ExpenserRepository(
         private const val DEVICE_KEY = "device.id"
 
         /** The other settings belong to one device: a backup must not switch the app lock on, for example. */
-        private val BACKED_UP_SETTINGS = setOf(OVERALL_BUDGET_KEY)
+        private val BACKED_UP_SETTINGS = setOf(OVERALL_BUDGET_KEY, BUDGET_CARRY_KEY)
+        private const val PAST_BUDGET_NAMESPACE = "6f1c4d92-8b3e-4a17-b5c6-0e7d1f2a9b48"
         private const val KEEP_DELETED_RECEIPTS_MS = 30L * 24 * 60 * 60 * 1000
         fun newId(): String = Uuid.random().toString()
     }
@@ -460,7 +598,10 @@ private fun EntryRow.toDomain() = Entry(
     date = LocalDate.parse(date),
     recurringId = recurring_id,
     splitId = split_id,
+    tagIds = tag_ids.toIds(),
 )
+
+private fun String.toIds(): List<String> = split(' ').filter { it.isNotEmpty() }
 
 private fun FavouriteRow.toDomain() = Favourite(id, Kind.fromDb(kind), category_id, amount_cents, description, sort_order.toInt())
 
@@ -469,7 +610,7 @@ private fun CategoryRow.toRecord() = CategoryRecord(
 )
 
 private fun EntryRow.toRecord() = EntryRecord(
-    id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted, split_id,
+    id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted, split_id, tag_ids.toIds(),
 )
 
 private fun FavouriteRow.toRecord() = FavouriteRecord(

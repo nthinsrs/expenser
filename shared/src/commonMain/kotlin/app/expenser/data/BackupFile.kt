@@ -11,6 +11,9 @@ fun interface ReadableFile {
     fun open(): FileIn
 }
 
+/** The whole file, or null when it is larger than [limit] bytes. */
+expect fun ReadableFile.readAll(limit: Int): ByteArray?
+
 /**
  * A backup is a zip file with "ledger.json" first, then the photos as "receipts/<id>.webp".
  * Reading never uses the names in the archive as paths on disk.

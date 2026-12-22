@@ -13,7 +13,8 @@ data class Report(
     val entries: List<Entry>,
 ) {
     companion object {
-        fun of(categories: List<Category>, all: List<Entry>, from: LocalDate, to: LocalDate): Report {
+        /** [budgets] are those of the month, when the report is for exactly one. */
+        fun of(categories: List<Category>, all: List<Entry>, from: LocalDate, to: LocalDate, budgets: MonthBudgets = MonthBudgets.NONE): Report {
             val entries = all.filter { it.date in from..to }.sortedWith(Entry.byDate)
             val first = MonthKey.of(from)
             val last = MonthKey.of(to)
@@ -22,9 +23,7 @@ data class Report(
             return Report(
                 from, to,
                 // A budget is per calendar month, so it only means something for exactly one month.
-                summary = MonthAggregator.summarize(
-                    if (single) categories else categories.map { it.copy(monthlyBudgetCents = null) }, entries,
-                ),
+                summary = MonthAggregator.summarize(categories, entries, if (single) budgets else MonthBudgets.NONE),
                 months = if (span > 1) Trends.months(entries, last, span) else emptyList(),
                 entries = entries,
             )

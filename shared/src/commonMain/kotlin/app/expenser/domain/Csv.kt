@@ -2,10 +2,11 @@ package app.expenser.domain
 
 /** CSV export: one row per entry, amounts as plain decimals with a dot, UTF-8 with header. */
 object Csv {
-    val header = listOf("date", "kind", "amount", "category", "subcategory", "description")
+    val header = listOf("date", "kind", "amount", "category", "subcategory", "description", "tags")
 
-    fun export(entries: List<Entry>, categories: List<Category>, nameOf: (Category) -> String): String {
+    fun export(entries: List<Entry>, categories: List<Category>, tags: List<Tag> = emptyList(), nameOf: (Category) -> String): String {
         val byId = categories.associateBy { it.id }
+        val tagNames = tags.associate { it.id to it.name }
         val sb = StringBuilder()
         sb.append(header.joinToString(",")).append("\r\n")
         entries.sortedWith(Entry.byDate).forEach { e ->
@@ -20,6 +21,7 @@ object Csv {
                 top?.let(nameOf).orEmpty(),
                 sub?.let(nameOf).orEmpty(),
                 e.description,
+                e.tagIds.mapNotNull(tagNames::get).joinToString("; "),
             )
             sb.append(row.joinToString(",") { escape(it) }).append("\r\n")
         }

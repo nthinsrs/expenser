@@ -22,7 +22,7 @@ class MonthSummaryTest {
         Entry("e${n++}", cents, kind, cat.id, "", LocalDate(2026, 12, 3))
 
     @Test fun subCategoriesRollUpIntoParent() {
-        val s = MonthAggregator.summarize(cats, listOf(e(4_000, fuel), e(1_500, parking), e(500, transport), e(2_000, groceries)))
+        val s = MonthAggregator.summarize(cats, listOf(e(4_000, fuel), e(1_500, parking), e(500, transport), e(2_000, groceries)), Budgets.of(MonthKey(2026, 12), cats, null))
         assertEquals(8_000, s.spentCents)
         val t = s.expenseRows.first { it.category.id == "t" }
         assertEquals(6_000, t.totalCents)
@@ -33,7 +33,7 @@ class MonthSummaryTest {
     }
 
     @Test fun budgetedCategoryShownEvenWhenEmpty() {
-        val s = MonthAggregator.summarize(cats, listOf(e(2_000, groceries)))
+        val s = MonthAggregator.summarize(cats, listOf(e(2_000, groceries)), Budgets.of(MonthKey(2026, 12), cats, null))
         val h = s.expenseRows.first { it.category.id == "h" }
         assertEquals(0, h.totalCents)
         assertEquals(Tone.NORMAL, assertNotNull(h.budget).tone)
@@ -48,7 +48,7 @@ class MonthSummaryTest {
 
     @Test fun incomeNeverCountsTowardBudgets() {
         // An income entry filed under an expense category must not consume its budget.
-        val s = MonthAggregator.summarize(cats, listOf(e(9_000, transport, Kind.INCOME), e(1_000, fuel)))
+        val s = MonthAggregator.summarize(cats, listOf(e(9_000, transport, Kind.INCOME), e(1_000, fuel)), Budgets.of(MonthKey(2026, 12), cats, null))
         val t = s.expenseRows.first { it.category.id == "t" }
         assertEquals(1_000, t.totalCents)
         val budget = assertNotNull(t.budget)
@@ -66,7 +66,7 @@ class MonthSummaryTest {
 
     @Test fun orphanEntryIsKeptNotDropped() {
         val orphan = Entry("x", 700, Kind.EXPENSE, "missing", "", LocalDate(2026, 12, 1))
-        val s = MonthAggregator.summarize(cats, listOf(orphan))
+        val s = MonthAggregator.summarize(cats, listOf(orphan), Budgets.of(MonthKey(2026, 12), cats, null))
         assertEquals(700, s.spentCents)
         assertEquals(700, s.expenseRows.first { it.category.id == "missing" }.totalCents)
     }
@@ -81,7 +81,7 @@ class HeadlineRuleTest {
 
     @Test fun noIncomeNeverProducesBalanceEvenWhenSummarized() {
         val cat = Category("g", "G", null, Kind.EXPENSE, 0, "x")
-        val s = MonthAggregator.summarize(listOf(cat), listOf(Entry("1", 5_000, Kind.EXPENSE, "g", "", LocalDate(2026, 1, 2))))
+        val s = MonthAggregator.summarize(listOf(cat), listOf(Entry("1", 5_000, Kind.EXPENSE, "g", "", LocalDate(2026, 1, 2))), MonthBudgets.NONE)
         assertIs<Headline.SpentOnly>(s.headline)
         assertNull((s.headline as? Headline.WithIncome)?.leftCents)
     }

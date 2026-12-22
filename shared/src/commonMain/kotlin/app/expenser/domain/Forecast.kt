@@ -44,6 +44,7 @@ data class Forecast(
             /** The date of the very first entry: a month that was only partly recorded says nothing. */
             firstEntry: LocalDate?,
             recurring: List<Recurring>,
+            /** With what was carried over from earlier months. */
             overallBudgetCents: Long?,
         ): Forecast {
             val month = MonthKey.of(today)

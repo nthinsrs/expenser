@@ -178,11 +178,11 @@ fun DateField(label: String, date: LocalDate?, modifier: Modifier = Modifier, no
         onClick = { picking = true },
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(date?.let { formatDate(it) } ?: none, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(date?.let { formatDate(it) } ?: none, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
     if (picking) PickDateDialog(date ?: today(), onPick) { picking = false }

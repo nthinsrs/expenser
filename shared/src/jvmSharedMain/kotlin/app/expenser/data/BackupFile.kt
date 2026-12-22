@@ -17,6 +17,17 @@ actual typealias FileIn = InputStream
 
 actual fun FileOut.writeAll(data: ByteArray) = write(data)
 
+actual fun ReadableFile.readAll(limit: Int): ByteArray? = open().use { input ->
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    var n = input.read(buffer)
+    while (n >= 0 && out.size() + n <= limit) {
+        out.write(buffer, 0, n)
+        n = input.read(buffer)
+    }
+    if (n < 0) out.toByteArray() else null
+}
+
 actual object BackupFile {
     private const val LEDGER = "ledger.json"
     private const val MAX_LEDGER_BYTES = 128 * 1024 * 1024

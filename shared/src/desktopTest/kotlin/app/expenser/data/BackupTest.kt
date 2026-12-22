@@ -2,12 +2,15 @@ package app.expenser.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.db.ExpenserDatabase
+import app.expenser.domain.Deposit
 import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
+import app.expenser.domain.Goal
 import app.expenser.domain.Kind
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Recurring
 import app.expenser.domain.Seed
+import app.expenser.domain.Tag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -65,23 +68,33 @@ class BackupTest {
         old.saveEntry(entry(1, 1234, "Épicerie, \"Métro\""), addReceipts = listOf(NewReceipt(id(50), photo)))
         old.saveEntry(entry(2)); old.deleteEntry(id(2))
         old.saveEntry(entry(3), parts = listOf(entry(4), entry(5)))
+        old.saveTag(Tag(id(60), "Trip")); old.saveEntry(entry(6).copy(tagIds = listOf(id(60))))
+        old.saveGoal(Goal(id(61), "Bike", 80000, LocalDate(2027, 6, 1))); old.saveDeposit(Deposit(id(62), id(61), 5000, LocalDate(2026, 12, 1)))
+        old.setBudgetCarry(true, LocalDate(2026, 12, 1))
         old.putFavouriteFirst(Favourite(id(70), Kind.EXPENSE, groceries, null, "Milk"))
         old.saveRecurring(rent, LocalDate(2026, 12, 1))
-        old.setBudget(old.categories.first().first { it.id == groceries }, 60000)
-        old.putSetting(ExpenserRepository.OVERALL_BUDGET_KEY, "250000")
+        old.saveCategory(old.categories.first().first { it.id == groceries }.copy(monthlyBudgetCents = 60000))
+        old.setOverallBudget(250000)
         old.putSetting(ExpenserRepository.LOCK_KEY, "1")
         val file = old.backup()
 
         val ledger = BackupFile.inspect(file)
-        assertEquals(4, ledger.entryCount)
+        assertEquals(5, ledger.entryCount)
         assertEquals(1, ledger.receiptCount)
 
         clock = 2_000_000L
         val new = repo()
         val result = BackupFile.restore(new, file, RestoreMode.MERGE)
-        assertEquals(RestoreResult(entries = 4, receipts = 1, missingReceipts = 0), result)
+        assertEquals(RestoreResult(entries = 5, receipts = 1, missingReceipts = 0), result)
         assertEquals(3, new.purchase(id(5)).size)
         assertEquals(old.favourites.first(), new.favourites.first())
+        assertEquals(old.tags.first(), new.tags.first())
+        assertEquals(old.goals.first(), new.goals.first())
+        assertEquals(5000L, new.goals.first().single().savedCents)
+        assertEquals(listOf(id(60)), new.entry(id(6))?.tagIds)
+        assertEquals("2026-12", new.setting(ExpenserRepository.BUDGET_CARRY_KEY))
+        assertEquals(old.exportLedger().pastBudgets, new.exportLedger().pastBudgets)
+        assertEquals(2, new.exportLedger().pastBudgets.size)
         assertEquals(old.allEntriesOnce(), new.allEntriesOnce())
         assertEquals(rent, new.recurringById(rent.id))
         assertContentEquals(photo, new.receiptData(id(50)))
@@ -134,6 +147,9 @@ class BackupTest {
             good.copy(entries = good.entries.map { it.copy(id = "../../x") }),
             good.copy(entries = good.entries.map { it.copy(splitId = "x") }),
             good.copy(receipts = good.receipts.map { it.copy(id = "x") }),
+            good.copy(entries = good.entries.map { it.copy(tags = listOf("a b")) }),
+            good.copy(goals = listOf(GoalRecord(id(1), "g", 0, null, 1, false))),
+            good.copy(pastBudgets = listOf(PastBudgetRecord(id(1), "overall", "2026", 1, 1, false))),
         ).forEach { assertEquals(BackupProblem.UNREADABLE, problemOf(zipOf("ledger.json" to it.encode().toByteArray()))) }
 
         // The ledger is fine but a photo is not: the whole restore is rolled back, even a replace.
@@ -178,6 +194,7 @@ class BackupTest {
             driver.execute(null, "DROP TABLE receipt", 0)
             driver.execute(null, "DROP TABLE favourite", 0)
             driver.execute(null, "ALTER TABLE entry DROP COLUMN split_id", 0)
+            dropVersion4(driver)
             driver.execute(null, "PRAGMA user_version = 1", 0)
         }
         JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
@@ -187,6 +204,32 @@ class BackupTest {
             assertContentEquals(photo, new.receiptData(id(50)))
             new.saveEntry(entry(1, 4300), parts = listOf(entry(2)))
             assertEquals(2, new.purchase(id(2)).size)
+        }
+        assertTrue(file.delete())
+    }
+
+    private fun dropVersion4(driver: JdbcSqliteDriver) {
+        listOf("tag", "goal", "goal_deposit", "past_budget").forEach { driver.execute(null, "DROP TABLE $it", 0) }
+        driver.execute(null, "ALTER TABLE entry DROP COLUMN tag_ids", 0)
+    }
+
+    @Test fun aVersion3DatabaseIsMigratedWithItsData() = runBlocking {
+        val file = File.createTempFile("expenser", ".db").apply { delete(); deleteOnExit() }
+        val url = "jdbc:sqlite:${file.absolutePath}"
+        JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
+            val old = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
+            old.seedIfNeeded(); old.saveEntry(entry(1, 4200), parts = listOf(entry(2)))
+            dropVersion4(driver)
+            driver.execute(null, "PRAGMA user_version = 3", 0)
+        }
+        JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
+            val new = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
+            assertEquals(listOf(4200L, 1000L), new.purchase(id(1)).map { it.amountCents })
+            assertEquals(emptyList(), new.entry(id(1))?.tagIds)
+            new.saveTag(Tag(id(60), "Trip")); new.saveEntry(entry(3).copy(tagIds = listOf(id(60))))
+            new.saveGoal(Goal(id(61), "Bike", 80000)); new.setOverallBudget(1000)
+            assertEquals(ExpenserDatabase.Schema.version, 4L)
+            assertEquals(1, new.exportLedger().goals.size)
         }
         assertTrue(file.delete())
     }

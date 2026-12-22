@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Restore
@@ -45,6 +46,8 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.data.Ledger
 import app.expenser.data.ReadableFile
 import app.expenser.data.RestoreMode
+import app.expenser.data.readAll
+import app.expenser.domain.CsvFile
 import app.expenser.resources.Res
 import app.expenser.resources.auto_backup
 import app.expenser.resources.auto_done
@@ -70,6 +73,9 @@ import app.expenser.resources.data_section
 import app.expenser.resources.entries_count
 import app.expenser.resources.files_not_encrypted
 import app.expenser.resources.files_reports_not_encrypted
+import app.expenser.resources.import_from
+import app.expenser.resources.import_from_hint
+import app.expenser.resources.import_unreadable
 import app.expenser.resources.password
 import app.expenser.resources.password_body
 import app.expenser.resources.password_change
@@ -110,7 +116,9 @@ import app.expenser.resources.undo_restore_title
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -119,14 +127,18 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** A private copy of everything, written just before a restore so that it can be undone. */
-private const val BEFORE_RESTORE = "before-restore.zip"
+/** A private copy of everything, written just before a restore or an import so that it can be undone. */
+internal const val BEFORE_RESTORE = "before-restore.zip"
+
+// Some file apps give a file no type of its own, so anything can be picked; the content is checked.
+private val BACKUP_TYPES = listOf("application/zip", "application/octet-stream", "*/*")
+private val CSV_TYPES = listOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")
 
 private class Candidate(val file: ReadableFile, val ledger: Ledger)
 
 /** Reports, backup and restore in Settings. */
 @Composable
-fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onReports: () -> Unit) {
+fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onReports: () -> Unit, onImport: (CsvFile) -> Unit) {
     val scope = rememberCoroutineScope()
     val files = rememberFileAccess()
     val lastBackup by repository.settingFlow(ExpenserRepository.LAST_BACKUP_KEY).collectAsState(initial = "")
@@ -298,7 +310,20 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
             subtitle = stringResource(Res.string.restore_hint),
             leading = { SettingIcon(Icons.Rounded.Restore) },
             onClick = {
-                if (!busy) scope.launch { files.openBackup()?.let { open(it, null) } }
+                if (!busy) scope.launch { files.open(BACKUP_TYPES)?.let { open(it, null) } }
+            },
+        )
+        Divider()
+        NavRow(
+            stringResource(Res.string.import_from),
+            subtitle = stringResource(Res.string.import_from_hint),
+            leading = { SettingIcon(Icons.Rounded.FileOpen) },
+            onClick = {
+                if (!busy) scope.launch {
+                    val file = files.open(CSV_TYPES) ?: return@launch
+                    val table = withContext(Dispatchers.Default) { runCatching { file.readAll(CsvFile.MAX_BYTES)?.let(CsvFile::read) }.getOrNull() }
+                    if (table != null) onImport(table) else say(Res.string.import_unreadable)
+                }
             },
         )
         undoFrom?.let { date ->
@@ -354,7 +379,7 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
     }
     if (confirmUndo) {
         ConfirmDialog(
-            stringResource(Res.string.undo_restore_title), stringResource(Res.string.undo_restore_body), stringResource(Res.string.undo_restore),
+            stringResource(Res.string.undo_restore_title), stringResource(Res.string.undo_restore_body), stringResource(Res.string.undo),
             onDismiss = { confirmUndo = false },
         ) {
             confirmUndo = false

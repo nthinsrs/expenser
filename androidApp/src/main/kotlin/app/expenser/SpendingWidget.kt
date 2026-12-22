@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import kotlinx.coroutines.flow.first
 import app.expenser.data.AndroidData
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Money
@@ -35,7 +36,7 @@ class SpendingWidget : AppWidgetProvider() {
             val language = context.resources.configuration.locales[0].language
             val locked = repository.setting(ExpenserRepository.LOCK_KEY) == "1"
             val spent = repository.spentIn(MonthKey.of(today()))
-            val budget = repository.setting(ExpenserRepository.OVERALL_BUDGET_KEY)?.toLongOrNull()?.takeIf { it > 0 }
+            val budget = repository.budgets(MonthKey.of(today())).first().overall?.cents
             return RemoteViews(context.packageName, R.layout.spending_widget).apply {
                 setTextViewText(R.id.widget_amount, if (locked) context.getString(R.string.widget_hidden) else Money.format(spent, language))
                 setViewVisibility(R.id.widget_budget, if (budget == null || locked) View.GONE else View.VISIBLE)

@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import app.expenser.domain.Category
 import app.expenser.domain.Csv
 import app.expenser.domain.Headline
 import app.expenser.domain.Money
+import app.expenser.domain.MonthBudgets
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Report
 import app.expenser.domain.ReportPdf
@@ -43,6 +45,7 @@ import app.expenser.resources.budget
 import app.expenser.resources.by_category
 import app.expenser.resources.by_month
 import app.expenser.resources.category
+import app.expenser.resources.created_on
 import app.expenser.resources.date
 import app.expenser.resources.description
 import app.expenser.resources.entries
@@ -85,14 +88,17 @@ private enum class Span(val label: StringResource) {
 }
 
 @Composable
-fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack: () -> Unit) {
-    val all by repository.allEntries.collectAsState(initial = null)
+fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack: () -> Unit, initialTagId: String? = null) {
+    val everything by repository.allEntries.collectAsState(initial = null)
+    val tags by repository.tags.collectAsState(initial = emptyList())
+    var tagId by rememberSaveable { mutableStateOf(initialTagId) }
+    val all = remember(everything, tagId) { everything?.filter { tagId == null || tagId in it.tagIds } }
     val categories by repository.categories.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val files = rememberFileAccess()
 
-    var span by rememberSaveable { mutableStateOf(Span.MONTH) }
+    var span by rememberSaveable { mutableStateOf(if (initialTagId == null) Span.MONTH else Span.DATES) }
     var month by remember { mutableStateOf(initialMonth) }
     var year by rememberSaveable { mutableStateOf(initialMonth.year) }
     var from by remember { mutableStateOf(initialMonth.firstDay) }
@@ -102,24 +108,36 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
     val withPhotos by repository.entriesWithReceipts.collectAsState(initial = emptySet())
     var busy by remember { mutableStateOf(false) }
 
+    // Everything with the tag, from the first entry to the last.
+    LaunchedEffect(all != null) {
+        if (initialTagId != null && !all.isNullOrEmpty()) {
+            from = all.minOf { it.date }
+            to = all.maxOf { it.date }
+        }
+    }
+
     val (first, last) = when (span) {
         Span.MONTH -> month.firstDay to month.lastDay
         Span.YEAR -> LocalDate(year, 1, 1) to LocalDate(year, 12, 31)
         Span.DATES -> from to to
     }
-    val report = remember(all, categories, first, last) { all?.let { Report.of(categories, it, first, last) } }
-    val title = when (span) {
+    val monthBudgets by remember(month) { repository.budgets(month) }.collectAsState(initial = MonthBudgets.NONE)
+    // A budget is for all spending, so it says nothing about the part with one tag.
+    val budgets = if (tagId == null) monthBudgets else MonthBudgets.NONE
+    val report = remember(all, categories, first, last, budgets) { all?.let { Report.of(categories, it, first, last, budgets) } }
+    val periodTitle = when (span) {
         Span.MONTH -> monthTitle(month)
         Span.YEAR -> year.toString()
-        Span.DATES -> "${formatDate(first)} – ${formatDate(last)}"
+        Span.DATES -> formatPeriod(first, last)
     }
-    val fileName = "expenser-" + when (span) {
+    val tagName = tags.firstOrNull { it.id == tagId }?.name
+    val fileName = "expenser-" + tagName?.let { name -> name.map { if (it.isLetterOrDigit()) it else '-' }.joinToString("") + "-" }.orEmpty() + when (span) {
         Span.MONTH -> first.toString().take(7)
         Span.YEAR -> year.toString()
         Span.DATES -> "${first}_$last"
     }
     val nameOf = categoryNameResolver()
-    val strings = reportStrings(title, nameOf)
+    val strings = reportStrings(tagName ?: periodTitle, periodTitle.takeIf { tagName != null }, nameOf)
 
     /** The photos of the report's entries, oldest first. */
     suspend fun photos(report: Report): List<ReportPhoto> {
@@ -153,12 +171,16 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
                 Choice(Span.entries.map { it to it.label }, span) { span = it }
                 Spacer(Modifier.height(12.dp))
                 when (span) {
-                    Span.MONTH -> Stepper(title, { month = month.plus(-1) }, { month = month.plus(1) })
-                    Span.YEAR -> Stepper(title, { year-- }, { year++ })
+                    Span.MONTH -> Stepper(periodTitle, { month = month.plus(-1) }, { month = month.plus(1) })
+                    Span.YEAR -> Stepper(periodTitle, { year-- }, { year++ })
                     Span.DATES -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         DateField(stringResource(Res.string.from_date), from, Modifier.weight(1f)) { from = it; if (to < it) to = it }
                         DateField(stringResource(Res.string.to_date), to, Modifier.weight(1f)) { to = it; if (from > it) from = it }
                     }
+                }
+                if (tags.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    TagFilterChip(tags, tagId) { tagId = it }
                 }
             }
         }
@@ -189,7 +211,7 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
                         stringResource(Res.string.save_csv),
                         enabled = ready,
                         // The byte order mark helps Excel read accents correctly.
-                        onClick = { save("csv", "text/csv") { it.writeAll(("\uFEFF" + Csv.export(report.entries, categories, nameOf)).encodeToByteArray()) } },
+                        onClick = { save("csv", "text/csv") { it.writeAll(("\uFEFF" + Csv.export(report.entries, categories, tags, nameOf)).encodeToByteArray()) } },
                     )
                 }
             }
@@ -227,13 +249,13 @@ private fun Preview(report: Report) {
 }
 
 @Composable
-private fun reportStrings(title: String, nameOf: (Category) -> String): ReportStrings {
+private fun reportStrings(title: String, period: String?, nameOf: (Category) -> String): ReportStrings {
     val language = currentLanguage()
     val months = stringArrayResource(Res.array.months)
     val page = stringResource(Res.string.page_of, "{page}", "{count}")
     return ReportStrings(
         title = title,
-        createdOn = formatDate(today()),
+        subtitle = listOfNotNull(period, stringResource(Res.string.created_on, formatDate(today()))).joinToString(" · "),
         income = stringResource(Res.string.income),
         spent = stringResource(Res.string.spent),
         left = stringResource(Res.string.left),

@@ -24,9 +24,14 @@ data class MonthKey(val year: Int, val month: Int) : Comparable<MonthKey> {
 
     fun contains(date: LocalDate): Boolean = date.year == year && date.month.number == month
 
+    /** As it is stored, for example 2026-12. */
+    val text: String get() = firstDay.toString().take(7)
+
     override fun compareTo(other: MonthKey): Int = compareValuesBy(this, other, { it.year }, { it.month })
 
     companion object {
         fun of(date: LocalDate): MonthKey = MonthKey(date.year, date.month.number)
+
+        fun parse(text: String): MonthKey? = LocalDate.Formats.ISO.parseOrNull("$text-01")?.let(::of)
     }
 }

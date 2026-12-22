@@ -1,6 +1,8 @@
 package app.expenser.data
 
+import app.expenser.domain.Budgets
 import app.expenser.domain.Kind
+import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Seed
 import kotlinx.datetime.LocalDate
@@ -22,6 +24,10 @@ data class Ledger(
     val settings: List<SettingRecord>,
     val receipts: List<ReceiptRecord> = emptyList(),
     val favourites: List<FavouriteRecord> = emptyList(),
+    val tags: List<TagRecord> = emptyList(),
+    val goals: List<GoalRecord> = emptyList(),
+    val deposits: List<DepositRecord> = emptyList(),
+    @SerialName("past_budgets") val pastBudgets: List<PastBudgetRecord> = emptyList(),
 ) {
     val entryCount: Int get() = entries.count { !it.deleted }
     val receiptCount: Int get() = receipts.count { !it.deleted }
@@ -54,14 +60,18 @@ data class Ledger(
         categories.all { isId(it.id) && isKind(it.kind) && (it.parentId == null || isId(it.parentId)) } &&
             entries.all {
                 isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isDate(it.date) &&
-                    (it.splitId == null || isId(it.splitId))
+                    (it.splitId == null || isId(it.splitId)) && it.tags.all(::isId)
             } &&
             recurring.all {
                 isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isDate(it.startDate) &&
                     (it.endDate == null || isDate(it.endDate)) && RecurrenceRule.parse(it.rule) != null
             } &&
             receipts.all { isId(it.id) && isId(it.entryId) } &&
-            favourites.all { isId(it.id) && isKind(it.kind) && isId(it.categoryId) && (it.amountCents == null || it.amountCents > 0) }
+            favourites.all { isId(it.id) && isKind(it.kind) && isId(it.categoryId) && (it.amountCents == null || it.amountCents > 0) } &&
+            tags.all { isId(it.id) } &&
+            goals.all { isId(it.id) && it.targetCents > 0 && (it.targetDate == null || isDate(it.targetDate)) } &&
+            deposits.all { isId(it.id) && isId(it.goalId) && isDate(it.date) } &&
+            pastBudgets.all { isId(it.id) && (it.categoryId == Budgets.OVERALL || isId(it.categoryId)) && MonthKey.parse(it.untilMonth) != null }
 
     private fun isId(text: String) = Uuid.parseOrNull(text) != null
     private fun isKind(text: String) = Kind.entries.any { it.dbValue == text }
@@ -107,6 +117,7 @@ data class EntryRecord(
     @SerialName("updated_at") val updatedAt: Long,
     val deleted: Boolean,
     @SerialName("split_id") val splitId: String? = null,
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable
@@ -147,6 +158,39 @@ data class FavouriteRecord(
     @SerialName("amount_cents") val amountCents: Long? = null,
     val description: String,
     @SerialName("sort_order") val sortOrder: Long,
+    @SerialName("updated_at") val updatedAt: Long,
+    val deleted: Boolean,
+)
+
+@Serializable
+data class TagRecord(val id: String, val name: String, @SerialName("updated_at") val updatedAt: Long, val deleted: Boolean)
+
+@Serializable
+data class GoalRecord(
+    val id: String,
+    val name: String,
+    @SerialName("target_cents") val targetCents: Long,
+    @SerialName("target_date") val targetDate: String? = null,
+    @SerialName("updated_at") val updatedAt: Long,
+    val deleted: Boolean,
+)
+
+@Serializable
+data class DepositRecord(
+    val id: String,
+    @SerialName("goal_id") val goalId: String,
+    @SerialName("amount_cents") val amountCents: Long,
+    val date: String,
+    @SerialName("updated_at") val updatedAt: Long,
+    val deleted: Boolean,
+)
+
+@Serializable
+data class PastBudgetRecord(
+    val id: String,
+    @SerialName("category_id") val categoryId: String,
+    @SerialName("until_month") val untilMonth: String,
+    @SerialName("amount_cents") val amountCents: Long? = null,
     @SerialName("updated_at") val updatedAt: Long,
     val deleted: Boolean,
 )

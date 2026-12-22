@@ -9,22 +9,23 @@ class RemindersTest {
     private val groceries = Seed.idFor("groceries")
     private val month = MonthKey(2026, 12)
     private val cats = Seed.categories.map { if (it.id == groceries) it.copy(monthlyBudgetCents = 10_000) else it }
+    private fun budgets(overall: Long?) = Budgets.of(month, cats, overall)
     private fun spent(cents: Long, category: String = groceries) = Entry("e$cents", cents, Kind.EXPENSE, category, "", LocalDate(2026, 12, 3))
 
     @Test fun budgetsNeedAttentionFrom80Percent() {
-        assertTrue(Reminders.budgets(cats, listOf(spent(7999)), null, month).isEmpty())
-        val at80 = Reminders.budgets(cats, listOf(spent(8000)), null, month).single()
+        assertTrue(Reminders.budgets(cats, listOf(spent(7999)), budgets(null), month).isEmpty())
+        val at80 = Reminders.budgets(cats, listOf(spent(8000)), budgets(null), month).single()
         assertEquals(false, at80.exceeded)
-        val over = Reminders.budgets(cats, listOf(spent(10_001)), 10_000, month)
+        val over = Reminders.budgets(cats, listOf(spent(10_001)), budgets(10_000), month)
         assertEquals(listOf(null, groceries), over.map { it.category?.id })
         assertTrue(over.all { it.exceeded })
         assertTrue(at80.key != over.last().key, "80% and 100% are two reminders")
     }
 
     @Test fun onlyTheBudgetsAnEntryCrossedAreReported() {
-        val before = Reminders.budgets(cats, listOf(spent(8500)), 100_000, month)
-        assertTrue(Reminders.crossed(before, Reminders.budgets(cats, listOf(spent(9000)), 100_000, month)).isEmpty())
-        assertEquals(groceries, Reminders.crossed(before, Reminders.budgets(cats, listOf(spent(10_100)), 100_000, month)).single().category?.id)
+        val before = Reminders.budgets(cats, listOf(spent(8500)), budgets(100_000), month)
+        assertTrue(Reminders.crossed(before, Reminders.budgets(cats, listOf(spent(9000)), budgets(100_000), month)).isEmpty())
+        assertEquals(groceries, Reminders.crossed(before, Reminders.budgets(cats, listOf(spent(10_100)), budgets(100_000), month)).single().category?.id)
     }
 
     @Test fun upcomingLooksAtTomorrowOnly() {

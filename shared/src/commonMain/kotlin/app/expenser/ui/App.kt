@@ -21,12 +21,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +41,7 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.data.UpdateChecker
 import app.expenser.data.UpdateResult
 import app.expenser.domain.Category
+import app.expenser.domain.CsvFile
 import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
 import app.expenser.domain.Kind
@@ -52,8 +55,10 @@ import app.expenser.resources.budget_alert_near
 import app.expenser.resources.budget_alert_over
 import app.expenser.resources.budget_alert_over_private
 import app.expenser.resources.due_tomorrow
+import app.expenser.resources.entries_imported
 import app.expenser.resources.entry_added
 import app.expenser.resources.entry_deleted
+import app.expenser.resources.import_nothing
 import app.expenser.resources.overall_budget
 import app.expenser.resources.undo
 import kotlin.time.Clock
@@ -62,6 +67,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 
 sealed interface Screen {
@@ -75,7 +81,8 @@ sealed interface Screen {
         val favourite: Favourite? = null,
     ) : Screen
     data object Trends : Screen
-    data class Reports(val month: MonthKey) : Screen
+    /** [tagId] starts with everything that has this tag. */
+    data class Reports(val month: MonthKey, val tagId: String? = null) : Screen
     data class CategoryDetail(val rootId: String, val month: MonthKey) : Screen
     /** [atData] opens it at the part about backups. */
     data class Settings(val atData: Boolean = false) : Screen
@@ -84,16 +91,30 @@ sealed interface Screen {
     data object RecurringList : Screen
     data class RecurringEdit(val recurringId: String?) : Screen
     data object AllEntries : Screen
+    data object Tags : Screen
+    data class TagDetail(val tagId: String) : Screen
+    data object Goals : Screen
+    data class GoalDetail(val goalId: String) : Screen
+    data class GoalEdit(val goalId: String?) : Screen
+    data class Import(val file: CsvFile) : Screen
 }
+
+/** A screen that was opened. Its [id] keeps what was scrolled, typed and chosen there while other screens cover it. */
+class Place(val id: Int, val screen: Screen)
 
 /** A tiny back stack. The month being viewed is kept here so it survives navigation. */
 class Navigator {
-    private val stack = mutableStateListOf<Screen>(Screen.Month)
+    private var opened = 0
+    private val stack = mutableStateListOf(Place(0, Screen.Month))
     var forward by mutableStateOf(true)
         private set
     var month by mutableStateOf(MonthKey.of(today()))
 
-    val current: Screen get() = stack.last()
+    val place: Place get() = stack.last()
+    val current: Screen get() = place.screen
+
+    /** Forgets the state of a screen that was closed. Set by the app. */
+    var onClosed: (Place) -> Unit = {}
     val canGoBack: Boolean get() = stack.size > 1
 
     /** Receives the keys that nothing on screen used. Set by the screen that wants them. */
@@ -101,20 +122,22 @@ class Navigator {
 
     fun push(screen: Screen) {
         forward = true
-        stack.add(screen)
+        stack.add(Place(++opened, screen))
     }
 
     fun back(): Boolean {
         if (stack.size <= 1) return false
         forward = false
-        stack.removeAt(stack.lastIndex)
+        onClosed(stack.removeAt(stack.lastIndex))
         return true
     }
 
     /** Shows [screen] instead of the current one; going back skips the current one. */
     fun replace(screen: Screen) {
         forward = true
-        stack[stack.lastIndex] = screen
+        val closed = place
+        stack[stack.lastIndex] = Place(++opened, screen)
+        onClosed(closed)
     }
 
     /** Opens the form for a new entry, unless one is open already and may have been filled in. */
@@ -262,24 +285,28 @@ private fun AppContent(
         }
     }
 
+    val states = rememberSaveableStateHolder()
+    SideEffect { navigator.onClosed = { states.removeState(it.id) } }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AnimatedContent(
-            targetState = navigator.current,
+            targetState = navigator.place,
             transitionSpec = {
                 val dir = if (navigator.forward) 1 else -1
                 (slideInHorizontally(tween(320)) { w -> dir * w / 5 } + fadeIn(tween(220))) togetherWith
                     (slideOutHorizontally(tween(320)) { w -> -dir * w / 5 } + fadeOut(tween(180)))
             },
             label = "screens",
-        ) { screen ->
+        ) { place ->
             val back: () -> Unit = { navigator.back() }
-            when (screen) {
+            states.SaveableStateProvider(place.id) { when (val screen = place.screen) {
                 Screen.Month -> MonthScreen(
                     repository = repository,
                     month = navigator.month,
                     onMonthChange = { navigator.month = it },
                     onAdd = { navigator.push(Screen.Edit()) },
                     onOpenCategory = { navigator.push(Screen.CategoryDetail(it, navigator.month)) },
+                    onOpenGoal = { navigator.push(Screen.GoalDetail(it)) },
                     onAddFavourite = ::addFavourite,
                     onChangeFavourite = { navigator.push(Screen.Edit(favourite = it)) },
                     onSearch = { navigator.push(Screen.AllEntries) },
@@ -308,7 +335,7 @@ private fun AppContent(
                     onReports = { navigator.push(Screen.Reports(navigator.month)) },
                     onOpenCategory = { id, month -> navigator.push(Screen.CategoryDetail(id, month)) },
                 )
-                is Screen.Reports -> ReportsScreen(repository, screen.month, onBack = back)
+                is Screen.Reports -> ReportsScreen(repository, screen.month, onBack = back, initialTagId = screen.tagId)
                 is Screen.CategoryDetail -> CategoryScreen(
                     repository = repository,
                     rootId = screen.rootId,
@@ -325,6 +352,9 @@ private fun AppContent(
                     onBack = back,
                     onCategories = { navigator.push(Screen.Categories) },
                     onRecurring = { navigator.push(Screen.RecurringList) },
+                    onGoals = { navigator.push(Screen.Goals) },
+                    onTags = { navigator.push(Screen.Tags) },
+                    onImport = { navigator.push(Screen.Import(it)) },
                     onReports = { navigator.push(Screen.Reports(navigator.month)) },
                     onUpdateFound = onUpdateFound,
                 )
@@ -335,7 +365,26 @@ private fun AppContent(
                 Screen.RecurringList -> RecurringListScreen(repository, onBack = back) { navigator.push(Screen.RecurringEdit(it)) }
                 is Screen.RecurringEdit -> RecurringEditScreen(repository, screen.recurringId, onDone = back)
                 Screen.AllEntries -> AllEntriesScreen(repository, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
-            }
+                Screen.Tags -> TagsScreen(repository, onBack = back) { navigator.push(Screen.TagDetail(it)) }
+                is Screen.TagDetail -> TagScreen(
+                    repository, screen.tagId, onBack = back,
+                    onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
+                    onReport = { navigator.push(Screen.Reports(navigator.month, screen.tagId)) },
+                )
+                Screen.Goals -> GoalsScreen(repository, onBack = back, onAdd = { navigator.push(Screen.GoalEdit(null)) }) { navigator.push(Screen.GoalDetail(it)) }
+                is Screen.GoalDetail -> GoalScreen(repository, screen.goalId, onBack = back) { navigator.push(Screen.GoalEdit(screen.goalId)) }
+                // A deleted goal has no page of its own to go back to.
+                is Screen.GoalEdit -> GoalEditScreen(repository, screen.goalId, onDone = back) { navigator.back(); navigator.back() }
+                is Screen.Import -> ImportScreen(repository, screen.file, onDone = back) { count ->
+                    scope.launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (count == 0) getString(Res.string.import_nothing) else getPluralString(Res.plurals.entries_imported, count, count.toString()),
+                            duration = SnackbarDuration.Long,
+                        )
+                    }
+                }
+            } }
         }
         // Above the round button of the screens that have one.
         val clear = when (navigator.current) {

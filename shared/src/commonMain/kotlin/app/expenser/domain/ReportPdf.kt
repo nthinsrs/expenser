@@ -3,7 +3,7 @@ package app.expenser.domain
 /** The words and formats of a report, already in the user's language. */
 class ReportStrings(
     val title: String,
-    val createdOn: String,
+    val subtitle: String,
     val income: String,
     val spent: String,
     val left: String,
@@ -96,9 +96,9 @@ class ReportPdf private constructor(
     }
 
     private fun header() {
-        pdf.text(s.title, left, y + 14, 22.0, bold = true)
+        pdf.text(Pdf.ellipsize(s.title, right - left, 22.0, bold = true), left, y + 14, 22.0, bold = true)
         y += 32
-        pdf.text(s.createdOn, left, y, 9.0, color = GREY)
+        pdf.text(s.subtitle, left, y, 9.0, color = GREY)
         y += 26
     }
 

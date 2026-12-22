@@ -2,7 +2,6 @@ package app.expenser.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,12 +34,10 @@ import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +58,7 @@ import app.expenser.domain.Money
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Tone
 import app.expenser.resources.Res
+import app.expenser.resources.budget_carried
 import app.expenser.resources.budget_left
 import app.expenser.resources.budget_of
 import app.expenser.resources.budget_over
@@ -180,6 +178,9 @@ fun formatDate(date: LocalDate): String {
     return "$day $m ${date.year}"
 }
 
+@Composable
+fun formatPeriod(from: LocalDate, to: LocalDate): String = if (from == to) formatDate(from) else "${formatDate(from)} – ${formatDate(to)}"
+
 data class DonutSlice(val key: String, val value: Long, val color: Color)
 
 /** Donut chart that sweeps in whenever its data changes. */
@@ -228,17 +229,8 @@ fun Donut(
 @Composable
 fun BudgetBar(status: BudgetStatus, modifier: Modifier = Modifier) {
     val toneColor = status.tone.color(MaterialTheme.colorScheme.primary)
-    val animated by animateFloatAsState(status.fraction.coerceIn(0f, 1f), tween(700, easing = FastOutSlowInEasing))
     Column(modifier) {
-        LinearProgressIndicator(
-            progress = { animated },
-            modifier = Modifier.fillMaxWidth().height(8.dp),
-            color = toneColor,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            strokeCap = StrokeCap.Round,
-            gapSize = 0.dp,
-            drawStopIndicator = {},
-        )
+        ProgressLine(status.fraction, toneColor)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
@@ -258,6 +250,7 @@ fun BudgetBar(status: BudgetStatus, modifier: Modifier = Modifier) {
                 maxLines = 1,
             )
         }
+        if (status.carriedCents > 0) Note(stringResource(Res.string.budget_carried, moneyCompact(status.carriedCents)))
     }
 }
 

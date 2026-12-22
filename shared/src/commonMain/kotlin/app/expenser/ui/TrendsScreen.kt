@@ -111,7 +111,7 @@ fun TrendsScreen(
         stringResource(Res.string.trends), onBack,
         actions = { IconButton(onClick = onReports) { Icon(Icons.Rounded.Description, stringResource(Res.string.reports)) } },
     ) {
-        if (entries == null) return@ListScreen
+        if (entries == null || categories.isEmpty()) return@ListScreen
         item("filters") {
             Row(
                 Modifier.contentWidth().horizontalScroll(rememberScrollState()),

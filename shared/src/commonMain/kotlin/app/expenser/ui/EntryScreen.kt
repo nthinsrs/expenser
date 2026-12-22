@@ -149,6 +149,12 @@ fun EntryScreen(
     var partSheet by remember { mutableStateOf<PartEdit?>(null) }
     val favourites by repository.favourites.collectAsState(initial = emptyList())
     val receipts = remember { ReceiptDraft() }
+    val tags by repository.tags.collectAsState(initial = emptyList())
+    var tagIds by remember { mutableStateOf(emptyList<String>()) }
+    // On a trip, the next entry probably gets the same tag.
+    var recentTags by remember { mutableStateOf(emptyList<String>()) }
+    var tagging by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { recentTags = repository.recentTagIds(today().minus(RECENT_TAG_DAYS, DateTimeUnit.DAY)) }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(entryId, copyOfId) {
@@ -159,6 +165,7 @@ fun EntryScreen(
             kind = e.kind
             categoryId = e.categoryId
             description = e.description
+            tagIds = e.tagIds
             purchase.drop(1).forEach { parts += SplitPart(if (entryId != null) it.id else ExpenserRepository.newId(), it.categoryId, it.amountCents) }
             if (entryId != null) {
                 mainId = e.id
@@ -207,6 +214,7 @@ fun EntryScreen(
                 description = description.trim(),
                 date = date,
                 recurringId = recurringId,
+                tagIds = tagIds,
             )
             val crossed = repository.budgetsCrossedBy {
                 repository.saveEntry(
@@ -226,7 +234,7 @@ fun EntryScreen(
         val char = event.utf16CodePoint.toChar()
         when {
             event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> false
-            showDatePicker || partSheet != null || receipts.viewing != null -> false
+            showDatePicker || partSheet != null || tagging || receipts.viewing != null -> false
             event.key == Key.Enter || event.key == Key.NumPadEnter -> canSave.also { save() }
             event.key == Key.Backspace -> { expression = Keypad.backspace(expression); true }
             event.key == Key.Delete -> { expression = ""; true }
@@ -310,8 +318,11 @@ fun EntryScreen(
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.CallSplit, null, Modifier.size(AssistChipDefaults.IconSize)) },
                 )
             }
+            TagChips(tags, tagIds, recentTags, onAdd = { tagIds = tagIds + it }) { tagging = true }
         }
     }
+
+    if (tagging) TagDialog(repository, tags, tagIds, onDismiss = { tagging = false }) { tagIds = it; tagging = false }
 
     if (showDatePicker) PickDateDialog(date, onPick = { date = it }) { showDatePicker = false }
     partSheet?.let { edit ->
@@ -328,6 +339,9 @@ fun EntryScreen(
         }
     }
 }
+
+/** Tags used in the last days are offered with one tap. */
+private const val RECENT_TAG_DAYS = 7
 
 /** The open sheet for one part of a split purchase; null adds a new one. */
 private class PartEdit(val part: SplitPart?)

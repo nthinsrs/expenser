@@ -21,10 +21,10 @@ sealed interface Reminder {
 }
 
 object Reminders {
-    /** Budgets that need attention in the month of [today]: overall first, then by how full they are. */
-    fun budgets(categories: List<Category>, monthEntries: List<Entry>, overallCents: Long?, month: MonthKey): List<Reminder.Budget> {
-        val summary = MonthAggregator.summarize(categories, monthEntries)
-        val overall = overallCents?.takeIf { it > 0 }?.let { Reminder.Budget(null, BudgetStatus(summary.spentCents, it), month) }
+    /** Budgets that need attention in [month]: overall first, then by how full they are. */
+    fun budgets(categories: List<Category>, monthEntries: List<Entry>, budgets: MonthBudgets, month: MonthKey): List<Reminder.Budget> {
+        val summary = MonthAggregator.summarize(categories, monthEntries, budgets)
+        val overall = summary.overall?.let { Reminder.Budget(null, it, month) }
         val rows = summary.expenseRows
             .mapNotNull { row -> row.budget?.let { Reminder.Budget(row.category, it, month) } }
             .sortedByDescending { it.status.fraction }

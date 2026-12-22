@@ -1,0 +1,39 @@
+-- Version 4: tags, savings goals, and what budgets were before a change.
+ALTER TABLE entry ADD COLUMN tag_ids TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE tag (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE TABLE goal (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    target_cents INTEGER NOT NULL CHECK (target_cents > 0),
+    target_date TEXT,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+-- Money put aside for a goal, or taken out again when negative. It is not spending.
+CREATE TABLE goal_deposit (
+    id TEXT NOT NULL PRIMARY KEY,
+    goal_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+-- What a budget was up to and including a month (YYYY-MM), before it was changed. The current amount is
+-- in category, or in setting for the overall budget, whose category_id here is 'overall'.
+CREATE TABLE past_budget (
+    id TEXT NOT NULL PRIMARY KEY,
+    category_id TEXT NOT NULL,
+    until_month TEXT NOT NULL,
+    amount_cents INTEGER,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);

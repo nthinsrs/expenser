@@ -4,15 +4,18 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 
 ## What it does
 
-- Expenses and income in a few taps, with a calculator keypad, categories and sub-categories, recurring entries and monthly budgets.
+- Expenses and income in a few taps, with a calculator keypad, categories and sub-categories, recurring entries and monthly budgets. What is left of a budget can be carried over to the next month.
 - Favourites that add a usual expense with one tap, and purchases split over several categories.
 - What is left per day and what the month will probably come to, from what is planned and what you usually spend.
 - What your subscriptions and other recurring expenses cost per month and per year.
+- Tags for a trip or a project, with their own totals and report.
+- Savings goals, with what to put aside each month to get there.
 - Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
 - Reports for a month, a year or any dates, as PDF or CSV. The PDF can include the receipt photos.
 - Receipt photos on entries.
 - An encrypted database, and an optional password that protects backups and moves the data to a new phone.
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
+- Import from another app or a bank, from a CSV file.
 - A home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
 - French and English, light and dark.
 
@@ -31,8 +34,12 @@ All synced tables carry `id` (UUID text), `updated_at` (UTC epoch ms) and `delet
 Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 
 - `category`: name, parent (one level of sub-categories), kind, colour, icon, order, archived, monthly budget
-- `entry`: amount, kind, category, description, date, optional recurring link, and for a split purchase the id of its main entry
+- `entry`: amount, kind, category, description, date, optional recurring link, and for a split purchase the id of its main entry, tag ids
 - `favourite`: kind, category, description, optional amount, order
+- `tag`: name
+- `goal`: name, amount to reach, optional date
+- `goal_deposit`: goal, amount put aside (negative when taken out), date
+- `past_budget`: a budget as it was up to a month, so that changing it leaves earlier months alone
 - `recurring`: amount, kind, category, repeat rule (weekly, monthly or yearly with an interval), start and end dates, paused
 - `receipt`: entry link and a WebP photo of at most 500 KB, usually about 100 KB
 - `setting`: key/value
@@ -43,12 +50,24 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 - With income, the header shows Income, Spent and Left. Left turns amber below 10% of income and red only when negative.
 - Sub-category totals roll up into their parent. Income never counts toward budgets.
 - Budget bars turn amber at 80% and red when over.
+- With carrying over switched on, what is left of a budget at the end of a month is added to the next one, starting with the month it was switched on. It adds up from month to month. Overspending is never carried.
+- Money put aside for a goal is not an expense and changes no total.
 - The forecast adds up what is spent, what is planned (recurring entries still to come and entries with a later date) and the usual everyday spending. That is the middle value of the same days in up to three earlier months. In the first weeks of use it is taken from the current month, without its most expensive days.
+
+## CSV import
+
+The file needs a header line, a date and an amount. Columns are recognised by their names, in English or French: date, amount (or debit and credit, or a converted amount), category, sub-category, kind, and description or note. Lines before the header are skipped.
+
+- The separator (comma, semicolon or tab), the encoding, the decimal sign and the order of day and month are detected. When the file leaves the order open, the app asks.
+- A minus sign means an expense. A file without any is taken as a list of expenses.
+- Categories with a known name are matched, others are created, and each can be changed before importing.
+- Entry ids are derived from the line, so importing the same file again adds nothing.
+- A copy of everything is kept first, so an import can be undone.
 
 ## Backup file
 
 A zip with `ledger.json` (every table above except device settings, with a `schema_version`) and `receipts/<id>.webp`.
-Restoring either adds to what is there, where the newer `updated_at` wins, or replaces everything. The state before a restore is kept, so it can be undone.
+Restoring either adds to what is there, where the newer `updated_at` wins, or replaces everything. The state before a restore or an import is kept, so it can be undone.
 
 With a password set, the zip is encrypted and the file ends in `.expenser` (`Sealed.kt`):
 

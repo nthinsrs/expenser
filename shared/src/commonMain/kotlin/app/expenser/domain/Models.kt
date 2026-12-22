@@ -33,6 +33,7 @@ data class Entry(
     val recurringId: String? = null,
     /** The id of the main entry when a purchase is split over several categories, on the main entry too. */
     val splitId: String? = null,
+    val tagIds: List<String> = emptyList(),
 ) {
     init {
         require(amountCents > 0) { "amountCents must be > 0" }
