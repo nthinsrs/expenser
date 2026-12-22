@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.PushbackInputStream
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -21,7 +22,29 @@ actual object BackupFile {
     private const val MAX_LEDGER_BYTES = 128 * 1024 * 1024
     private val receiptName = Regex("receipts/([0-9a-f-]{36})\\.webp")
 
-    actual suspend fun write(repository: ExpenserRepository, out: FileOut) = withContext(Dispatchers.IO) {
+    actual suspend fun write(repository: ExpenserRepository, out: FileOut, key: BackupKey?) = withContext(Dispatchers.IO) {
+        if (key == null) writeZip(repository, out) else Sealed.writer(out, key).use { writeZip(repository, it) }
+    }
+
+    actual suspend fun keyFrom(password: String): BackupKey = withContext(Dispatchers.Default) { Sealed.keyFrom(password) }
+
+    actual suspend fun unlock(file: ReadableFile, remembered: BackupKey?, password: String?): ReadableFile = withContext(Dispatchers.IO) {
+        reading {
+            if (!file.open().use { Sealed.isSealed(PushbackInputStream(it, 8)) }) return@withContext file
+            lateinit var key: BackupKey
+            file.open().use { input ->
+                Sealed.reader(input) { salt, iterations ->
+                    key = if (password != null) Sealed.keyFrom(password, salt, iterations)
+                    else remembered?.takeIf { it.iterations == iterations && it.salt.contentEquals(salt) }
+                        ?: throw BackupException(BackupProblem.WRONG_PASSWORD)
+                    key
+                }
+            }
+            ReadableFile { Sealed.reader(file.open()) { _, _ -> key } }
+        }
+    }
+
+    private suspend fun writeZip(repository: ExpenserRepository, out: OutputStream) {
         val ledger = repository.exportLedger()
         val zip = ZipOutputStream(out.buffered())
         zip.putNextEntry(ZipEntry(LEDGER))

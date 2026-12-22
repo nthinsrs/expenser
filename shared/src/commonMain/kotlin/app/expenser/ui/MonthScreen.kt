@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.expenser.data.BackupAdvice
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.BudgetStatus
 import app.expenser.domain.CategoryTotal
@@ -64,6 +65,10 @@ import app.expenser.domain.Tone
 import app.expenser.domain.UpdateInfo
 import app.expenser.resources.Res
 import app.expenser.resources.add_entry
+import app.expenser.resources.advice_auto_failed
+import app.expenser.resources.advice_never
+import app.expenser.resources.advice_old
+import app.expenser.resources.advice_restore
 import app.expenser.resources.all_entries
 import app.expenser.resources.by_category
 import app.expenser.resources.income
@@ -75,6 +80,7 @@ import app.expenser.resources.no_expenses_title
 import app.expenser.resources.overall_budget
 import app.expenser.resources.percent_of_month
 import app.expenser.resources.previous_month
+import app.expenser.resources.restore_confirm
 import app.expenser.resources.settings
 import app.expenser.resources.spent_this_month
 import app.expenser.resources.trends
@@ -97,8 +103,11 @@ fun MonthScreen(
     onSearch: () -> Unit = {},
     onTrends: () -> Unit = {},
     onSettings: () -> Unit = {},
+    onBackups: () -> Unit = {},
     update: UpdateInfo? = null,
     onDismissUpdate: () -> Unit = {},
+    advice: BackupAdvice? = null,
+    onDismissAdvice: () -> Unit = {},
 ) {
     val anchor = remember { MonthKey.of(today()) }
     val pager = rememberPagerState(initialPage = PAGE_ORIGIN + anchor.monthsUntil(month)) { PAGE_COUNT }
@@ -131,7 +140,21 @@ fun MonthScreen(
                 onSearch = onSearch,
                 onSettings = onSettings,
             )
-            if (update != null) UpdateBanner(update, onDismissUpdate)
+            val uriHandler = LocalUriHandler.current
+            if (update != null) {
+                Banner(
+                    stringResource(Res.string.update_banner, update.version), onDismissUpdate, stringResource(Res.string.update_download),
+                ) { uriHandler.openUri(if (isAndroid) update.apkUrl else update.msiUrl ?: update.apkUrl) }
+            } else if (advice != null) {
+                val text = when (advice) {
+                    BackupAdvice.AUTO_FAILED -> Res.string.advice_auto_failed
+                    BackupAdvice.OLD -> Res.string.advice_old
+                    BackupAdvice.NEVER -> Res.string.advice_never
+                    BackupAdvice.RESTORE -> Res.string.advice_restore
+                }
+                val action = if (advice == BackupAdvice.RESTORE) Res.string.restore_confirm else Res.string.settings
+                Banner(stringResource(text), onDismissAdvice, stringResource(action), onBackups)
+            }
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
                 val pageMonth = anchor.plus(page - PAGE_ORIGIN)
                 MonthPage(repository, pageMonth, padding.calculateBottomPadding(), onOpenCategory, onTrends)
@@ -373,8 +396,7 @@ private fun CategoryRow(row: CategoryTotal, showPercent: Boolean = true, onClick
 
 
 @Composable
-private fun UpdateBanner(update: UpdateInfo, onDismiss: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
+private fun Banner(text: String, onDismiss: () -> Unit, action: String, onAction: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -383,15 +405,13 @@ private fun UpdateBanner(update: UpdateInfo, onDismiss: () -> Unit) {
         ) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(Res.string.update_banner, update.version),
+                    text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onDismiss) { Text(stringResource(Res.string.update_later)) }
-                TextButton(onClick = { uriHandler.openUri(if (isAndroid) update.apkUrl else update.msiUrl ?: update.apkUrl) }) {
-                    Text(stringResource(Res.string.update_download))
-                }
+                TextButton(onClick = onAction) { Text(action) }
             }
         }
     }

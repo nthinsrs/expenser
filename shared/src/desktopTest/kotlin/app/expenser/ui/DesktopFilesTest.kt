@@ -1,6 +1,7 @@
 package app.expenser.ui
 
 import app.expenser.data.ReceiptImage
+import app.expenser.domain.Pdf
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface
@@ -62,5 +63,27 @@ class DesktopFilesTest {
         } finally {
             folder.deleteRecursively()
         }
+    }
+
+    @Test fun aReportHoldsReceiptPhotosAsJpeg() {
+        val photo = toReceiptPhoto(png(1500, 3000))
+        assertEquals(1118 to 2236, ReceiptDecoder.size(photo))
+        val jpeg = ReceiptDecoder.toJpeg(photo, 1400)
+        assertEquals(700 to 1400, jpeg.width to jpeg.height)
+        val pdf = Pdf().apply {
+            addPage(); text("page", 10.0, 10.0, 9.0)
+            image(50.0, 60.0, 100.0, 200.0) { jpeg }
+            image(200.0, 60.0, 50.0, 100.0) { jpeg }
+        }.build("Photos")
+        val text = pdf.toString(Charsets.ISO_8859_1)
+        // Byte offsets have to stay right with binary data in the file.
+        val xref = text.substringAfterLast("startxref\n").substringBefore("\n").toInt()
+        val rows = text.substring(xref).lines().drop(3).takeWhile { it.endsWith(" n ") }
+        assertEquals(5 + 2 + 2, rows.size)
+        rows.forEachIndexed { i, row -> assertTrue(text.startsWith("${i + 1} 0 obj\n", row.take(10).toInt())) }
+        assertTrue("q 100.00 0 0 200.00 50.00 532.00 cm /I1 Do Q" in text)
+        assertTrue("/XObject << /I1 8 0 R /I2 9 0 R >>" in text)
+        val data = text.substringAfter("/Filter /DCTDecode").substringAfter("stream\n").substringBefore("\nendstream").toByteArray(Charsets.ISO_8859_1)
+        assertEquals(700, Image.makeFromEncoded(data).width)
     }
 }

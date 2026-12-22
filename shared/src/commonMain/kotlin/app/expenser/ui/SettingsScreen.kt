@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
@@ -60,6 +63,8 @@ import app.expenser.resources.cancel
 import app.expenser.resources.categories
 import app.expenser.resources.check_updates
 import app.expenser.resources.clear
+import app.expenser.resources.data_encrypted
+import app.expenser.resources.data_not_encrypted
 import app.expenser.resources.not_set
 import app.expenser.resources.notifications_blocked
 import app.expenser.resources.overall_budget
@@ -95,6 +100,8 @@ fun SettingsScreen(
     onRecurring: () -> Unit,
     onReports: () -> Unit,
     onUpdateFound: (UpdateInfo) -> Unit = {},
+    encrypted: Boolean? = null,
+    atData: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -119,6 +126,8 @@ fun SettingsScreen(
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize(),
+            // The reminders come before the data where there are any.
+            state = rememberLazyListState(if (!atData) 0 else if (notifications.supported) 2 else 1),
             contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 4.dp, 16.dp, padding.calculateBottomPadding() + 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -196,6 +205,14 @@ fun SettingsScreen(
                             }
                         },
                     )
+                    if (encrypted != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(if (encrypted) Res.string.data_encrypted else Res.string.data_not_encrypted),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             item("updates") {

@@ -2,8 +2,11 @@ package app.expenser.ui
 
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
+import app.expenser.data.BackupKey
+import app.expenser.data.BackupTarget
 import app.expenser.data.FileOut
 import app.expenser.data.ReadableFile
+import app.expenser.domain.Jpeg
 
 enum class SaveResult { SAVED, CANCELLED, FAILED }
 
@@ -22,6 +25,26 @@ interface FileAccess {
     suspend fun readPrivate(name: String): ReadableFile?
 
     suspend fun deletePrivate(name: String)
+
+    /** Keeps a copy of the database key that the owner's password opens, for a new phone. Null removes it. */
+    suspend fun setDatabasePassword(key: BackupKey?)
+
+    /** Null where the app cannot run in the background. */
+    val automatic: AutomaticBackupAccess?
+}
+
+/** Places for automatic backups. A place is remembered as text. */
+interface AutomaticBackupAccess {
+    /** Asks for a folder, or for one new file that is replaced every time. Null when the user cancels. */
+    suspend fun chooseFolder(): String?
+    suspend fun chooseFile(suggestedName: String): String?
+
+    /** Null when the place is gone or may not be used any more. */
+    suspend fun nameOf(place: String): String?
+    fun target(place: String): BackupTarget
+
+    /** Gives up the permission for a place that is no longer used. */
+    fun release(place: String)
 }
 
 @Composable
@@ -94,3 +117,12 @@ expect val isAndroid: Boolean
 
 /** For a dialog that covers the whole window, on Android behind the system bars as well. */
 expect val FullScreenDialog: DialogProperties
+
+/** Reads stored receipt photos for a report. */
+expect object ReceiptDecoder {
+    /** Width and height. */
+    fun size(photo: ByteArray): Pair<Int, Int>
+
+    /** PDF files cannot hold WebP. */
+    fun toJpeg(photo: ByteArray, maxEdge: Int): Jpeg
+}

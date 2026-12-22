@@ -178,6 +178,8 @@
     <string name="from_date">From</string>
     <string name="to_date">To</string>
     <string name="list_every_entry">List every entry in the PDF</string>
+    <string name="include_photos">Include receipt photos</string>
+    <string name="receipts">Receipts</string>
     <string name="save_pdf">Save as PDF</string>
     <string name="save_csv">Save as CSV</string>
     <string name="report_empty">No entries in this period.</string>
@@ -218,6 +220,56 @@
     <string name="undo_restore_title">Undo the last restore?</string>
     <string name="undo_restore_body">Everything goes back to how it was just before. Entries added since then are removed.</string>
     <string name="restore_undone">The restore was undone.</string>
+    <string name="backup_password">Password</string>
+    <string name="password_off">Protects your backups, and moves your data to a new phone.</string>
+    <string name="password_on">On. It opens your backups, and your data on a new phone.</string>
+    <string name="password_title">Choose a password</string>
+    <string name="password_change">Change the password</string>
+    <string name="password_body">Your backups can only be opened with it. After moving to a new phone, Expenser asks for it once.\n\nNobody can recover a forgotten password. Write it down somewhere safe.</string>
+    <string name="password">Password</string>
+    <string name="password_repeat">Repeat the password</string>
+    <string name="password_short">At least 8 characters</string>
+    <string name="password_mismatch">The passwords don’t match</string>
+    <string name="password_set">Password set. Backups you made before don’t change.</string>
+    <string name="password_remove">Remove password</string>
+    <string name="password_removed">Password removed. New backups aren’t protected.</string>
+    <string name="password_show">Show password</string>
+    <string name="password_hide">Hide password</string>
+    <string name="password_wrong">That isn’t the right password</string>
+    <string name="password_checking">Checking…</string>
+    <string name="backup_locked_title">This backup has a password</string>
+    <string name="backup_open">Open</string>
+    <string name="files_reports_not_encrypted">Reports aren’t encrypted. Keep them somewhere safe.</string>
+    <string name="auto_backup">Automatic backup</string>
+    <string name="auto_off">Off. Once a day when something changed.</string>
+    <string name="auto_on">Every day to %1$s</string>
+    <string name="auto_problem">Not working. Choose a place again.</string>
+    <string name="auto_title">Where should backups go?</string>
+    <string name="auto_folder">A folder</string>
+    <string name="auto_folder_hint">On this phone or a memory card. Keeps the last 5 backups.</string>
+    <string name="auto_file">One file</string>
+    <string name="auto_file_hint">Also in Google Drive or another cloud app. Replaced every time.</string>
+    <string name="auto_turn_off">Turn off</string>
+    <string name="auto_done">Automatic backup is on, and the first one is saved.</string>
+    <string name="auto_failed_now">Expenser couldn’t save a backup there. Try another place.</string>
+    <string name="advice_auto_failed">Automatic backup isn’t working.</string>
+    <string name="advice_old">Your last backup is more than a month old.</string>
+    <string name="advice_never">Your entries are only on this phone. Set up a backup.</string>
+    <string name="advice_restore">Do you have a backup from another phone?</string>
+
+    <!-- Encrypted data -->
+    <string name="data_encrypted">Your data is encrypted on this phone.</string>
+    <string name="data_not_encrypted">Your data isn’t encrypted yet. Expenser tries again every time it starts.</string>
+    <string name="data_preparing">Encrypting your data…</string>
+    <string name="data_unreadable_title">Your data can’t be opened</string>
+    <string name="data_unreadable_body">This phone no longer has the key to it, or the file is damaged.\n\nIf you just moved to this phone: set a password in Expenser’s settings on the old one, then transfer again or restore a backup here.</string>
+    <string name="try_again">Try again</string>
+    <string name="start_again">Start again</string>
+    <string name="start_again_title">Start with an empty Expenser?</string>
+    <string name="start_again_body">The data that can’t be opened is put aside. You can then restore a backup in Settings.</string>
+    <string name="enter_password_title">Enter your password</string>
+    <string name="enter_password_body">It’s the password you chose in Expenser’s settings. This phone needs it only once.</string>
+    <string name="open_data">Open my data</string>
 
     <!-- Entries -->
     <string name="duplicate">Duplicate</string>

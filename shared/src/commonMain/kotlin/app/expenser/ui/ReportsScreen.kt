@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
+import app.expenser.data.FileOut
 import app.expenser.data.writeAll
 import app.expenser.domain.Category
 import app.expenser.domain.Csv
@@ -49,6 +50,7 @@ import app.expenser.domain.Money
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Report
 import app.expenser.domain.ReportPdf
+import app.expenser.domain.ReportPhoto
 import app.expenser.domain.ReportStrings
 import app.expenser.resources.Res
 import app.expenser.resources.amount
@@ -62,12 +64,14 @@ import app.expenser.resources.entries
 import app.expenser.resources.entries_count
 import app.expenser.resources.from_date
 import app.expenser.resources.income
+import app.expenser.resources.include_photos
 import app.expenser.resources.left
 import app.expenser.resources.list_every_entry
 import app.expenser.resources.months
 import app.expenser.resources.next
 import app.expenser.resources.page_of
 import app.expenser.resources.previous
+import app.expenser.resources.receipts
 import app.expenser.resources.report_custom
 import app.expenser.resources.report_empty
 import app.expenser.resources.report_failed
@@ -87,6 +91,9 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
+/** Enough to read a receipt at a quarter of a page. */
+private const val PHOTO_EDGE = 1400
+
 private enum class Span(val label: StringResource) {
     MONTH(Res.string.report_month), YEAR(Res.string.report_year), DATES(Res.string.report_custom)
 }
@@ -105,6 +112,8 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
     var from by remember { mutableStateOf(initialMonth.firstDay) }
     var to by remember { mutableStateOf(maxOf(initialMonth.firstDay, minOf(initialMonth.lastDay, today()))) }
     var listEntries by rememberSaveable { mutableStateOf(true) }
+    var includePhotos by rememberSaveable { mutableStateOf(false) }
+    val withPhotos by repository.entriesWithReceipts.collectAsState(initial = emptySet())
     var busy by remember { mutableStateOf(false) }
 
     val (first, last) = when (span) {
@@ -126,12 +135,23 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
     val nameOf = categoryNameResolver()
     val strings = reportStrings(title, nameOf)
 
-    fun save(extension: String, mimeType: String, content: () -> ByteArray) {
+    /** The photos of the report's entries, oldest first. */
+    suspend fun photos(report: Report): List<ReportPhoto> {
+        val ids = repository.receiptsByEntry()
+        return report.entries.flatMap { e ->
+            ids[e.id].orEmpty().mapNotNull { id ->
+                val (w, h) = repository.receiptData(id)?.let { runCatching { ReceiptDecoder.size(it) }.getOrNull() } ?: return@mapNotNull null
+                ReportPhoto(e, w, h) { ReceiptDecoder.toJpeg(checkNotNull(repository.readReceipt(id)), PHOTO_EDGE) }
+            }
+        }
+    }
+
+    fun save(extension: String, mimeType: String, write: suspend (FileOut) -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
             val result = try {
-                files.save("$fileName.$extension", mimeType) { it.writeAll(content()) }
+                files.save("$fileName.$extension", mimeType, write)
             } finally {
                 busy = false
             }
@@ -186,9 +206,24 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
                             Text(stringResource(Res.string.list_every_entry), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             Switch(checked = listEntries, onCheckedChange = null)
                         }
+                        val photoCount = report.entries.count { it.id in withPhotos }
+                        if (photoCount > 0) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { includePhotos = !includePhotos }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(stringResource(Res.string.include_photos), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                Switch(checked = includePhotos, onCheckedChange = null)
+                            }
+                        }
                         Spacer(Modifier.height(16.dp))
                         Button(
-                            onClick = { save("pdf", "application/pdf") { ReportPdf.build(report, categories, strings, listEntries) } },
+                            onClick = {
+                                save("pdf", "application/pdf") { out ->
+                                    val photos = if (includePhotos) photos(report) else emptyList()
+                                    ReportPdf.write(report, categories, strings, listEntries, photos) { out.writeAll(it) }
+                                }
+                            },
                             enabled = ready,
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -196,7 +231,7 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             // The byte order mark helps Excel read accents correctly.
-                            onClick = { save("csv", "text/csv") { ("\uFEFF" + Csv.export(report.entries, categories, nameOf)).encodeToByteArray() } },
+                            onClick = { save("csv", "text/csv") { it.writeAll(("\uFEFF" + Csv.export(report.entries, categories, nameOf)).encodeToByteArray()) } },
                             enabled = ready,
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -263,6 +298,7 @@ private fun reportStrings(title: String, nameOf: (Category) -> String): ReportSt
         byCategory = stringResource(Res.string.by_category),
         byMonth = stringResource(Res.string.by_month),
         entries = stringResource(Res.string.entries),
+        receipts = stringResource(Res.string.receipts),
         budget = stringResource(Res.string.budget),
         date = stringResource(Res.string.date),
         category = stringResource(Res.string.category),

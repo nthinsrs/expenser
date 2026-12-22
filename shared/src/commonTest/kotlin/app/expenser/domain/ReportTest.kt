@@ -43,7 +43,7 @@ class PdfTest {
         assertEquals(5 + 3 * 2, rows.size)
         rows.forEachIndexed { i, row -> assertTrue(text.startsWith("${i + 1} 0 obj\n", row.take(10).toInt())) }
         Regex("/Length (\\d+) >>\nstream\n").findAll(text).forEach {
-            assertTrue(text.startsWith("endstream", it.range.last + 1 + it.groupValues[1].toInt()))
+            assertTrue(text.startsWith("\nendstream", it.range.last + 1 + it.groupValues[1].toInt()))
         }
         assertTrue("(Page 1 \\050\\351\\051 \\134 1 234,56 $ \\226 ?? ?)" in text, text.lines().first { "Page 1" in it })
         assertTrue(text.indexOf("(first)") < text.indexOf("(Page 2"), "drawn on page 1")

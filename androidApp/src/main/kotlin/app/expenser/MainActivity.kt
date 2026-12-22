@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -11,8 +13,12 @@ import app.expenser.data.AndroidData
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Kind
 import app.expenser.ui.App
+import app.expenser.ui.DataGate
+import app.expenser.ui.DataState
 import app.expenser.ui.Navigator
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // FragmentActivity (a ComponentActivity) is required by BiometricPrompt for the app lock.
@@ -23,11 +29,16 @@ class MainActivity : FragmentActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val repository = AndroidData.repository(this)
         // A recreated activity gets its first intent again, which has been dealt with already.
         if (savedInstanceState == null) open(intent)
         ReminderReceiver.schedule(this)
         lifecycleScope.launch {
+            AndroidData.open(this@MainActivity)
+            // Also after a retry on the screen for data that cannot be opened.
+            val repository = AndroidData.state.filterIsInstance<DataState.Ready>().first().repository
+            launch {
+                repository.settingFlow(ExpenserRepository.AUTO_TARGET_KEY).collect { BackupJob.schedule(this@MainActivity, on = !it.isNullOrEmpty()) }
+            }
             combine(
                 repository.allEntries,
                 repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY),
@@ -35,7 +46,15 @@ class MainActivity : FragmentActivity() {
             ) { _, _, _ -> }.collect { SpendingWidget.refresh(this@MainActivity) }
         }
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-        setContent { App(repository, navigator, appVersion = version) }
+        setContent {
+            val state by AndroidData.state.collectAsState()
+            DataGate(
+                state,
+                onRetry = { lifecycleScope.launch { AndroidData.open(this@MainActivity) } },
+                onPassword = { lifecycleScope.launch { AndroidData.open(this@MainActivity, it) } },
+                onStartAgain = { lifecycleScope.launch { AndroidData.startAgain(this@MainActivity) } },
+            ) { App(it.repository, navigator, appVersion = version, encrypted = it.encrypted) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

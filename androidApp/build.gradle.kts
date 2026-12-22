@@ -38,7 +38,15 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = libs.versions.app.versionCode.get().toInt()
         versionName = libs.versions.app.version.get()
+        // Phones and tablets, and x86_64 for Chromebooks and the emulator.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
+
+    // SQLCipher is large. Compressed, the download is a third smaller, and only the part for this phone is unpacked.
+    packaging { jniLibs { useLegacyPackaging = true } }
+
+    // The licences of included software go along with the app.
+    sourceSets.named("main") { assets.directories.add(rootProject.file("licenses").path) }
 
     buildFeatures { compose = true }
 

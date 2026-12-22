@@ -12,8 +12,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
+import app.expenser.data.AndroidData
+import app.expenser.data.BackupKey
+import app.expenser.data.BackupTarget
+import app.expenser.data.DocumentTarget
 import app.expenser.data.FileOut
 import app.expenser.data.ReadableFile
+import app.expenser.data.Sealed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,6 +51,7 @@ private object CreateFile : ActivityResultContract<NewFile, Uri?>() {
         .addCategory(Intent.CATEGORY_OPENABLE)
         .setType(input.mimeType)
         .putExtra(Intent.EXTRA_TITLE, input.name)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
 
     override fun parseResult(resultCode: Int, intent: Intent?): Uri? = intent?.data.takeIf { resultCode == Activity.RESULT_OK }
 }
@@ -54,9 +61,11 @@ actual fun rememberFileAccess(): FileAccess {
     val context = LocalContext.current.applicationContext
     val creating = remember { Asking<NewFile, Uri?>() }
     val opening = remember { Asking<Array<String>, Uri?>() }
+    val choosing = remember { Asking<Uri?, Uri?>() }
     val create = rememberLauncherForActivityResult(CreateFile) { creating.answer(it) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { opening.answer(it) }
-    return remember(context, create, open) {
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { choosing.answer(it) }
+    return remember(context, create, open, choose) {
         object : FileAccess {
             override suspend fun save(suggestedName: String, mimeType: String, write: suspend (FileOut) -> Unit): SaveResult {
                 val uri = runCatching { creating.ask(create, NewFile(suggestedName, mimeType)) }
@@ -78,18 +87,41 @@ actual fun rememberFileAccess(): FileAccess {
                 return ReadableFile { context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException() }
             }
 
+            // Encrypted like the database itself.
             override suspend fun writePrivate(name: String, write: suspend (FileOut) -> Unit) = withContext(Dispatchers.IO) {
                 val part = File(context.filesDir, "$name.part")
-                part.outputStream().use { write(it) }
+                val key = AndroidData.fileKey(context)
+                part.outputStream().let { if (key != null) Sealed.writer(it, key) else it }.use { write(it) }
                 check(part.renameTo(File(context.filesDir, name)))
             }
 
             override suspend fun readPrivate(name: String): ReadableFile? = withContext(Dispatchers.IO) {
-                File(context.filesDir, name).takeIf { it.exists() }?.let { file -> ReadableFile { file.inputStream() } }
+                val key = AndroidData.fileKey(context)
+                File(context.filesDir, name).takeIf { it.exists() }?.let { file ->
+                    ReadableFile { file.inputStream().let { if (key != null) Sealed.reader(it) { _, _ -> key } else it } }
+                }
             }
 
             override suspend fun deletePrivate(name: String) {
                 withContext(Dispatchers.IO) { File(context.filesDir, name).delete() }
+            }
+
+            override suspend fun setDatabasePassword(key: BackupKey?) = AndroidData.setPassword(context, key)
+
+            override val automatic = object : AutomaticBackupAccess {
+                override suspend fun chooseFolder(): String? = keep(choosing.ask(choose, null))
+
+                override suspend fun chooseFile(suggestedName: String): String? =
+                    keep(creating.ask(create, NewFile(suggestedName, "application/octet-stream")))
+
+                private fun keep(uri: Uri?): String? = uri?.let {
+                    DocumentTarget.keepAccess(context, it)
+                    it.toString()
+                }
+
+                override suspend fun nameOf(place: String): String? = DocumentTarget(context, place.toUri()).displayName()
+                override fun target(place: String): BackupTarget = DocumentTarget(context, place.toUri())
+                override fun release(place: String) = DocumentTarget.release(context, place.toUri())
             }
         }
     }

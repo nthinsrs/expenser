@@ -16,7 +16,16 @@ fun interface ReadableFile {
  * Reading never uses the names in the archive as paths on disk.
  */
 expect object BackupFile {
-    suspend fun write(repository: ExpenserRepository, out: FileOut)
+    /** With a [key] the backup is encrypted; see Sealed for the format. */
+    suspend fun write(repository: ExpenserRepository, out: FileOut, key: BackupKey? = null)
+
+    suspend fun keyFrom(password: String): BackupKey
+
+    /**
+     * Returns [file] as it is when it is not encrypted, or a view on it that decrypts while reading. Tries [password]
+     * if there is one, otherwise the key [remembered] on this device. Throws WRONG_PASSWORD when that does not fit.
+     */
+    suspend fun unlock(file: ReadableFile, remembered: BackupKey?, password: String? = null): ReadableFile
 
     /** Reads and checks the ledger only. Throws [BackupException]. */
     suspend fun inspect(file: ReadableFile): Ledger

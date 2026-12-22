@@ -56,7 +56,7 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         private suspend fun remind(context: Context) {
-            val repository = AndroidData.repository(context)
+            val repository = AndroidData.open(context) ?: return
             val day = today()
             // Entries due today belong in the totals even if the app has not been opened.
             repository.generateRecurring(day)

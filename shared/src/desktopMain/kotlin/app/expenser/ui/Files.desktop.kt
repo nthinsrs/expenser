@@ -2,10 +2,12 @@ package app.expenser.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import app.expenser.data.BackupKey
 import app.expenser.data.FileOut
 import app.expenser.data.ReadableFile
 import app.expenser.data.ReceiptImage
 import app.expenser.data.desktopDataFolder
+import app.expenser.domain.Jpeg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,7 +70,7 @@ actual fun rememberFileAccess(): FileAccess = remember {
         }
 
         override suspend fun openBackup(): ReadableFile? =
-            askForFile(FileDialog.LOAD, pattern = "*.zip")?.let { file -> ReadableFile { file.inputStream() } }
+            askForFile(FileDialog.LOAD, pattern = "*.zip;*.expenser")?.let { file -> ReadableFile { file.inputStream() } }
 
         override suspend fun writePrivate(name: String, write: suspend (FileOut) -> Unit) = writeWhole(File(desktopDataFolder(), name), write)
 
@@ -79,6 +81,10 @@ actual fun rememberFileAccess(): FileAccess = remember {
         override suspend fun deletePrivate(name: String) {
             withContext(Dispatchers.IO) { File(desktopDataFolder(), name).delete() }
         }
+
+        // The desktop database is not encrypted.
+        override suspend fun setDatabasePassword(key: BackupKey?) = Unit
+        override val automatic: AutomaticBackupAccess? = null
     }
 }
 
@@ -109,5 +115,22 @@ internal fun toReceiptPhoto(data: ByteArray): ByteArray {
             FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true,
         )
         checkNotNull(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.WEBP, quality)).bytes
+    }
+}
+
+actual object ReceiptDecoder {
+    actual fun size(photo: ByteArray): Pair<Int, Int> = Image.makeFromEncoded(photo).let { it.width to it.height }
+
+    actual fun toJpeg(photo: ByteArray, maxEdge: Int): Jpeg {
+        val image = Image.makeFromEncoded(photo)
+        val scale = minOf(1.0, maxEdge / maxOf(image.width, image.height).toDouble())
+        val w = (image.width * scale).toInt().coerceAtLeast(1)
+        val h = (image.height * scale).toInt().coerceAtLeast(1)
+        val surface = Surface.makeRasterN32Premul(w, h)
+        surface.canvas.drawImageRect(
+            image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeWH(w.toFloat(), h.toFloat()),
+            FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true,
+        )
+        return Jpeg(checkNotNull(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, 75)).bytes, w, h)
     }
 }

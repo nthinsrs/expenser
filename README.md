@@ -8,9 +8,10 @@ The code also runs on the desktop, which is used for development and tests. Vers
 
 - Expenses and income in a few taps, with a calculator keypad, categories and sub-categories, recurring entries and monthly budgets.
 - Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
-- Reports for a month, a year or any dates, as PDF or CSV.
+- Reports for a month, a year or any dates, as PDF or CSV. The PDF can include the receipt photos.
 - Receipt photos on entries.
-- Backup to a file, and restore on the same or another device.
+- An encrypted database, and an optional password that protects backups and moves the data to a new phone.
+- Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
 - On Android: a home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
 - French and English, light and dark.
 
@@ -45,6 +46,21 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 A zip with `ledger.json` (every table above except device settings, with a `schema_version`) and `receipts/<id>.webp`.
 Restoring either adds to what is there, where the newer `updated_at` wins, or replaces everything. The state before a restore is kept, so it can be undone.
 
+With a password set, the zip is encrypted and the file ends in `.expenser` (`Sealed.kt`):
+
+| Bytes | Content |
+| --- | --- |
+| 8 | `EXPNSR`, 0, 1 (format version) |
+| 4 | PBKDF2 rounds, big-endian |
+| 16 | Salt of the password |
+| 16 | Salt of the file |
+| rest | Chunks of 64 KB, each AES-256-GCM encrypted with a 16-byte tag |
+
+- The password key is PBKDF2-HMAC-SHA256 of the password (UTF-8, NFC). The file key is HMAC-SHA256 of `expenser file` and the file salt under the password key.
+- The nonce of a chunk is 3 zero bytes, its number in 8 bytes and 1 for the last chunk or 0. The 44 header bytes are authenticated with every chunk, so a changed, cut or reordered file is refused.
+
+Automatic backup runs once a day when something changed, through the system file picker. A folder keeps the last 5 backups; a single file, which can be in a cloud storage app, is replaced every time.
+
 ## Build
 
 Requires JDK 17+ and the Android SDK (compile SDK 37.2).
@@ -57,15 +73,18 @@ Requires JDK 17+ and the Android SDK (compile SDK 37.2).
 
 ## Toolchain
 
-Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · Gradle 9.9.3 · SQLDelight 2.4.1
+Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · Gradle 9.9.3 · SQLDelight 2.4.1 · SQLCipher 4.22.0
 
 ## Security and privacy
 
-- All data stays on the device in a local SQLite database: the app's private storage on Android, `%APPDATA%\Expenser` on Windows. There is no account, no sync and no analytics.
-- The database, backups and reports are not encrypted. The optional app lock (biometrics or screen lock on Android, Windows Hello on Windows) only hides the app's screens; it does not protect the database file from someone with access to the device or user account. On Android it also hides the app in the recent apps, and amounts in the widget and reminders.
-- On Android, data is excluded from cloud backups. A direct device-to-device transfer when setting up a new phone still copies it. Use Back up in the settings to keep your own copy.
+- All data stays on the phone, in the app's private storage. There is no account, no sync and no analytics. Backups go only where you put them.
+- The database is encrypted with SQLCipher (AES-256). Its key is random, and is itself encrypted with a key in the Android Keystore that cannot leave the phone. Should a phone be unable to keep keys, the app still works and its settings say that the data is not encrypted.
+- With a password set, backups are encrypted, and a second copy of the database key is kept encrypted with that password. Without one, backups are plain zip files. Reports are never encrypted. A forgotten password cannot be recovered.
+- Data is excluded from Android's cloud backup. A direct phone-to-phone transfer when setting up a new phone copies the encrypted database, which the new phone can only open with the password. Set one before you change phones, or restore a backup file.
+- The optional app lock (biometrics or screen lock) hides the app's screens, the app in the recent apps, and amounts in the widget and reminders.
+- The desktop build is for development. Its database is not encrypted.
 - Receipt photos are re-encoded when added, which drops their location and other metadata. They come from the camera app or the system photo picker, so the app has no camera or storage permission.
-- Reminders are off until switched on, and are worked out on the device.
+- Reminders and automatic backup are off until switched on, and run on the phone.
 - The only network access is the optional update check, which downloads a manifest from GitHub and accepts it only if its ECDSA signature matches the public key built into the app. Builds from a fork cannot push updates to existing installs.
 
 To report a security issue, please open a GitHub security advisory on this repository rather than a public issue.

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
@@ -18,11 +19,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import app.expenser.data.ReceiptImage
+import app.expenser.domain.Jpeg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 
 /** Uses the camera app and the system photo picker, so the app needs no camera or storage permission. */
 @Composable
@@ -99,5 +102,24 @@ actual fun rememberNotificationAccess(): NotificationAccess {
                 return asking.ask(launcher, Manifest.permission.POST_NOTIFICATIONS) && manager.areNotificationsEnabled()
             }
         }
+    }
+}
+
+actual object ReceiptDecoder {
+    actual fun size(photo: ByteArray): Pair<Int, Int> {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(photo, 0, photo.size, bounds)
+        check(bounds.outWidth > 0 && bounds.outHeight > 0)
+        return bounds.outWidth to bounds.outHeight
+    }
+
+    actual fun toJpeg(photo: ByteArray, maxEdge: Int): Jpeg {
+        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(photo))) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val scale = minOf(1.0, maxEdge / maxOf(info.size.width, info.size.height).toDouble())
+            decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+        }
+        val out = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 75, it) }
+        return Jpeg(out.toByteArray(), bitmap.width, bitmap.height).also { bitmap.recycle() }
     }
 }

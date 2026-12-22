@@ -2,6 +2,7 @@ package app.expenser.data
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import app.expenser.domain.Recurrence
 import app.expenser.domain.RecurrenceRule
@@ -17,6 +18,7 @@ import app.expenser.domain.Seed
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -218,7 +220,15 @@ class ExpenserRepository(
 
     suspend fun receiptIds(entryId: String): List<String> = withContext(io) { q.receiptIdsForEntry(entryId).executeAsList() }
 
-    suspend fun receiptData(id: String): ByteArray? = withContext(io) { q.receiptData(id).executeAsOneOrNull() }
+    suspend fun receiptData(id: String): ByteArray? = withContext(io) { readReceipt(id) }
+
+    /** For callers that are off the main thread already. */
+    fun readReceipt(id: String): ByteArray? = q.receiptData(id).executeAsOneOrNull()
+
+    /** The ids of all photos by entry. */
+    suspend fun receiptsByEntry(): Map<String, List<String>> = withContext(io) {
+        q.receiptsInOrder().executeAsList().groupBy({ it.entry_id }, { it.id })
+    }
 
     /** Frees the space taken by photos of entries that were deleted a month ago or more. */
     suspend fun dropOldReceipts() = withContext(io) {
@@ -227,6 +237,23 @@ class ExpenserRepository(
     }
 
     // ---- Backup ----
+
+    fun backupAdvice(today: LocalDate): Flow<BackupAdvice?> = combine(
+        q.countEntries().asFlow().mapToOne(io),
+        settingFlow(LAST_BACKUP_KEY),
+        settingFlow(BACKUP_ADVICE_KEY),
+        settingFlow(AUTO_TARGET_KEY),
+        settingFlow(AUTO_FAILED_KEY),
+    ) { entries, last, dismissed, target, failed ->
+        BackupAdvice.of(entries.toInt(), last, dismissed, automatic = !target.isNullOrEmpty(), autoFailed = failed == "1", today)
+    }
+
+    /** Changes whenever a new backup would differ from the last one, or would be protected differently. */
+    suspend fun backupState(): String = withContext(io) {
+        val key = BackupKey.decode(q.settingValue(PASSWORD_KEY).executeAsOneOrNull())
+        val changed = q.lastChange(BACKED_UP_SETTINGS).executeAsOneOrNull()?.MAX ?: 0
+        "$changed ${key?.salt?.toHexString().orEmpty()}"
+    }
 
     suspend fun exportLedger(): Ledger = withContext(io) {
         db.transactionWithResult {
@@ -314,6 +341,15 @@ class ExpenserRepository(
         const val LAST_BACKUP_KEY = "backup.last"
         const val REMIND_BUDGETS_KEY = "remind.budgets"
         const val REMIND_RECURRING_KEY = "remind.recurring"
+
+        /** The key made from the owner's password (BackupKey), or empty. */
+        const val PASSWORD_KEY = "backup.password_key"
+
+        /** Where automatic backups go, or empty. Only means something on this device. */
+        const val AUTO_TARGET_KEY = "backup.auto_target"
+        const val AUTO_STATE_KEY = "backup.auto_state"
+        const val AUTO_FAILED_KEY = "backup.auto_failed"
+        const val BACKUP_ADVICE_KEY = "backup.advice_dismissed"
 
         /** Keys of the reminders already shown, separated by spaces. */
         private const val REMINDED_KEY = "remind.shown"

@@ -70,7 +70,8 @@ sealed interface Screen {
     data object Trends : Screen
     data class Reports(val month: MonthKey) : Screen
     data class CategoryDetail(val rootId: String, val month: MonthKey) : Screen
-    data object Settings : Screen
+    /** [atData] opens it at the part about backups. */
+    data class Settings(val atData: Boolean = false) : Screen
     data object Categories : Screen
     data class CategoryEdit(val categoryId: String?, val kind: Kind, val parentId: String?) : Screen
     data object RecurringList : Screen
@@ -132,6 +133,8 @@ fun App(
     repository: ExpenserRepository,
     navigator: Navigator = remember { Navigator() },
     appVersion: String = "",
+    /** Whether the database is encrypted; null where it never is. */
+    encrypted: Boolean? = null,
 ) {
     val lockSetting by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = LOADING)
     var locked by remember { mutableStateOf<Boolean?>(null) }
@@ -182,7 +185,7 @@ fun App(
             null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {}
             true -> LockScreen(onUnlocked = { locked = false })
             false -> AppContent(
-                repository, navigator, appVersion,
+                repository, navigator, appVersion, encrypted,
                 update = update.takeUnless { updateDismissed },
                 onUpdateFound = { update = it; updateDismissed = false },
                 onDismissUpdate = { updateDismissed = true },
@@ -200,6 +203,7 @@ private fun AppContent(
     repository: ExpenserRepository,
     navigator: Navigator,
     appVersion: String,
+    encrypted: Boolean?,
     update: UpdateInfo?,
     onUpdateFound: (UpdateInfo) -> Unit,
     onDismissUpdate: () -> Unit,
@@ -210,6 +214,7 @@ private fun AppContent(
     val scope = rememberCoroutineScope()
     val nameOf = categoryNameResolver()
     val language = currentLanguage()
+    val advice by remember(repository) { repository.backupAdvice(today()) }.collectAsState(initial = null)
 
     fun offerUndo(entryId: String) = scope.launch {
         snackbar.currentSnackbarData?.dismiss()
@@ -247,9 +252,12 @@ private fun AppContent(
                     onOpenCategory = { navigator.push(Screen.CategoryDetail(it, navigator.month)) },
                     onSearch = { navigator.push(Screen.AllEntries) },
                     onTrends = { navigator.push(Screen.Trends) },
-                    onSettings = { navigator.push(Screen.Settings) },
+                    onSettings = { navigator.push(Screen.Settings()) },
+                    onBackups = { navigator.push(Screen.Settings(atData = true)) },
                     update = update,
                     onDismissUpdate = onDismissUpdate,
+                    advice = advice,
+                    onDismissAdvice = { scope.launch { repository.putSetting(ExpenserRepository.BACKUP_ADVICE_KEY, today().toString()) } },
                 )
                 is Screen.Edit -> EntryScreen(
                     repository, screen.entryId, screen.presetCategoryId,
@@ -276,9 +284,11 @@ private fun AppContent(
                     onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
                     onAdd = { navigator.push(Screen.Edit(presetCategoryId = screen.rootId)) },
                 )
-                Screen.Settings -> SettingsScreen(
+                is Screen.Settings -> SettingsScreen(
                     repository = repository,
+                    atData = screen.atData,
                     appVersion = appVersion,
+                    encrypted = encrypted,
                     onBack = back,
                     onCategories = { navigator.push(Screen.Categories) },
                     onRecurring = { navigator.push(Screen.RecurringList) },

@@ -177,6 +177,8 @@
     <string name="from_date">Du</string>
     <string name="to_date">Au</string>
     <string name="list_every_entry">Inclure chaque entrée dans le PDF</string>
+    <string name="include_photos">Inclure les photos de reçus</string>
+    <string name="receipts">Reçus</string>
     <string name="save_pdf">Enregistrer en PDF</string>
     <string name="save_csv">Enregistrer en CSV</string>
     <string name="report_empty">Aucune entrée pour cette période.</string>
@@ -217,6 +219,56 @@
     <string name="undo_restore_title">Annuler la dernière restauration?</string>
     <string name="undo_restore_body">Tout revient à l’état juste avant. Les entrées ajoutées depuis sont retirées.</string>
     <string name="restore_undone">La restauration a été annulée.</string>
+    <string name="backup_password">Mot de passe</string>
+    <string name="password_off">Protège vos sauvegardes et permet de passer à un nouveau téléphone.</string>
+    <string name="password_on">Activé. Il ouvre vos sauvegardes, et vos données sur un nouveau téléphone.</string>
+    <string name="password_title">Choisir un mot de passe</string>
+    <string name="password_change">Changer le mot de passe</string>
+    <string name="password_body">Vos sauvegardes ne pourront être ouvertes qu’avec lui. Après un changement de téléphone, Expenser le demande une fois.\n\nPersonne ne peut récupérer un mot de passe oublié. Notez-le en lieu sûr.</string>
+    <string name="password">Mot de passe</string>
+    <string name="password_repeat">Répéter le mot de passe</string>
+    <string name="password_short">Au moins 8 caractères</string>
+    <string name="password_mismatch">Les mots de passe sont différents</string>
+    <string name="password_set">Mot de passe enregistré. Les sauvegardes déjà faites ne changent pas.</string>
+    <string name="password_remove">Retirer le mot de passe</string>
+    <string name="password_removed">Mot de passe retiré. Les nouvelles sauvegardes ne sont pas protégées.</string>
+    <string name="password_show">Afficher le mot de passe</string>
+    <string name="password_hide">Masquer le mot de passe</string>
+    <string name="password_wrong">Ce n’est pas le bon mot de passe</string>
+    <string name="password_checking">Vérification…</string>
+    <string name="backup_locked_title">Cette sauvegarde a un mot de passe</string>
+    <string name="backup_open">Ouvrir</string>
+    <string name="files_reports_not_encrypted">Les rapports ne sont pas chiffrés. Gardez-les en lieu sûr.</string>
+    <string name="auto_backup">Sauvegarde automatique</string>
+    <string name="auto_off">Désactivée. Une fois par jour, s’il y a eu des changements.</string>
+    <string name="auto_on">Chaque jour vers %1$s</string>
+    <string name="auto_problem">Ne fonctionne pas. Choisissez un autre emplacement.</string>
+    <string name="auto_title">Où enregistrer les sauvegardes?</string>
+    <string name="auto_folder">Un dossier</string>
+    <string name="auto_folder_hint">Sur ce téléphone ou une carte mémoire. Garde les 5 dernières sauvegardes.</string>
+    <string name="auto_file">Un seul fichier</string>
+    <string name="auto_file_hint">Aussi dans Google Drive ou une autre appli infonuagique. Remplacé chaque fois.</string>
+    <string name="auto_turn_off">Désactiver</string>
+    <string name="auto_done">La sauvegarde automatique est activée, et la première est enregistrée.</string>
+    <string name="auto_failed_now">Expenser n’a pas pu enregistrer de sauvegarde à cet endroit. Essayez ailleurs.</string>
+    <string name="advice_auto_failed">La sauvegarde automatique ne fonctionne pas.</string>
+    <string name="advice_old">Votre dernière sauvegarde a plus d’un mois.</string>
+    <string name="advice_never">Vos entrées sont seulement sur ce téléphone. Activez une sauvegarde.</string>
+    <string name="advice_restore">Avez-vous une sauvegarde d’un autre téléphone?</string>
+
+    <!-- Encrypted data -->
+    <string name="data_encrypted">Vos données sont chiffrées sur ce téléphone.</string>
+    <string name="data_not_encrypted">Vos données ne sont pas encore chiffrées. Expenser réessaie à chaque ouverture.</string>
+    <string name="data_preparing">Chiffrement de vos données…</string>
+    <string name="data_unreadable_title">Impossible d’ouvrir vos données</string>
+    <string name="data_unreadable_body">Ce téléphone n’a plus la clé, ou le fichier est endommagé.\n\nSi vous venez de passer à ce téléphone : choisissez un mot de passe dans les réglages d’Expenser sur l’ancien, puis refaites le transfert ou restaurez une sauvegarde ici.</string>
+    <string name="try_again">Réessayer</string>
+    <string name="start_again">Recommencer</string>
+    <string name="start_again_title">Recommencer avec Expenser vide?</string>
+    <string name="start_again_body">Les données impossibles à ouvrir sont mises de côté. Vous pourrez ensuite restaurer une sauvegarde dans les réglages.</string>
+    <string name="enter_password_title">Entrez votre mot de passe</string>
+    <string name="enter_password_body">C’est celui que vous avez choisi dans les réglages d’Expenser. Ce téléphone n’en a besoin qu’une fois.</string>
+    <string name="open_data">Ouvrir mes données</string>
 
     <!-- Entrées -->
     <string name="duplicate">Dupliquer</string>

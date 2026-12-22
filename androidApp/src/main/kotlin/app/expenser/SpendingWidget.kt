@@ -27,11 +27,11 @@ class SpendingWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val widgets = ComponentName(context, SpendingWidget::class.java)
             if (manager.getAppWidgetIds(widgets).isEmpty()) return
-            manager.updateAppWidget(widgets, build(context))
+            val repository = AndroidData.open(context) ?: return
+            manager.updateAppWidget(widgets, build(context, repository))
         }
 
-        private suspend fun build(context: Context): RemoteViews {
-            val repository = AndroidData.repository(context)
+        private suspend fun build(context: Context, repository: ExpenserRepository): RemoteViews {
             val language = context.resources.configuration.locales[0].language
             val locked = repository.setting(ExpenserRepository.LOCK_KEY) == "1"
             val spent = repository.spentIn(MonthKey.of(today()))

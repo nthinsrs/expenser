@@ -133,7 +133,7 @@ data class ReceiptRecord(
     val deleted: Boolean,
 )
 
-enum class BackupProblem { UNREADABLE, NEWER_VERSION }
+enum class BackupProblem { UNREADABLE, NEWER_VERSION, WRONG_PASSWORD }
 
 class BackupException(val problem: BackupProblem) : Exception(problem.name)
 

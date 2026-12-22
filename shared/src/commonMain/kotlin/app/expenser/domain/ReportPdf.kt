@@ -10,6 +10,7 @@ class ReportStrings(
     val byCategory: String,
     val byMonth: String,
     val entries: String,
+    val receipts: String,
     val budget: String,
     val date: String,
     val category: String,
@@ -21,6 +22,9 @@ class ReportStrings(
     val percent: (Int) -> String,
     val nameOf: (Category) -> String,
 )
+
+/** A receipt photo of [entry], with its proportions. [load] is called when it is written. */
+class ReportPhoto(val entry: Entry, val width: Int, val height: Int, val load: () -> Jpeg)
 
 /** Lays a [Report] out on US Letter pages, the usual paper size in Canada. */
 class ReportPdf private constructor(
@@ -47,7 +51,7 @@ class ReportPdf private constructor(
         return true
     }
 
-    private fun build(listEntries: Boolean): ByteArray {
+    private fun build(listEntries: Boolean, photos: List<ReportPhoto>): Pdf {
         newPage()
         header()
         totals()
@@ -55,6 +59,7 @@ class ReportPdf private constructor(
         categories(s.byCategory, report.summary.expenseRows, report.summary.spentCents)
         categories(s.income, report.summary.incomeRows, report.summary.incomeCents)
         if (listEntries && report.entries.isNotEmpty()) entries()
+        if (photos.isNotEmpty()) photos(photos)
         val count = pdf.pageCount
         repeat(count) { i ->
             pdf.onPage(i) {
@@ -62,7 +67,32 @@ class ReportPdf private constructor(
                 text(s.page(i + 1, count), right, height - 32.0, 8.0, color = GREY, align = Pdf.Align.RIGHT)
             }
         }
-        return pdf.build(s.title)
+        return pdf
+    }
+
+    /** Four to a page, which leaves the small print readable. */
+    private fun photos(photos: List<ReportPhoto>) {
+        val gap = 20.0
+        val w = (right - left - gap) / 2
+        photos.chunked(4).forEachIndexed { sheet, four ->
+            newPage()
+            if (sheet == 0) section(s.receipts)
+            val top = y
+            val cell = (bottom - top - gap) / 2
+            val h = cell - 30
+            four.forEachIndexed { i, photo ->
+                val x = left + (i % 2) * (w + gap)
+                val at = top + (i / 2) * (cell + gap)
+                val e = photo.entry
+                val name = e.description.ifBlank { byId[e.categoryId]?.let(s.nameOf) ?: "?" }
+                val amount = s.money(e.amountCents)
+                pdf.text(Pdf.ellipsize(name, w - Pdf.textWidth(amount, 9.0, bold = true) - 10, 9.0, bold = true), x, at, 9.0, bold = true)
+                pdf.text(amount, x + w, at, 9.0, bold = true, align = Pdf.Align.RIGHT)
+                pdf.text(e.date.toString(), x, at + 12, 8.5, color = GREY)
+                val scale = minOf(w / photo.width, h / photo.height)
+                pdf.image(x, at + 20, photo.width * scale, photo.height * scale, photo.load)
+            }
+        }
     }
 
     private fun header() {
@@ -171,7 +201,13 @@ class ReportPdf private constructor(
         private const val PANEL = 0xF1F1F8L
         private const val ACCENT = 0x3550DCL
 
-        fun build(report: Report, categories: List<Category>, strings: ReportStrings, listEntries: Boolean): ByteArray =
-            ReportPdf(report, categories, strings).build(listEntries)
+        fun write(
+            report: Report,
+            categories: List<Category>,
+            strings: ReportStrings,
+            listEntries: Boolean,
+            photos: List<ReportPhoto> = emptyList(),
+            sink: (ByteArray) -> Unit,
+        ) = ReportPdf(report, categories, strings).build(listEntries, photos).write(strings.title, sink)
     }
 }

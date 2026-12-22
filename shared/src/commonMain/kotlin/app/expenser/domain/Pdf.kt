@@ -1,5 +1,8 @@
 package app.expenser.domain
 
+/** A picture as it can go into a PDF: 8 bits per channel, in colour. */
+class Jpeg(val data: ByteArray, val width: Int, val height: Int)
+
 /**
  * A small PDF writer: text in the two built-in Helvetica faces, filled rectangles and lines.
  * The built-in fonts keep files tiny and need no library, but cover Western European characters only;
@@ -10,6 +13,9 @@ package app.expenser.domain
 class Pdf(val width: Int = 612, val height: Int = 792) {
     enum class Align { LEFT, RIGHT }
 
+    private class Image(val load: () -> Jpeg)
+
+    private val images = mutableListOf<Image>()
     private val pages = mutableListOf<StringBuilder>()
     private val page: StringBuilder get() = pages.last()
     val pageCount: Int get() = pages.size
@@ -52,32 +58,72 @@ class Pdf(val width: Int = 612, val height: Int = 792) {
             .append(" m ").append(num(x2)).append(' ').append(num(height - y2)).append(" l S\n")
     }
 
+    /** [load] is called while the file is written, so that only one picture at a time is in memory. */
+    fun image(x: Double, y: Double, w: Double, h: Double, load: () -> Jpeg) {
+        images += Image(load)
+        page.append("q ").append(num(w)).append(" 0 0 ").append(num(h)).append(' ').append(num(x)).append(' ').append(num(height - y - h))
+            .append(" cm /I").append(images.size).append(" Do Q\n")
+    }
+
     fun build(title: String): ByteArray {
-        val out = StringBuilder("%PDF-1.4\n")
-        val offsets = mutableListOf<Int>()
-        fun obj(body: String) {
-            offsets += out.length
-            out.append(offsets.size).append(" 0 obj\n").append(body).append("\nendobj\n")
+        val parts = mutableListOf<ByteArray>()
+        write(title) { parts += it }
+        val all = ByteArray(parts.sumOf { it.size })
+        parts.fold(0) { at, part -> part.copyInto(all, at); at + part.size }
+        return all
+    }
+
+    /** Hands the file to [sink] piece by piece. */
+    fun write(title: String, sink: (ByteArray) -> Unit) {
+        var written = 0L
+        fun put(bytes: ByteArray) {
+            sink(bytes)
+            written += bytes.size
         }
-        // 1 catalog, 2 page tree, 3 and 4 fonts, 5 info, then a page and its content for every page.
+        val offsets = mutableListOf<Long>()
+        fun obj(body: String, stream: ByteArray? = null) {
+            offsets += written
+            put("${offsets.size} 0 obj\n$body\n".encodeToByteArray())
+            if (stream != null) {
+                put("stream\n".encodeToByteArray())
+                put(stream)
+                put("\nendstream\n".encodeToByteArray())
+            }
+            put("endobj\n".encodeToByteArray())
+        }
+        put("%PDF-1.4\n".encodeToByteArray())
+        // 1 catalog, 2 page tree, 3 and 4 fonts, 5 info, then a page and its content for every page, then the images.
         obj("<< /Type /Catalog /Pages 2 0 R >>")
         obj("<< /Type /Pages /Count ${pages.size} /Kids [${pages.indices.joinToString(" ") { "${6 + it * 2} 0 R" }}] >>")
         obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
         obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
         val utf16 = "FEFF" + title.map { it.code.toString(16).uppercase().padStart(4, '0') }.joinToString("")
         obj("<< /Title <$utf16> /Producer (Expenser) >>")
+        val firstImage = 6 + pages.size * 2
+        val xObjects = if (images.isEmpty()) "" else " /XObject << ${images.indices.joinToString(" ") { "/I${it + 1} ${firstImage + it} 0 R" }} >>"
         pages.forEachIndexed { i, content ->
             obj(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $width $height] " +
-                    "/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + i * 2} 0 R >>",
+                    "/Resources << /Font << /F1 3 0 R /F2 4 0 R >>$xObjects >> /Contents ${7 + i * 2} 0 R >>",
             )
-            obj("<< /Length ${content.length} >>\nstream\n${content}endstream")
+            obj("<< /Length ${content.length} >>", content.toString().encodeToByteArray())
         }
-        val xref = out.length
-        out.append("xref\n0 ").append(offsets.size + 1).append("\n0000000000 65535 f \n")
-        offsets.forEach { out.append(it.toString().padStart(10, '0')).append(" 00000 n \n") }
-        out.append("trailer\n<< /Size ${offsets.size + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n$xref\n%%EOF\n")
-        return out.toString().encodeToByteArray()
+        images.forEach { image ->
+            val jpeg = image.load()
+            obj(
+                "<< /Type /XObject /Subtype /Image /Width ${jpeg.width} /Height ${jpeg.height} /ColorSpace /DeviceRGB " +
+                    "/BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.data.size} >>",
+                jpeg.data,
+            )
+        }
+        val xref = written
+        put(
+            buildString {
+                append("xref\n0 ").append(offsets.size + 1).append("\n0000000000 65535 f \n")
+                offsets.forEach { append(it.toString().padStart(10, '0')).append(" 00000 n \n") }
+                append("trailer\n<< /Size ${offsets.size + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n$xref\n%%EOF\n")
+            }.encodeToByteArray(),
+        )
     }
 
     companion object {

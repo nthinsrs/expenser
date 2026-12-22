@@ -46,6 +46,8 @@
             </intent-filter>
         </receiver>
 
+        <service android:name=".BackupJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Lets the camera app write a receipt photo into this app's cache. -->
         <provider
             android:name="androidx.core.content.FileProvider"

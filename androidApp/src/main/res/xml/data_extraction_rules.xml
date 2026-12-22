@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Expenser keeps financial data, so it is never sent to cloud backups.
-    A direct device-to-device transfer (setting up a new phone) still copies it.
+    A direct transfer to a new phone copies the encrypted database. The key to it stays behind, except for a copy
+    that only the owner's password opens (files/database.recovery), if they chose one.
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -13,7 +14,6 @@
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
-        <include domain="sharedpref" path="." />
         <include domain="file" path="." />
     </device-transfer>
 </data-extraction-rules>
