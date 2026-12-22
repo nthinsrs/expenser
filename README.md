@@ -17,7 +17,7 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 
 - `category`: name, parent (one level of sub-categories), kind, colour, icon, order, archived, monthly budget
 - `entry`: amount, kind, category, description, date, optional recurring link
-- `recurring`: schema only for now
+- `recurring`: amount, kind, category, repeat rule (weekly, monthly or yearly with an interval), start and end dates, paused
 - `setting`: key/value
 
 ## Month rules
