@@ -78,6 +78,11 @@ class RecurrenceTest {
         assertEquals(LocalDate(2026, 12, 15), Recurrence.nextOccurrence(r, LocalDate(2026, 12, 5)))
         assertNull(Recurrence.nextOccurrence(r.copy(endDate = LocalDate(2026, 11, 30)), LocalDate(2026, 12, 5)))
     }
+
+    @Test fun nextOccurrenceOfARuleStartingFarInTheFuture() {
+        val r = Recurring("r", 1000, Kind.EXPENSE, "c", "", monthly, LocalDate(2029, 3, 31))
+        assertEquals(LocalDate(2029, 3, 31), Recurrence.nextOccurrence(r, LocalDate(2026, 12, 5)))
+    }
 }
 
 class CsvTest {

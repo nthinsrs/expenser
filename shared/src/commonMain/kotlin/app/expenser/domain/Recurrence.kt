@@ -92,8 +92,11 @@ object Recurrence {
     }
 
     /** Next occurrence on or after [from], or null if the rule has ended. */
-    fun nextOccurrence(r: Recurring, from: LocalDate): LocalDate? {
-        val horizon = from.plus(400 * r.rule.interval, DateTimeUnit.DAY)
-        return occurrences(r.rule, r.startDate, r.endDate, horizon).firstOrNull { from.daysUntil(it) >= 0 }
+    fun nextOccurrence(r: Recurring, from: LocalDate): LocalDate? = nextOccurrence(r.rule, r.startDate, r.endDate, from)
+
+    fun nextOccurrence(rule: RecurrenceRule, start: LocalDate, end: LocalDate?, from: LocalDate): LocalDate? {
+        // A rule that has not started yet is searched from its start, however far ahead that is.
+        val horizon = maxOf(from, start).plus(400 * rule.interval, DateTimeUnit.DAY)
+        return occurrences(rule, start, end, horizon).firstOrNull { from.daysUntil(it) >= 0 }
     }
 }
