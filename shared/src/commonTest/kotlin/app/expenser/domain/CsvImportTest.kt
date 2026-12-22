@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CsvImportTest {
-    private fun read(text: String) = assertNotNull(CsvFile.read(text.encodeToByteArray()))
+    private fun read(text: String) = assertNotNull(CsvFile.read(text))
     private fun row(date: String, cents: Long, kind: Kind, category: String, description: String = "", sub: String = "") =
         ImportRow(LocalDate.parse(date), cents, kind, category, sub, description)
 
@@ -38,6 +38,10 @@ class CsvImportTest {
         val american = read("date,amount\n03/04/2026,-1\n12/25/2026,-2\n")
         assertFalse(american.isDateUnclear)
         assertEquals(listOf("2026-03-04", "2026-12-25"), american.rows().map { it.date.toString() })
+        // Two days apart is likelier than two months.
+        val near = read("date,amount\n12/03/2026,-1\n12/05/2026,-2\n")
+        assertTrue(near.isDateUnclear)
+        assertEquals(listOf("2026-12-03", "2026-12-05"), near.rows().map { it.date.toString() })
         assertEquals("2026-12-25", read("date,amount\n20261225,-2\n").rows().single().date.toString())
         assertEquals("2026-12-25", read("date,amount\n2026-12-25T10:11:12Z,-2\n").rows().single().date.toString())
     }
@@ -64,16 +68,18 @@ class CsvImportTest {
     @Test fun otherEncodings() {
         val text = "date,amount,category\n2026-12-01,-5,Café\n"
         val windows = ByteArray(text.length) { text[it].code.toByte() }
-        assertEquals("Café", CsvFile.read(windows)?.rows()?.single()?.category)
+        assertEquals("Café", CsvFile.read(decodeText(windows))?.rows()?.single()?.category)
         val utf16 = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.flatMap { listOf(it.code.toByte(), (it.code shr 8).toByte()) }.toByteArray()
-        assertEquals("Café", CsvFile.read(utf16)?.rows()?.single()?.category)
+        assertEquals("Café", CsvFile.read(decodeText(utf16))?.rows()?.single()?.category)
     }
 
     @Test fun otherFilesAreRefused() {
         listOf("", "hello", "a,b,c\n1,2,3\n", "date,category\n2026-01-01,x\n", "date,amount\n", "date,amount\nx,y\n").forEach {
-            assertNull(CsvFile.read(it.encodeToByteArray()), it)
+            assertEquals(ImportProblem.UNREADABLE, ImportFile.read(it.encodeToByteArray()), it)
         }
-        assertNull(CsvFile.read(ByteArray(300) { it.toByte() }))
+        assertEquals(ImportProblem.UNREADABLE, ImportFile.read(ByteArray(300) { it.toByte() }))
+        assertEquals(ImportProblem.PDF, ImportFile.read("%PDF-1.7".encodeToByteArray()))
+        assertEquals(ImportProblem.SPREADSHEET, ImportFile.read(byteArrayOf(0x50, 0x4B, 3, 4, 0)))
     }
 
     @Test fun ourOwnExportComesBack() {

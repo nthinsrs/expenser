@@ -1,12 +1,12 @@
 <resources>
     <string name="new_expense">Nouvelle dépense</string>
     <string name="new_income">Nouveau revenu</string>
-    <string name="widget_description">Les dépenses du mois, et un bouton pour en ajouter une</string>
+    <string name="widget_description">Les dépenses du mois et un bouton pour en ajouter une</string>
     <string name="widget_spent">Dépensé ce mois-ci</string>
     <string name="widget_budget">sur %1$s</string>
     <string name="widget_empty">0,00 $</string>
     <string name="reminders">Rappels</string>
     <string name="updates">Mises à jour</string>
-    <string name="updated">Expenser est maintenant à la version %1$s</string>
-    <string name="updated_open">Touchez pour l’ouvrir à nouveau.</string>
+    <string name="updated">Version %1$s installée</string>
+    <string name="updated_open">Touchez pour ouvrir l’application.</string>
 </resources>

@@ -242,12 +242,12 @@ class RepositoryTest {
     @Test fun importingTwiceAddsNothing() = runBlocking {
         val r = repo()
         r.seedIfNeeded()
-        val rows = CsvFile.read("date,amount,category\n2026-12-01,-5,Pets\n2026-12-01,-5,Pets\n2026-12-02,-7,Food\n".encodeToByteArray())!!.rows()
+        val rows = CsvFile.read("date,amount,category\n2026-12-01,-5,Pets\n2026-12-01,-5,Pets\n2026-12-02,-7,Food\n")!!.rows()
         suspend fun import() = ImportPlan.build(rows, emptyMap(), r.categories.first(), listOf(1)) { it.name }.let { r.importEntries(it.newCategories, it.entries) }
         val plan = ImportPlan.build(rows, emptyMap(), r.categories.first(), listOf(1)) { it.name }
-        assertEquals(3, r.countNew(plan.entries))
+        assertTrue(plan.entries.none { it.id in r.entryIds() })
         assertEquals(3, import())
-        assertEquals(0, r.countNew(plan.entries))
+        assertTrue(plan.entries.all { it.id in r.entryIds() })
         assertEquals(Seed.categories.size + 2, r.categories.first().size)
         assertEquals(1700, r.spentIn(MonthKey(2026, 12)))
         r.deleteEntry(r.allEntriesOnce().first().id)

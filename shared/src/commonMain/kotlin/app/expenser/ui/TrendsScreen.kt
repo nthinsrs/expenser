@@ -29,12 +29,17 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,17 +62,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.CategoryChange
+import app.expenser.domain.Entry
+import app.expenser.domain.Insight
+import app.expenser.domain.Insights
 import app.expenser.domain.Kind
 import app.expenser.domain.Money
 import app.expenser.domain.MonthAggregator
 import app.expenser.domain.MonthKey
 import app.expenser.domain.MonthTotal
+import app.expenser.domain.Recurring
+import app.expenser.domain.ShopTotal
 import app.expenser.domain.Trends
 import app.expenser.resources.Res
 import app.expenser.resources.amount_before
 import app.expenser.resources.average_full_months
 import app.expenser.resources.compared_same_days
 import app.expenser.resources.compared_with
+import app.expenser.resources.insight_hidden
 import app.expenser.resources.months_12
 import app.expenser.resources.months_6
 import app.expenser.resources.months_short
@@ -76,9 +87,15 @@ import app.expenser.resources.reports
 import app.expenser.resources.spent_in
 import app.expenser.resources.spent_so_far
 import app.expenser.resources.trends
+import app.expenser.resources.undo
 import app.expenser.resources.what_changed
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.plus
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -88,6 +105,8 @@ fun TrendsScreen(
     onBack: () -> Unit,
     onReports: () -> Unit,
     onOpenCategory: (String, MonthKey) -> Unit,
+    onOpenEntries: (title: String, entries: List<Entry>) -> Unit,
+    onRecurring: (Recurring) -> Unit,
 ) {
     val all by repository.allEntries.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
@@ -106,12 +125,37 @@ fun TrendsScreen(
     val months = remember(entries, count, thisMonth) { Trends.months(entries.orEmpty(), thisMonth, count) }
     val average = remember(months, all) { Trends.averageSpent(months, all?.minOfOrNull { it.date }, today) }
     val comparison = remember(entries, categories, selected) { Trends.changes(categories, entries.orEmpty(), selected, today) }
+    val recurring by repository.recurring.collectAsState(initial = null)
+    val notRegular by repository.notRegular.collectAsState(initial = null)
+    // Looks through every entry, so not where it could hold up drawing.
+    val insights by produceState<List<Insight>?>(null, all, recurring, categories, today, notRegular) {
+        val list = all ?: return@produceState
+        val rules = recurring ?: return@produceState
+        val hidden = notRegular ?: return@produceState
+        value = withContext(Dispatchers.Default) { Insights.of(list, rules, categories, today, hidden) }
+    }
+    val nameOf = categoryNameResolver()
+    val shops by produceState(emptyList<ShopTotal>(), entries, categories, selected) {
+        val names = categories.associate { it.id to nameOf(it) }
+        value = withContext(Dispatchers.Default) { Insights.topShops(entries.orEmpty().filter { MonthKey.of(it.date) == selected }, { names[it].orEmpty() }) }
+    }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    fun hide(insight: Insight.Regular) = scope.launch {
+        repository.setNotRegular(insight.key, true)
+        snackbar.currentSnackbarData?.dismiss()
+        val answer = snackbar.showSnackbar(getString(Res.string.insight_hidden), getString(Res.string.undo), duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) repository.setNotRegular(insight.key, false)
+    }
 
     ListScreen(
         stringResource(Res.string.trends), onBack,
         actions = { IconButton(onClick = onReports) { Icon(Icons.Rounded.Description, stringResource(Res.string.reports)) } },
+        snackbar = snackbar,
     ) {
-        if (entries == null || categories.isEmpty()) return@ListScreen
+        val facts = insights
+        if (entries == null || categories.isEmpty() || facts == null) return@ListScreen
         item("filters") {
             Row(
                 Modifier.contentWidth().horizontalScroll(rememberScrollState()),
@@ -149,6 +193,8 @@ fun TrendsScreen(
                 }
             }
         }
+        // These are about all the spending, not about one category.
+        if (rootId == null) item("insights") { InsightsCard(facts, categories.associateBy { it.id }, onOpenEntries, onRecurring, ::hide) }
         item("changes") {
             SectionCard {
                 val wholeMonth = comparison.previous.endInclusive == selected.plus(-1).lastDay
@@ -163,12 +209,13 @@ fun TrendsScreen(
                 }
             }
         }
+        if (shops.isNotEmpty()) item("shops") { ShopsCard(shops, monthInText(selected), onOpenEntries) }
     }
 }
 
 /** "November 2026" inside a sentence: French keeps month names in lower case. */
 @Composable
-private fun monthInText(month: MonthKey): String =
+internal fun monthInText(month: MonthKey): String =
     monthTitle(month).let { if (currentLanguage() == "fr") it.replaceFirstChar(Char::lowercase) else it }
 
 @Composable

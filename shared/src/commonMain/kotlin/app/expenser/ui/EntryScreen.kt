@@ -133,24 +133,24 @@ fun EntryScreen(
     val scope = rememberCoroutineScope()
     val categories by repository.categories.collectAsState(initial = emptyList())
 
-    var loaded by remember { mutableStateOf(entryId == null && copyOfId == null) }
-    var expression by remember { mutableStateOf(favourite?.amountCents?.let(Keypad::fromCents).orEmpty()) }
-    var kind by remember { mutableStateOf(favourite?.kind ?: presetKind) }
-    var categoryId by remember { mutableStateOf(favourite?.categoryId ?: presetCategoryId) }
-    var description by remember { mutableStateOf(favourite?.description.orEmpty()) }
-    var date by remember { mutableStateOf(today()) }
-    var openParentId by remember { mutableStateOf<String?>(null) }
+    var loaded by rememberOnScreen("loaded") { mutableStateOf(entryId == null && copyOfId == null) }
+    var expression by rememberOnScreen("expression") { mutableStateOf(favourite?.amountCents?.let(Keypad::fromCents).orEmpty()) }
+    var kind by rememberOnScreen("kind") { mutableStateOf(favourite?.kind ?: presetKind) }
+    var categoryId by rememberOnScreen("categoryId") { mutableStateOf(favourite?.categoryId ?: presetCategoryId) }
+    var description by rememberOnScreen("description") { mutableStateOf(favourite?.description.orEmpty()) }
+    var date by rememberOnScreen("date") { mutableStateOf(today()) }
+    var openParentId by rememberOnScreen("openParentId") { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
-    var recurringId by remember { mutableStateOf<String?>(null) }
+    var recurringId by rememberOnScreen("recurringId") { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     // For a split purchase, the id of its main entry, whichever part was opened.
-    var mainId by remember { mutableStateOf(entryId ?: ExpenserRepository.newId()) }
-    val parts = remember { mutableStateListOf<SplitPart>() }
+    var mainId by rememberOnScreen("mainId") { mutableStateOf(entryId ?: ExpenserRepository.newId()) }
+    val parts = rememberOnScreen("parts") { mutableStateListOf<SplitPart>() }
     var partSheet by remember { mutableStateOf<PartEdit?>(null) }
     val favourites by repository.favourites.collectAsState(initial = emptyList())
-    val receipts = remember { ReceiptDraft() }
+    val receipts = rememberOnScreen("receipts") { ReceiptDraft() }
     val tags by repository.tags.collectAsState(initial = emptyList())
-    var tagIds by remember { mutableStateOf(emptyList<String>()) }
+    var tagIds by rememberOnScreen("tagIds") { mutableStateOf(emptyList<String>()) }
     // On a trip, the next entry probably gets the same tag.
     var recentTags by remember { mutableStateOf(emptyList<String>()) }
     var tagging by remember { mutableStateOf(false) }
@@ -159,6 +159,7 @@ fun EntryScreen(
 
     LaunchedEffect(entryId, copyOfId) {
         val sourceId = entryId ?: copyOfId ?: return@LaunchedEffect
+        if (loaded) return@LaunchedEffect
         val purchase = repository.purchase(sourceId)
         purchase.firstOrNull()?.let { e ->
             expression = Keypad.fromCents(purchase.sumOf { it.amountCents })

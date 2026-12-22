@@ -367,8 +367,8 @@ fun SwitchRow(
 
 /** A row to tick. */
 @Composable
-fun CheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) =
-    ListRow(Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onChange), title, null, null) { Checkbox(checked, onCheckedChange = null) }
+fun CheckRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) =
+    ListRow(Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onChange), title, subtitle, null) { Checkbox(checked, onCheckedChange = null) }
 
 @Composable
 private fun ListRow(
@@ -558,12 +558,14 @@ fun FormDialog(
     danger: Boolean = false,
     onConfirm: () -> Unit = {},
     dismiss: String? = stringResource(Res.string.cancel),
+    /** False when [content] is a list that scrolls by itself. */
+    scrolls: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), content = content) },
+        text = { Column(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier, content = content) },
         confirmButton = {
             if (confirm != null) {
                 val colors = if (danger) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors()

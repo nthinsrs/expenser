@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -28,8 +29,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEvent
@@ -41,12 +44,16 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.data.Updater
 import app.expenser.domain.Budgets
 import app.expenser.domain.Category
-import app.expenser.domain.CsvFile
 import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
+import app.expenser.domain.ImportFile
+import app.expenser.domain.ImportProblem
+import app.expenser.domain.ImportReady
+import app.expenser.domain.ImportResult
 import app.expenser.domain.Kind
 import app.expenser.domain.Money
 import app.expenser.domain.MonthKey
+import app.expenser.domain.Recurring
 import app.expenser.domain.Reminder
 import app.expenser.domain.Trends
 import app.expenser.resources.Res
@@ -88,7 +95,10 @@ sealed interface Screen {
     data object Categories : Screen
     data class CategoryEdit(val categoryId: String?, val kind: Kind, val parentId: String?) : Screen
     data object RecurringList : Screen
-    data class RecurringEdit(val recurringId: String?) : Screen
+    /** [suggestion] fills in the form of a new one. */
+    data class RecurringEdit(val recurringId: String?, val suggestion: Recurring? = null) : Screen
+    /** The entries behind a fact in Trends. */
+    data class Entries(val title: String, val ids: Set<String>) : Screen
     data object AllEntries : Screen
     data object Tags : Screen
     data class TagDetail(val tagId: String) : Screen
@@ -96,11 +106,23 @@ sealed interface Screen {
     data object Budgets : Screen
     data class GoalDetail(val goalId: String) : Screen
     data class GoalEdit(val goalId: String?) : Screen
-    data class Import(val file: CsvFile) : Screen
+    data class Import(val file: ImportFile) : Screen
 }
 
-/** A screen that was opened. Its [id] keeps what was scrolled, typed and chosen there while other screens cover it. */
-class Place(val id: Int, val screen: Screen)
+/** A screen that was opened. Its [id] keeps what was scrolled there while other screens cover it, and [kept] what was typed and chosen. */
+class Place(val id: Int, val screen: Screen) {
+    internal val kept = HashMap<String, Any>()
+}
+
+private val LocalPlace = staticCompositionLocalOf<Place?> { null }
+
+/** Like remember, but for as long as the screen is open: another screen may cover it, or the app lock. Every [key] is used once on a screen. */
+@Composable
+fun <T : Any> rememberOnScreen(key: String, init: () -> T): T {
+    val place = LocalPlace.current
+    @Suppress("UNCHECKED_CAST")
+    return remember(place) { (if (place == null) init() else place.kept.getOrPut(key, init)) as T }
+}
 
 /** A tiny back stack. The month being viewed is kept here so it survives navigation. */
 class Navigator {
@@ -138,6 +160,15 @@ class Navigator {
         val closed = place
         stack[stack.lastIndex] = Place(++opened, screen)
         onClosed(closed)
+    }
+
+    /** Why a file that another app shared cannot be used, until it was said. */
+    var refused by mutableStateOf<ImportProblem?>(null)
+
+    /** Shows what is in a file that another app shared. */
+    fun receive(result: ImportResult) = when (result) {
+        is ImportReady -> if (current is Screen.Import) replace(Screen.Import(result.file)) else push(Screen.Import(result.file))
+        is ImportProblem -> refused = result
     }
 
     /** Opens the form for a new entry, unless one is open already and may have been filled in. */
@@ -209,13 +240,16 @@ fun App(
         lifecycle.currentStateFlow.collect { if (it == Lifecycle.State.RESUMED) repository.generateRecurring(today()) }
     }
 
+    // Kept here, so that the app lock leaves every screen as it was.
+    val states = rememberSaveableStateHolder()
+
     HideInRecents(hidden = lockSetting == "1")
 
     ExpenserTheme {
         when (locked) {
             null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {}
             true -> LockScreen(onUnlocked = { locked = false })
-            false -> AppContent(repository, navigator, appVersion, encrypted, rememberUpdateControl(updater, repository, appVersion))
+            false -> AppContent(repository, navigator, states, appVersion, encrypted, rememberUpdateControl(updater, repository, appVersion))
         }
     }
 }
@@ -228,6 +262,7 @@ private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 private fun AppContent(
     repository: ExpenserRepository,
     navigator: Navigator,
+    states: SaveableStateHolder,
     appVersion: String,
     encrypted: Boolean?,
     updates: UpdateControl,
@@ -276,7 +311,13 @@ private fun AppContent(
         }
     }
 
-    val states = rememberSaveableStateHolder()
+    LaunchedEffect(navigator.refused) {
+        val problem = navigator.refused ?: return@LaunchedEffect
+        snackbar.currentSnackbarData?.dismiss()
+        snackbar.showSnackbar(getString(problem.message), duration = SnackbarDuration.Long)
+        navigator.refused = null
+    }
+
     SideEffect { navigator.onClosed = { states.removeState(it.id) } }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -290,7 +331,7 @@ private fun AppContent(
             label = "screens",
         ) { place ->
             val back: () -> Unit = { navigator.back() }
-            states.SaveableStateProvider(place.id) { when (val screen = place.screen) {
+            CompositionLocalProvider(LocalPlace provides place) { states.SaveableStateProvider(place.id) { when (val screen = place.screen) {
                 Screen.Month -> MonthScreen(
                     repository = repository,
                     month = navigator.month,
@@ -325,6 +366,8 @@ private fun AppContent(
                     onBack = back,
                     onReports = { navigator.push(Screen.Reports(navigator.month)) },
                     onOpenCategory = { id, month -> navigator.push(Screen.CategoryDetail(id, month)) },
+                    onOpenEntries = { title, entries -> navigator.push(Screen.Entries(title, entries.mapTo(HashSet()) { it.id })) },
+                    onRecurring = { navigator.push(Screen.RecurringEdit(null, it)) },
                 )
                 is Screen.Reports -> ReportsScreen(repository, screen.month, onBack = back, initialTagId = screen.tagId)
                 is Screen.CategoryDetail -> CategoryScreen(
@@ -356,7 +399,8 @@ private fun AppContent(
                 }
                 is Screen.CategoryEdit -> CategoryEditScreen(repository, screen.categoryId, screen.kind, screen.parentId, onDone = back)
                 Screen.RecurringList -> RecurringListScreen(repository, onBack = back) { navigator.push(Screen.RecurringEdit(it)) }
-                is Screen.RecurringEdit -> RecurringEditScreen(repository, screen.recurringId, onDone = back)
+                is Screen.RecurringEdit -> RecurringEditScreen(repository, screen.recurringId, onDone = back, suggestion = screen.suggestion)
+                is Screen.Entries -> EntriesScreen(repository, screen.title, screen.ids, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
                 Screen.AllEntries -> AllEntriesScreen(repository, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
                 Screen.Tags -> TagsScreen(repository, onBack = back) { navigator.push(Screen.TagDetail(it)) }
                 is Screen.TagDetail -> TagScreen(
@@ -377,7 +421,7 @@ private fun AppContent(
                         )
                     }
                 }
-            } }
+            } } }
         }
         // Above the round button of the screens that have one.
         val clear = when (navigator.current) {

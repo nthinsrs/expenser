@@ -191,11 +191,8 @@ class ExpenserRepository(
 
     // ---- Import from another app ----
 
-    /** How many of [entries] importing would add. */
-    suspend fun countNew(entries: List<Entry>): Int = withContext(io) {
-        val known = q.entryRows().executeAsList().mapTo(HashSet()) { it.id }
-        entries.count { it.id !in known }
-    }
+    /** The ids of all entries, deleted ones too. */
+    suspend fun entryIds(): Set<String> = withContext(io) { q.entryRows().executeAsList().mapTo(HashSet()) { it.id } }
 
     /** Adds what is not there yet and returns how many entries that were. Entries deleted since an earlier import stay deleted. */
     suspend fun importEntries(newCategories: List<Category>, entries: List<Entry>): Int = withContext(io) {
@@ -223,6 +220,16 @@ class ExpenserRepository(
 
     suspend fun putSetting(key: String, value: String) = withContext(io) {
         q.upsertSetting(newId(), key, value, now())
+    }
+
+    /** Shops whose payments are not suggested as a recurring entry (any more). */
+    val notRegular: Flow<Set<String>> = settingFlow(NOT_REGULAR_KEY).map { it.orEmpty().lines().toSet() - "" }
+
+    suspend fun setNotRegular(shop: String, on: Boolean) = withContext(io) {
+        db.transaction {
+            val before = q.settingValue(NOT_REGULAR_KEY).executeAsOneOrNull().orEmpty().lines().filter { it.isNotEmpty() && it != shop }
+            q.upsertSetting(newId(), NOT_REGULAR_KEY, (if (on) before + shop else before).joinToString("\n"), now())
+        }
     }
 
     /** Inserts the starter categories once per seed version. */
@@ -553,6 +560,8 @@ class ExpenserRepository(
         /** The month from which what is left of the overall budget is carried over, or empty when it is not. */
         const val BUDGET_CARRY_KEY = "budget.carry_from"
         const val LOCK_KEY = "lock.enabled"
+        /** Shops that look like a regular payment but are none, one key per line. */
+        private const val NOT_REGULAR_KEY = "insights.not_regular"
         const val UPDATE_AUTO_KEY = "update.auto"
 
         /** The version that was found and, on the next lines, what is new in it: shown once it is installed. */

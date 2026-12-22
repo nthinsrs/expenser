@@ -12,11 +12,12 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - Tags for a trip or a project, with their own totals and report.
 - Savings goals, with what to put aside each month to get there.
 - Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
+- Highlights from your own history: regular payments you could add as recurring, price changes, bills that are due again, and months that stand out.
 - Reports for a month, a year or any dates, as PDF or CSV. The PDF can include the receipt photos.
 - Receipt photos on entries.
 - An encrypted database, and an optional password that protects backups and moves the data to a new phone.
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
-- Import from another app or a bank, from a CSV file.
+- Bank and card statements (OFX, QFX or CSV): shops are recognised and sorted into categories, and transfers, card payments and likely duplicates are set apart for you to check. CSV files from other apps work too.
 - A home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
 - Updates from inside the app.
 - French and English, light and dark. Android 12 or later.
@@ -56,15 +57,23 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 - Money put aside for a goal is not an expense and changes no total.
 - The forecast adds up what is spent, what is planned (recurring entries still to come and entries with a later date) and the usual everyday spending. That is the middle value of the same days in up to three earlier months. In the first weeks of use it is taken from the current month, without its most expensive days.
 
-## CSV import
+## Importing
 
-The file needs a header line, a date and an amount. Columns are recognised by their names, in English or French: date, amount (or debit and credit, or a converted amount), category, sub-category, kind, and description or note. Lines before the header are skipped.
+Open a file from Settings, or share it to the app from a file manager or browser. Everything is read on the phone. PDF and Excel files are not supported.
+
+OFX and QFX files are read as they are. A CSV file needs a date and an amount. Its columns are recognised by their names, in English or French, or by their content when there are no names.
 
 - The separator (comma, semicolon or tab), the encoding, the decimal sign and the order of day and month are detected. When the file leaves the order open, the app asks.
-- A minus sign means an expense. A file without any is taken as a list of expenses.
-- Categories with a known name are matched, others are created, and each can be changed before importing.
-- Entry ids are derived from the line, so importing the same file again adds nothing.
+- A file with categories, from another app, keeps them: known names are matched, others are created, and each can be changed before importing. In such a file a minus sign means an expense, and a file without any is a list of expenses.
+- Any other file is a statement. The direction of each amount follows from the columns, the balance, the payments of the card or the signs, and can be swapped.
+- Shops go to the category used for them before, or else to a usual one from a built-in list.
+- Left out unless you select them: transfers between your own accounts, card payments, refunds, and lines that match an entry you already have (same amount, close date).
+- The entry ids are derived from the bank's id or from the line, so importing the same file again adds nothing.
 - A copy of everything is kept first, so an import can be undone.
+
+## Highlights
+
+They are worked out on the phone each time Trends opens (`Insights.kt`). Only full months count: recorded from start to end, with at least half the usual number of entries. Comparisons need three of them. "Usual" is the middle value of up to six earlier months, so one expensive month does not change it.
 
 ## Backup file
 

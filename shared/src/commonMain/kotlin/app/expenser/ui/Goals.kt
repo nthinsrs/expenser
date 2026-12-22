@@ -215,13 +215,13 @@ fun GoalScreen(repository: ExpenserRepository, goalId: String, onBack: () -> Uni
 @Composable
 fun GoalEditScreen(repository: ExpenserRepository, goalId: String?, onDone: () -> Unit, onDeleted: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var loaded by remember { mutableStateOf(goalId == null) }
-    var name by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf<LocalDate?>(null) }
+    var loaded by rememberOnScreen("loaded") { mutableStateOf(goalId == null) }
+    var name by rememberOnScreen("name") { mutableStateOf("") }
+    var target by rememberOnScreen("target") { mutableStateOf("") }
+    var date by rememberOnScreen("date") { mutableStateOf<LocalDate?>(null) }
     var deleting by remember { mutableStateOf(false) }
     LaunchedEffect(goalId) {
-        if (goalId == null) return@LaunchedEffect
+        if (goalId == null || loaded) return@LaunchedEffect
         repository.goals.first().firstOrNull { it.id == goalId }?.let {
             name = it.name
             target = Keypad.fromCents(it.targetCents)

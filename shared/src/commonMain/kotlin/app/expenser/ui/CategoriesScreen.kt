@@ -183,15 +183,15 @@ fun CategoryEditScreen(
     val scope = rememberCoroutineScope()
     val all by repository.categories.collectAsState(initial = emptyList())
     val existing = all.firstOrNull { it.id == categoryId }
-    var loaded by remember { mutableStateOf(categoryId == null) }
+    var loaded by rememberOnScreen("loaded") { mutableStateOf(categoryId == null) }
 
-    var name by remember { mutableStateOf("") }
-    var parentId by remember { mutableStateOf(presetParentId) }
-    var colour by remember { mutableStateOf(CategoryPalette.first()) }
-    var icon by remember { mutableStateOf("label") }
-    var budget by remember { mutableStateOf("") }
-    var carry by remember { mutableStateOf(false) }
-    var archived by remember { mutableStateOf(false) }
+    var name by rememberOnScreen("name") { mutableStateOf("") }
+    var parentId by rememberOnScreen("parentId") { mutableStateOf(presetParentId) }
+    var colour by rememberOnScreen("colour") { mutableStateOf(CategoryPalette.first()) }
+    var icon by rememberOnScreen("icon") { mutableStateOf("label") }
+    var budget by rememberOnScreen("budget") { mutableStateOf("") }
+    var carry by rememberOnScreen("carry") { mutableStateOf(false) }
+    var archived by rememberOnScreen("archived") { mutableStateOf(false) }
     val builtinName = existing?.takeIf { it.name.startsWith("@") }?.displayName()
 
     LaunchedEffect(existing?.id, builtinName) {

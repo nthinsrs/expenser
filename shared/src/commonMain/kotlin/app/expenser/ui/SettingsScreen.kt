@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
-import app.expenser.domain.CsvFile
+import app.expenser.domain.ImportFile
 import app.expenser.resources.Res
 import app.expenser.resources.app_lock
 import app.expenser.resources.app_lock_hint
@@ -66,7 +66,7 @@ fun SettingsScreen(
     onRecurring: () -> Unit,
     onGoals: () -> Unit,
     onTags: () -> Unit,
-    onImport: (CsvFile) -> Unit,
+    onImport: (ImportFile) -> Unit,
     onReports: () -> Unit,
     updates: UpdateControl? = null,
     encrypted: Boolean? = null,

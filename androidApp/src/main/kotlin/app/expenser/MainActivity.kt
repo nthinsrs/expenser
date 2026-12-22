@@ -1,7 +1,9 @@
 package app.expenser
 
 import android.app.NotificationManager
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
@@ -16,15 +18,20 @@ import app.expenser.data.AndroidData
 import app.expenser.data.AndroidUpdates
 import app.expenser.data.AppInFront
 import app.expenser.data.ExpenserRepository
+import app.expenser.data.ReadableFile
 import app.expenser.domain.Kind
 import app.expenser.ui.App
 import app.expenser.ui.DataGate
 import app.expenser.ui.DataState
 import app.expenser.ui.Navigator
+import app.expenser.ui.readImport
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.FileNotFoundException
+import java.io.InputStream
 
 // FragmentActivity (a ComponentActivity) is required by BiometricPrompt for the app lock.
 class MainActivity : FragmentActivity() {
@@ -95,12 +102,34 @@ class MainActivity : FragmentActivity() {
         when (intent.action) {
             ACTION_NEW_EXPENSE -> navigator.newEntry(Kind.EXPENSE)
             ACTION_NEW_INCOME -> navigator.newEntry(Kind.INCOME)
+            ACTION_IMPORT -> import(intent.data)
         }
+    }
+
+    private var importing: Job? = null
+
+    /** A shared file is only read here. What it adds is up to the user, on the screen that shows what is in it. */
+    private fun import(uri: Uri?) {
+        // Only the last file counts, also when an earlier one takes longer to arrive.
+        importing?.cancel()
+        importing = lifecycleScope.launch { navigator.receive(ReadableFile { openShared(uri) }.readImport()) }
+    }
+
+    private fun openShared(uri: Uri?): InputStream {
+        // Another app can name any address, also one of this app's own files. A user number can stand before the name.
+        val authority = uri?.authority.orEmpty().substringAfterLast('@')
+        if (uri?.scheme != ContentResolver.SCHEME_CONTENT || authority.isEmpty() || authority.startsWith(packageName)) throw FileNotFoundException()
+        // With the usual way of opening, Android also ends this app when the app that shares the file crashes.
+        val app = contentResolver.acquireUnstableContentProviderClient(authority) ?: throw FileNotFoundException()
+        return app.use { it.openTypedAssetFileDescriptor(uri, "*/*", null)?.createInputStream() } ?: throw FileNotFoundException()
     }
 
     companion object {
         // Also written out in res/xml/shortcuts.xml.
         const val ACTION_NEW_EXPENSE = "app.expenser.action.NEW_EXPENSE"
         const val ACTION_NEW_INCOME = "app.expenser.action.NEW_INCOME"
+
+        // Only used inside the app.
+        const val ACTION_IMPORT = "app.expenser.action.IMPORT"
     }
 }

@@ -47,7 +47,10 @@ import app.expenser.data.Ledger
 import app.expenser.data.ReadableFile
 import app.expenser.data.RestoreMode
 import app.expenser.data.readAll
-import app.expenser.domain.CsvFile
+import app.expenser.domain.ImportFile
+import app.expenser.domain.ImportProblem
+import app.expenser.domain.ImportReady
+import app.expenser.domain.ImportResult
 import app.expenser.resources.Res
 import app.expenser.resources.auto_backup
 import app.expenser.resources.auto_done
@@ -75,7 +78,6 @@ import app.expenser.resources.files_not_encrypted
 import app.expenser.resources.files_reports_not_encrypted
 import app.expenser.resources.import_from
 import app.expenser.resources.import_from_hint
-import app.expenser.resources.import_unreadable
 import app.expenser.resources.password
 import app.expenser.resources.password_body
 import app.expenser.resources.password_change
@@ -109,6 +111,7 @@ import app.expenser.resources.restore_undone
 import app.expenser.resources.restore_unreadable
 import app.expenser.resources.save
 import app.expenser.resources.undo
+import app.expenser.resources.undo_confirm
 import app.expenser.resources.undo_restore
 import app.expenser.resources.undo_restore_body
 import app.expenser.resources.undo_restore_hint
@@ -132,13 +135,20 @@ internal const val BEFORE_RESTORE = "before-restore.zip"
 
 // Some file apps give a file no type of its own, so anything can be picked; the content is checked.
 private val BACKUP_TYPES = listOf("application/zip", "application/octet-stream", "*/*")
-private val CSV_TYPES = listOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")
+private val ANY_TYPE = listOf("*/*")
 
 private class Candidate(val file: ReadableFile, val ledger: Ledger)
 
+/** Reads a file to import, off the main thread. */
+suspend fun ReadableFile.readImport(): ImportResult {
+    // Apart from the threads that everything else runs on: an app that shares a file can keep this waiting.
+    val bytes = withContext(Dispatchers.IO) { runCatching { readAll(ImportFile.MAX_BYTES) }.getOrNull() } ?: return ImportProblem.UNREADABLE
+    return withContext(Dispatchers.Default) { runCatching { ImportFile.read(bytes) }.getOrDefault(ImportProblem.UNREADABLE) }
+}
+
 /** Reports, backup and restore in Settings. */
 @Composable
-fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onReports: () -> Unit, onImport: (CsvFile) -> Unit) {
+fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onReports: () -> Unit, onImport: (ImportFile) -> Unit) {
     val scope = rememberCoroutineScope()
     val files = rememberFileAccess()
     val lastBackup by repository.settingFlow(ExpenserRepository.LAST_BACKUP_KEY).collectAsState(initial = "")
@@ -163,7 +173,9 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
     LaunchedEffect(Unit) { refreshUndo() }
 
     suspend fun say(message: StringResource) {
-        snackbar.showSnackbar(getString(message))
+        val text = getString(message)
+        // Two or three lines take longer to read.
+        snackbar.showSnackbar(text, duration = if (text.length > 60) SnackbarDuration.Long else SnackbarDuration.Short)
     }
 
     /** Runs one backup or restore at a time and explains what went wrong. */
@@ -320,9 +332,11 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
             leading = { SettingIcon(Icons.Rounded.FileOpen) },
             onClick = {
                 if (!busy) scope.launch {
-                    val file = files.open(CSV_TYPES) ?: return@launch
-                    val table = withContext(Dispatchers.Default) { runCatching { file.readAll(CsvFile.MAX_BYTES)?.let(CsvFile::read) }.getOrNull() }
-                    if (table != null) onImport(table) else say(Res.string.import_unreadable)
+                    val file = files.open(ANY_TYPE) ?: return@launch
+                    when (val result = file.readImport()) {
+                        is ImportReady -> onImport(result.file)
+                        is ImportProblem -> say(result.message)
+                    }
                 }
             },
         )
@@ -379,7 +393,7 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
     }
     if (confirmUndo) {
         ConfirmDialog(
-            stringResource(Res.string.undo_restore_title), stringResource(Res.string.undo_restore_body), stringResource(Res.string.undo),
+            stringResource(Res.string.undo_restore_title), stringResource(Res.string.undo_restore_body), stringResource(Res.string.undo_confirm),
             onDismiss = { confirmUndo = false },
         ) {
             confirmUndo = false

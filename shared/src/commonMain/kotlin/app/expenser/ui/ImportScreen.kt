@@ -1,11 +1,13 @@
 package app.expenser.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.Icon
@@ -13,10 +15,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,11 +32,16 @@ import androidx.compose.ui.unit.dp
 import app.expenser.data.BackupFile
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Category
-import app.expenser.domain.CsvFile
+import app.expenser.domain.Doubt
+import app.expenser.domain.ImportFile
 import app.expenser.domain.ImportGroup
 import app.expenser.domain.ImportPlan
+import app.expenser.domain.ImportProblem
 import app.expenser.domain.ImportRow
 import app.expenser.domain.Kind
+import app.expenser.domain.Shop
+import app.expenser.domain.StatementLine
+import app.expenser.domain.StatementPlan
 import app.expenser.domain.group
 import app.expenser.resources.Res
 import app.expenser.resources.entries_count
@@ -44,48 +53,314 @@ import app.expenser.resources.import_date_note
 import app.expenser.resources.import_day_first
 import app.expenser.resources.import_failed
 import app.expenser.resources.import_month_first
+import app.expenser.resources.import_nothing
+import app.expenser.resources.import_pdf
 import app.expenser.resources.import_skipped
+import app.expenser.resources.import_spreadsheet
 import app.expenser.resources.import_title
+import app.expenser.resources.import_unreadable
 import app.expenser.resources.income
 import app.expenser.resources.new_category
+import app.expenser.resources.ok
+import app.expenser.resources.show_all
+import app.expenser.resources.show_more
+import app.expenser.resources.statement_all
+import app.expenser.resources.statement_already_here
+import app.expenser.resources.statement_currency
+import app.expenser.resources.statement_known
+import app.expenser.resources.statement_leave_out
+import app.expenser.resources.statement_left_out
+import app.expenser.resources.statement_left_out_note
+import app.expenser.resources.statement_recognised
+import app.expenser.resources.statement_recognised_note
+import app.expenser.resources.statement_refunds
+import app.expenser.resources.statement_swap
+import app.expenser.resources.statement_swap_hint
+import app.expenser.resources.statement_ticked
+import app.expenser.resources.statement_transfers
+import app.expenser.resources.statement_twin
+import app.expenser.resources.statement_unknown
+import app.expenser.resources.statement_unknown_note
 import app.expenser.resources.to_date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Shows what is in a file from another app and where it will go, before anything is added. */
+/** Shows what is in a file and where it will go, before anything is added. */
 @Composable
-fun ImportScreen(repository: ExpenserRepository, file: CsvFile, onDone: () -> Unit, onImported: (Int) -> Unit) {
-    val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
-    val files = rememberFileAccess()
+fun ImportScreen(repository: ExpenserRepository, file: ImportFile, onDone: () -> Unit, onImported: (Int) -> Unit) =
+    if (file.isStatement) StatementImport(repository, file, onDone, onImported) else ListImport(repository, file, onDone, onImported)
+
+/** What to say about a file that cannot be used. */
+val ImportProblem.message: StringResource
+    get() = when (this) {
+        ImportProblem.PDF -> Res.string.import_pdf
+        ImportProblem.SPREADSHEET -> Res.string.import_spreadsheet
+        ImportProblem.UNREADABLE -> Res.string.import_unreadable
+    }
+
+/** From another app: its categories are matched with the ones here, or made. */
+@Composable
+private fun ListImport(repository: ExpenserRepository, file: ImportFile, onDone: () -> Unit, onImported: (Int) -> Unit) {
     val categories by repository.categories.collectAsState(initial = emptyList())
     val nameOf = categoryNameResolver()
-    var dayFirst by rememberSaveable { mutableStateOf(true) }
-    var busy by remember { mutableStateOf(false) }
-    val rows = remember(file, dayFirst) { file.rows(dayFirst) }
-    val groups = remember(rows) { rows.groupBy { it.group }.toList().sortedWith(compareBy({ it.first.kind }, { -it.second.sumOf { r -> r.cents } })) }
+    var dayFirst by rememberSaveable { mutableStateOf(file.isProbablyDayFirst) }
+    // Read off the main thread: a file can have thousands of lines.
+    val read by produceState<ReadList?>(null, file, dayFirst) {
+        value = withContext(Dispatchers.Default) {
+            val rows = file.rows(dayFirst)
+            ReadList(rows, rows.groupBy { it.group }.toList().sortedWith(compareBy({ it.first.kind }, { -it.second.sumOf { r -> r.cents } })), dayFirst)
+        }
+    }
+    val rows = read?.rows.orEmpty()
+    var shown by rememberSaveable { mutableStateOf(SHOWN) }
     // Choices made here; null stands for a new category.
-    val chosen = remember { mutableStateMapOf<ImportGroup, String?>() }
+    val chosen = rememberOnScreen("chosen") { mutableStateMapOf<ImportGroup, String?>() }
 
     fun targetOf(group: ImportGroup): Category? =
         if (group in chosen) categories.firstOrNull { it.id == chosen[group] } else ImportPlan.match(group, categories, nameOf)
+    // What needs a look comes first.
+    val groups = remember(read, categories) { read?.groups.orEmpty().sortedBy { ImportPlan.match(it.first, categories, nameOf) != null } }
+
+    ImportForm(
+        repository, canImport = categories.isNotEmpty() && rows.isNotEmpty() && read?.dayFirst == dayFirst, onDone, onImported,
+        plan = {
+            val targets = groups.mapNotNull { (group, _) -> targetOf(group)?.let { group to it.id } }.toMap()
+            withContext(Dispatchers.Default) { ImportPlan.build(rows, targets, categories, CategoryPalette, nameOf) }
+        },
+    ) {
+        if (read == null) return@ImportForm
+        SectionCard {
+            Totals(rows)
+            DateOrder(file, dayFirst) { dayFirst = it }
+            LeftOutLines(file.lineCount - rows.size)
+        }
+        SectionCard {
+            SectionTitle(stringResource(Res.string.import_categories))
+            val new = stringResource(Res.string.new_category)
+            groups.take(shown).forEachIndexed { i, (group, list) ->
+                if (i > 0) Divider()
+                val name = listOf(group.category, group.subcategory).filter { it.isNotBlank() }.joinToString(" › ").ifEmpty { "?" }
+                TargetRow(name, countAndTotal(list), targetOf(group), new, pickableCategories(categories, group.kind), nameOf) { chosen[group] = it }
+            }
+            ShowMore(groups.size, shown) { shown += MORE_SHOWN }
+        }
+    }
+}
+
+/** From a bank or a card: what is new is put into categories by shop, and what is probably not spending is left out. */
+@Composable
+private fun StatementImport(repository: ExpenserRepository, file: ImportFile, onDone: () -> Unit, onImported: (Int) -> Unit) {
+    val categories by repository.categories.collectAsState(initial = emptyList())
+    val entries by repository.allEntries.collectAsState(initial = null)
+    val nameOf = categoryNameResolver()
+    var dayFirst by rememberSaveable { mutableStateOf(file.isProbablyDayFirst) }
+    var swap by rememberSaveable { mutableStateOf(false) }
+    var found by remember { mutableStateOf<Found?>(null) }
+    // Choices made here; null stands for leaving a shop out.
+    val chosen = rememberOnScreen("chosen") { mutableStateMapOf<Pair<Kind, String>, String?>() }
+    // Lines that would be left out, but the user wants them.
+    val ticked = rememberOnScreen("ticked") { mutableStateMapOf<Int, Boolean>() }
+    var shown by remember { mutableStateOf<Doubt?>(null) }
+
+    LaunchedEffect(file, dayFirst, swap, entries, categories) {
+        val known = entries
+        if (known == null || categories.isEmpty()) return@LaunchedEffect
+        val ids = repository.entryIds()
+        found = withContext(Dispatchers.Default) {
+            val rows = file.rows(dayFirst, swap)
+            val lines = StatementPlan.lines(rows, known, ids)
+            Found(rows.size, lines, StatementPlan.shops(lines, known, categories), dayFirst, swap)
+        }
+    }
+
+    fun isTaken(line: StatementLine) = line.doubt == null || ticked[line.index] == true
+    fun targetOf(shop: Shop): Category? {
+        val id = shop.kind to shop.key
+        return if (id in chosen) categories.firstOrNull { it.id == chosen[id] }
+        else categories.firstOrNull { it.id == shop.categoryId } ?: StatementPlan.fallback(shop.kind, categories)
+    }
+
+    val shops = found?.shops.orEmpty().map { it to it.lines.filter(::isTaken) }.filter { it.second.isNotEmpty() }
+    val taken = shops.filter { targetOf(it.first) != null }
+
+    ImportForm(
+        // Not while the lines on screen are still from before the last change.
+        repository, canImport = taken.isNotEmpty() && found?.let { it.dayFirst == dayFirst && it.swap == swap } == true, onDone, onImported,
+        plan = {
+            ImportPlan.Result(emptyList(), taken.flatMap { (shop, lines) ->
+                val category = targetOf(shop) ?: return@flatMap emptyList()
+                lines.map { StatementPlan.entry(it, shop.name, category.id) }
+            })
+        },
+    ) {
+        val result = found ?: return@ImportForm
+        SectionCard {
+            Totals(taken.flatMap { (_, lines) -> lines.map { it.row } })
+            val known = result.rowCount - result.lines.size
+            if (result.lines.isEmpty()) Note(stringResource(Res.string.import_nothing))
+            else if (known > 0) {
+                Spacer(Modifier.height(8.dp))
+                Note(stringResource(Res.string.statement_known, known.toString()))
+            }
+            DateOrder(file, dayFirst) { dayFirst = it }
+            LeftOutLines(file.lineCount - result.rowCount)
+            file.otherCurrency?.let {
+                Spacer(Modifier.height(8.dp))
+                Note(stringResource(Res.string.statement_currency, it))
+            }
+            // The other way around, everything that is here already would look new.
+            if (!file.isDirectionSure && (swap || result.lines.isNotEmpty())) {
+                Spacer(Modifier.height(4.dp))
+                SwitchRow(stringResource(Res.string.statement_swap), swap, stringResource(Res.string.statement_swap_hint)) { swap = it }
+            }
+        }
+        val doubts = result.lines.groupBy { it.doubt }
+        if (doubts.keys.any { it != null }) {
+            SectionCard {
+                SectionTitle(stringResource(Res.string.statement_left_out), stringResource(Res.string.statement_left_out_note))
+                Doubt.entries.filter { it in doubts }.forEachIndexed { i, doubt ->
+                    val lines = doubts.getValue(doubt)
+                    if (i > 0) Divider()
+                    val back = lines.count(::isTaken)
+                    NavRow(
+                        stringResource(doubt.label),
+                        subtitle = countAndTotal(lines.map { it.row }) + if (back == 0) "" else " · " + stringResource(Res.string.statement_ticked, back.toString()),
+                    ) { shown = doubt }
+                }
+            }
+        }
+        val fallback = StatementPlan.fallback(Kind.EXPENSE, categories)?.let(nameOf).orEmpty()
+        val (known, new) = shops.partition { it.first.categoryId != null }
+        ShopCard(stringResource(Res.string.statement_unknown), stringResource(Res.string.statement_unknown_note, fallback), new, categories, ::targetOf, nameOf) { shop, id ->
+            chosen[shop.kind to shop.key] = id
+        }
+        ShopCard(stringResource(Res.string.statement_recognised), stringResource(Res.string.statement_recognised_note), known, categories, ::targetOf, nameOf) { shop, id ->
+            chosen[shop.kind to shop.key] = id
+        }
+        shown?.let { doubt ->
+            LinesDialog(stringResource(doubt.label), doubts[doubt].orEmpty(), categories, nameOf, ::isTaken, onTick = { line, on -> ticked[line.index] = on }) { shown = null }
+        }
+    }
+}
+
+/** [dayFirst] and [swap] are how the file was read for this. */
+private class Found(val rowCount: Int, val lines: List<StatementLine>, val shops: List<Shop>, val dayFirst: Boolean, val swap: Boolean)
+
+private val Doubt.label: StringResource
+    get() = when (this) {
+        Doubt.ALREADY_HERE -> Res.string.statement_already_here
+        Doubt.TRANSFER -> Res.string.statement_transfers
+        Doubt.REFUND -> Res.string.statement_refunds
+    }
+
+/** Shows this many rows at first: the first ones are what needs a look. */
+private const val SHOWN = 25
+
+/** And this many more each time: a file can have thousands of shops. */
+private const val MORE_SHOWN = 100
+
+@Composable
+private fun ShowMore(count: Int, shown: Int, onClick: () -> Unit) {
+    if (count <= shown) return
+    Spacer(Modifier.height(8.dp))
+    SecondaryButton(
+        if (count - shown > MORE_SHOWN) stringResource(Res.string.show_more, (count - shown).toString()) else stringResource(Res.string.show_all, count.toString()),
+        onClick,
+    )
+}
+
+/** [dayFirst] is how the file was read for this. */
+private class ReadList(val rows: List<ImportRow>, val groups: List<Pair<ImportGroup, List<ImportRow>>>, val dayFirst: Boolean)
+
+@Composable
+private fun ShopCard(
+    title: String,
+    note: String,
+    shops: List<Pair<Shop, List<StatementLine>>>,
+    categories: List<Category>,
+    targetOf: (Shop) -> Category?,
+    nameOf: (Category) -> String,
+    onChoose: (Shop, String?) -> Unit,
+) {
+    if (shops.isEmpty()) return
+    var shown by rememberSaveable { mutableStateOf(SHOWN) }
+    val none = stringResource(Res.string.statement_leave_out)
+    val choices = remember(categories) { Kind.entries.associateWith { pickableCategories(categories, it) } }
+    SectionCard {
+        SectionTitle(title, note)
+        shops.take(shown).forEachIndexed { i, (shop, lines) ->
+            if (i > 0) Divider()
+            val subtitle = lines.singleOrNull()?.let { "${formatDate(it.row.date)} · ${money(it.row.cents)}" } ?: countAndTotal(lines.map { it.row })
+            TargetRow(shop.name.ifEmpty { "?" }, subtitle, targetOf(shop), none, choices.getValue(shop.kind), nameOf) { onChoose(shop, it) }
+        }
+        ShowMore(shops.size, shown) { shown += MORE_SHOWN }
+    }
+}
+
+@Composable
+private fun LinesDialog(
+    title: String,
+    lines: List<StatementLine>,
+    categories: List<Category>,
+    nameOf: (Category) -> String,
+    isTaken: (StatementLine) -> Boolean,
+    onTick: (StatementLine, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val byId = remember(categories) { categories.associateBy { it.id } }
+    FormDialog(title, stringResource(Res.string.ok), onDismiss, onConfirm = onDismiss, dismiss = null, scrolls = false) {
+        LazyColumn {
+            if (lines.size > 1) {
+                item {
+                    CheckRow(stringResource(Res.string.statement_all), lines.all(isTaken)) { on -> lines.forEach { onTick(it, on) } }
+                    Divider()
+                }
+            }
+            itemsIndexed(lines, key = { _, line -> line.index }) { i, line ->
+                if (i > 0) Divider()
+                val twin = line.twin?.let {
+                    // A recurring entry can have another amount than what was charged.
+                    val other = if (it.splitId == null && it.amountCents != line.row.cents) " · " + money(it.amountCents) else ""
+                    stringResource(Res.string.statement_twin, it.description.ifBlank { byId[it.categoryId]?.let(nameOf).orEmpty() }, formatDate(it.date)) + other
+                }
+                CheckRow(line.name.ifEmpty { "?" }, isTaken(line), listOfNotNull("${formatDate(line.row.date)} · ${money(line.row.cents)}", twin).joinToString("\n")) { onTick(line, it) }
+            }
+        }
+    }
+}
+
+/** The screen of an import: it keeps a copy of everything first, so that the import can be undone. */
+@Composable
+private fun ImportForm(
+    repository: ExpenserRepository,
+    canImport: Boolean,
+    onDone: () -> Unit,
+    onImported: (Int) -> Unit,
+    plan: suspend () -> ImportPlan.Result,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val files = rememberFileAccess()
+    var busy by remember { mutableStateOf(false) }
 
     fun import() {
         if (busy) return
         busy = true
         scope.launch {
             try {
-                val targets = groups.mapNotNull { (group, _) -> targetOf(group)?.let { group to it.id } }.toMap()
-                val plan = withContext(Dispatchers.Default) { ImportPlan.build(rows, targets, categories, CategoryPalette, nameOf) }
+                val result = plan()
                 // With nothing to add, the copy from before the last import is worth keeping.
-                val added = if (repository.countNew(plan.entries) == 0) 0 else {
+                val known = repository.entryIds()
+                val added = if (result.entries.all { it.id in known }) 0 else {
                     files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
-                    repository.importEntries(plan.newCategories, plan.entries)
+                    repository.importEntries(result.newCategories, result.entries)
                 }
                 onImported(added)
                 onDone()
@@ -101,68 +376,72 @@ fun ImportScreen(repository: ExpenserRepository, file: CsvFile, onDone: () -> Un
     FormScreen(
         title = stringResource(Res.string.import_title),
         onClose = onDone,
-        canSave = !busy && categories.isNotEmpty() && rows.isNotEmpty(),
+        canSave = !busy && canImport,
         onSave = ::import,
         saveLabel = stringResource(Res.string.import_button),
         snackbar = snackbar,
-    ) {
-        SectionCard {
-            SectionTitle(pluralStringResource(Res.plurals.entries_count, rows.size, rows.size.toString()))
-            if (rows.isNotEmpty()) {
-                TotalLine(stringResource(Res.string.from_date), formatDate(rows.minOf { it.date }))
-                TotalLine(stringResource(Res.string.to_date), formatDate(rows.maxOf { it.date }))
-            }
-            Kind.entries.forEach { kind ->
-                val total = rows.filter { it.kind == kind }.sumOf { it.cents }
-                if (total > 0) TotalLine(stringResource(if (kind == Kind.EXPENSE) Res.string.expenses else Res.string.income), money(total))
-            }
-            if (file.isDateUnclear) {
-                Spacer(Modifier.height(12.dp))
-                Choice(listOf(true to Res.string.import_day_first, false to Res.string.import_month_first), dayFirst) { dayFirst = it }
-                Spacer(Modifier.height(8.dp))
-                Note(stringResource(Res.string.import_date_note))
-            }
-            val skipped = file.lineCount - rows.size
-            if (skipped > 0) {
-                Spacer(Modifier.height(8.dp))
-                Note(stringResource(Res.string.import_skipped, skipped.toString()))
-            }
-        }
-        SectionCard {
-            SectionTitle(stringResource(Res.string.import_categories))
-            groups.forEachIndexed { i, (group, list) ->
-                if (i > 0) Divider()
-                GroupRow(group, list, targetOf(group), pickableCategories(categories, group.kind), nameOf) { chosen[group] = it }
-            }
-        }
+        content = content,
+    )
+}
+
+@Composable
+private fun countAndTotal(rows: List<ImportRow>): String =
+    "${pluralStringResource(Res.plurals.entries_count, rows.size, rows.size.toString())} · ${money(rows.sumOf { it.cents })}"
+
+@Composable
+private fun Totals(rows: List<ImportRow>) {
+    SectionTitle(pluralStringResource(Res.plurals.entries_count, rows.size, rows.size.toString()))
+    if (rows.isNotEmpty()) {
+        TotalLine(stringResource(Res.string.from_date), formatDate(rows.minOf { it.date }))
+        TotalLine(stringResource(Res.string.to_date), formatDate(rows.maxOf { it.date }))
+    }
+    Kind.entries.forEach { kind ->
+        val total = rows.filter { it.kind == kind }.sumOf { it.cents }
+        if (total > 0) TotalLine(stringResource(if (kind == Kind.EXPENSE) Res.string.expenses else Res.string.income), money(total))
     }
 }
 
 @Composable
-private fun GroupRow(
-    group: ImportGroup,
-    rows: List<ImportRow>,
+private fun DateOrder(file: ImportFile, dayFirst: Boolean, onChange: (Boolean) -> Unit) {
+    if (!file.isDateUnclear) return
+    Spacer(Modifier.height(12.dp))
+    Choice(listOf(true to Res.string.import_day_first, false to Res.string.import_month_first), dayFirst, onSelect = onChange)
+    Spacer(Modifier.height(8.dp))
+    Note(stringResource(Res.string.import_date_note))
+}
+
+@Composable
+private fun LeftOutLines(count: Int) {
+    if (count <= 0) return
+    Spacer(Modifier.height(8.dp))
+    Note(stringResource(Res.string.import_skipped, count.toString()))
+}
+
+/** Something from the file, and the category it goes to. [emptyLabel] is for the choice of no category. */
+@Composable
+private fun TargetRow(
+    title: String,
+    subtitle: String,
     target: Category?,
+    emptyLabel: String,
     choices: List<Category>,
     nameOf: (Category) -> String,
     onChoose: (String?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val new = stringResource(Res.string.new_category)
     NavRow(
-        listOf(group.category, group.subcategory).filter { it.isNotBlank() }.joinToString(" › ").ifEmpty { "?" },
-        subtitle = "${pluralStringResource(Res.plurals.entries_count, rows.size, rows.size.toString())} · ${money(rows.sumOf { it.cents })}",
+        title,
+        subtitle = subtitle,
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (target != null) {
                     CategoryBadge(target, size = 28.dp)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(target?.let(nameOf) ?: new, Modifier.widthIn(max = 132.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(target?.let(nameOf) ?: emptyLabel, Modifier.widthIn(max = 132.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Rounded.ArrowDropDown, null)
                 // Sub-categories come right after the category they belong to.
-                val ordered = choices.filter { it.parentId == null }.flatMap { top -> listOf(top) + choices.filter { it.parentId == top.id } }
-                CategoryMenu(open, { open = false }, new, ordered, onChoose)
+                if (open) CategoryMenu(true, { open = false }, emptyLabel, choices.filter { it.parentId == null }.flatMap { top -> listOf(top) + choices.filter { it.parentId == top.id } }, onChoose)
             }
         },
     ) { open = true }

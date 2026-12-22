@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Keypad
 import app.expenser.domain.Kind
+import app.expenser.domain.Merchant
 import app.expenser.domain.Money
 import app.expenser.domain.Recurrence
 import app.expenser.domain.RecurrenceRule
@@ -145,25 +146,25 @@ fun RecurringListScreen(repository: ExpenserRepository, onBack: () -> Unit, onEd
 }
 
 @Composable
-fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, onDone: () -> Unit) {
+fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, onDone: () -> Unit, suggestion: Recurring? = null) {
     val scope = rememberCoroutineScope()
     val categories by repository.categories.collectAsState(initial = emptyList())
-    var loaded by remember { mutableStateOf(recurringId == null) }
-    var amount by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf(Kind.EXPENSE) }
-    var categoryId by remember { mutableStateOf<String?>(null) }
-    var openParentId by remember { mutableStateOf<String?>(null) }
-    var description by remember { mutableStateOf("") }
-    var frequency by remember { mutableStateOf(Frequency.MONTHLY) }
-    var interval by remember { mutableStateOf(1) }
-    var start by remember { mutableStateOf(today()) }
-    var end by remember { mutableStateOf<LocalDate?>(null) }
-    var paused by remember { mutableStateOf(false) }
+    var loaded by rememberOnScreen("loaded") { mutableStateOf(recurringId == null && suggestion == null) }
+    var amount by rememberOnScreen("amount") { mutableStateOf("") }
+    var kind by rememberOnScreen("kind") { mutableStateOf(Kind.EXPENSE) }
+    var categoryId by rememberOnScreen("categoryId") { mutableStateOf<String?>(null) }
+    var openParentId by rememberOnScreen("openParentId") { mutableStateOf<String?>(null) }
+    var description by rememberOnScreen("description") { mutableStateOf("") }
+    var frequency by rememberOnScreen("frequency") { mutableStateOf(Frequency.MONTHLY) }
+    var interval by rememberOnScreen("interval") { mutableStateOf(1) }
+    var start by rememberOnScreen("start") { mutableStateOf(today()) }
+    var end by rememberOnScreen("end") { mutableStateOf<LocalDate?>(null) }
+    var paused by rememberOnScreen("paused") { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(recurringId) {
-        if (recurringId != null) {
-            repository.recurringById(recurringId)?.let { r ->
+        if (!loaded) {
+            (if (recurringId == null) suggestion else repository.recurringById(recurringId))?.let { r ->
                 amount = Keypad.fromCents(r.amountCents)
                 kind = r.kind
                 categoryId = r.categoryId
@@ -199,6 +200,8 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
             ),
             today(),
         )
+        // Under whatever name it was saved, it is not to be suggested again.
+        if (suggestion != null) repository.setNotRegular(Merchant.key(suggestion.description), true)
         onDone()
     }
 
