@@ -28,8 +28,8 @@ interface FileAccess {
 expect fun rememberFileAccess(): FileAccess
 
 sealed interface PhotoResult {
-    /** A JPEG within the limits of ReceiptImage. */
-    class Picked(val jpeg: ByteArray) : PhotoResult
+    /** Compressed by ReceiptImage. */
+    class Picked(val photo: ByteArray) : PhotoResult
     data object Cancelled : PhotoResult
     data object Failed : PhotoResult
 }

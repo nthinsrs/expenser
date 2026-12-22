@@ -4,7 +4,8 @@ package app.expenser.domain
 data class UpdateInfo(
     val version: String,
     val apkUrl: String,
-    val msiUrl: String,
+    /** Null since the Windows app is no longer released. */
+    val msiUrl: String?,
     val notes: String,
 )
 
@@ -23,7 +24,7 @@ object UpdateManifest {
     fun parse(json: String): UpdateInfo? {
         val version = stringField(json, "version") ?: return null
         val apk = stringField(json, "apk") ?: return null
-        val msi = stringField(json, "msi") ?: return null
+        val msi = stringField(json, "msi")
         if (parseVersion(version) == null) return null
         return UpdateInfo(version, apk, msi, stringField(json, "notes").orEmpty())
     }

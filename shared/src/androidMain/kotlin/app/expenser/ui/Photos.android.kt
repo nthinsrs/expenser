@@ -71,17 +71,16 @@ private suspend fun load(context: Context, uri: Uri): PhotoResult = withContext(
         val (w, h) = ReceiptImage.fit(info.size.width, info.size.height)
         decoder.setTargetSize(w, h)
     }
-    // JPEG has no transparency; without this a transparent screenshot would turn black.
+    // Transparent parts of a screenshot would be unreadable on a dark background.
     val opaque = Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888)
     Canvas(opaque).apply { drawColor(Color.WHITE); drawBitmap(decoded, 0f, 0f, null) }
     decoded.recycle()
-    val jpeg = ReceiptImage.QUALITIES.firstNotNullOfOrNull { quality ->
-        val out = ByteArrayOutputStream()
-        opaque.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        out.toByteArray().takeIf { it.size <= ReceiptImage.MAX_BYTES }
+    val photo = ReceiptImage.compress(opaque.width, opaque.height) { w, h, quality ->
+        val scaled = if (w == opaque.width) opaque else Bitmap.createScaledBitmap(opaque, w, h, true)
+        ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, it) }.toByteArray()
     }
     opaque.recycle()
-    if (jpeg == null) PhotoResult.Failed else PhotoResult.Picked(jpeg)
+    PhotoResult.Picked(photo)
 }
 
 @Composable

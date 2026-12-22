@@ -1,6 +1,8 @@
 # Expenser
 
-A simple expense and income tracker for Android and Windows, built with Kotlin and Compose Multiplatform.
+A simple expense and income tracker for Android, built with Kotlin and Compose Multiplatform.
+
+The code also runs on the desktop, which is used for development and tests. Version 0.2.0 was the last Windows release.
 
 ## What it does
 
@@ -8,7 +10,7 @@ A simple expense and income tracker for Android and Windows, built with Kotlin a
 - Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
 - Reports for a month, a year or any dates, as PDF or CSV.
 - Receipt photos on entries.
-- Backup to a file, and restore on the same or another device, Android or Windows.
+- Backup to a file, and restore on the same or another device.
 - On Android: a home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
 - French and English, light and dark.
 
@@ -18,7 +20,7 @@ A simple expense and income tracker for Android and Windows, built with Kotlin a
 | --- | --- |
 | `shared` | Domain logic (money math, month aggregation), SQLDelight database, and all Compose UI |
 | `androidApp` | Android entry point (splash screen, edge-to-edge, predictive back), widget and reminders |
-| `desktopApp` | Windows/JVM entry point |
+| `desktopApp` | Desktop entry point, for development only |
 
 ## Data model
 
@@ -28,7 +30,7 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 - `category`: name, parent (one level of sub-categories), kind, colour, icon, order, archived, monthly budget
 - `entry`: amount, kind, category, description, date, optional recurring link
 - `recurring`: amount, kind, category, repeat rule (weekly, monthly or yearly with an interval), start and end dates, paused
-- `receipt`: entry link and a JPEG photo of at most 1 MB
+- `receipt`: entry link and a WebP photo of at most 500 KB, usually about 100 KB
 - `setting`: key/value
 
 ## Month rules
@@ -40,7 +42,7 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 
 ## Backup file
 
-A zip with `ledger.json` (every table above except device settings, with a `schema_version`) and `receipts/<id>.jpg`.
+A zip with `ledger.json` (every table above except device settings, with a `schema_version`) and `receipts/<id>.webp`.
 Restoring either adds to what is there, where the newer `updated_at` wins, or replaces everything. The state before a restore is kept, so it can be undone.
 
 ## Build
@@ -50,7 +52,7 @@ Requires JDK 17+ and the Android SDK (compile SDK 37.2).
 ```
 ./gradlew :shared:desktopTest          # unit tests
 ./gradlew :androidApp:assembleDebug    # debug APK
-./gradlew :desktopApp:run              # run on desktop
+./gradlew :desktopApp:run              # run on desktop, without a phone or emulator
 ```
 
 ## Toolchain

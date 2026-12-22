@@ -52,7 +52,7 @@ CREATE TABLE setting (
     deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
 );
 
--- Receipt photos (JPEG). Kept apart from entry so that listing entries never loads a photo.
+-- Receipt photos (WebP). Kept apart from entry so that listing entries never loads a photo.
 CREATE TABLE receipt (
     id TEXT NOT NULL PRIMARY KEY,
     entry_id TEXT NOT NULL,

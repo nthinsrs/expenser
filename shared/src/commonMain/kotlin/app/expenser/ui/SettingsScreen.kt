@@ -215,7 +215,7 @@ fun SettingsScreen(
                         onClick = {
                             if (checking) return@NavRow
                             if (result is UpdateResult.Available) {
-                                uriHandler.openUri(if (isAndroid) result.info.apkUrl else result.info.msiUrl)
+                                uriHandler.openUri(if (isAndroid) result.info.apkUrl else result.info.msiUrl ?: result.info.apkUrl)
                                 return@NavRow
                             }
                             checking = true

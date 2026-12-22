@@ -91,25 +91,23 @@ actual fun rememberPhotoPicker(): PhotoPicker = remember {
         override suspend fun choosePhoto(): PhotoResult {
             val file = askForFile(FileDialog.LOAD, pattern = "*.jpg;*.jpeg;*.png;*.webp") ?: return PhotoResult.Cancelled
             return withContext(Dispatchers.IO) {
-                runCatching { toReceiptJpeg(file.readBytes()) }.getOrNull()?.let { PhotoResult.Picked(it) } ?: PhotoResult.Failed
+                runCatching { toReceiptPhoto(file.readBytes()) }.getOrNull()?.let { PhotoResult.Picked(it) } ?: PhotoResult.Failed
             }
         }
     }
 }
 
-/** Null when even the lowest quality is too big. Throws when [data] is not an image. */
-internal fun toReceiptJpeg(data: ByteArray): ByteArray? {
+/** Throws when [data] is not an image. */
+internal fun toReceiptPhoto(data: ByteArray): ByteArray {
     val image = Image.makeFromEncoded(data)
-    val (w, h) = ReceiptImage.fit(image.width, image.height)
-    val surface = Surface.makeRasterN32Premul(w, h)
-    // JPEG has no transparency; without this a transparent screenshot would turn black.
-    surface.canvas.clear(Color.WHITE)
-    surface.canvas.drawImageRect(
-        image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeWH(w.toFloat(), h.toFloat()),
-        FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true,
-    )
-    val scaled = surface.makeImageSnapshot()
-    return ReceiptImage.QUALITIES.firstNotNullOfOrNull { quality ->
-        scaled.encodeToData(EncodedImageFormat.JPEG, quality)?.bytes?.takeIf { it.size <= ReceiptImage.MAX_BYTES }
+    return ReceiptImage.compress(image.width, image.height) { w, h, quality ->
+        val surface = Surface.makeRasterN32Premul(w, h)
+        // Transparent parts of a screenshot would be unreadable on a dark background.
+        surface.canvas.clear(Color.WHITE)
+        surface.canvas.drawImageRect(
+            image, Rect.makeWH(image.width.toFloat(), image.height.toFloat()), Rect.makeWH(w.toFloat(), h.toFloat()),
+            FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true,
+        )
+        checkNotNull(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.WEBP, quality)).bytes
     }
 }

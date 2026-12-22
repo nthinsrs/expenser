@@ -19,7 +19,7 @@ actual fun FileOut.writeAll(data: ByteArray) = write(data)
 actual object BackupFile {
     private const val LEDGER = "ledger.json"
     private const val MAX_LEDGER_BYTES = 128 * 1024 * 1024
-    private val receiptName = Regex("receipts/([0-9a-f-]{36})\\.jpg")
+    private val receiptName = Regex("receipts/([0-9a-f-]{36})\\.webp")
 
     actual suspend fun write(repository: ExpenserRepository, out: FileOut) = withContext(Dispatchers.IO) {
         val ledger = repository.exportLedger()
@@ -31,7 +31,7 @@ actual object BackupFile {
         zip.setLevel(Deflater.NO_COMPRESSION)
         ledger.receipts.filter { !it.deleted }.forEach { receipt ->
             val data = repository.receiptData(receipt.id) ?: return@forEach
-            zip.putNextEntry(ZipEntry("receipts/${receipt.id}.jpg"))
+            zip.putNextEntry(ZipEntry("receipts/${receipt.id}.webp"))
             zip.write(data)
             zip.closeEntry()
         }
@@ -75,7 +75,7 @@ actual object BackupFile {
             val entry = zip.nextEntry ?: return null
             val id = receiptName.matchEntire(entry.name)?.groupValues?.get(1) ?: continue
             val data = zip.readAtMost(ReceiptImage.MAX_BYTES)
-            if (!ReceiptImage.isJpeg(data)) throw BackupException(BackupProblem.UNREADABLE)
+            if (!ReceiptImage.isWebp(data)) throw BackupException(BackupProblem.UNREADABLE)
             return id to data
         }
     }

@@ -389,7 +389,7 @@ private fun UpdateBanner(update: UpdateInfo, onDismiss: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onDismiss) { Text(stringResource(Res.string.update_later)) }
-                TextButton(onClick = { uriHandler.openUri(if (isAndroid) update.apkUrl else update.msiUrl) }) {
+                TextButton(onClick = { uriHandler.openUri(if (isAndroid) update.apkUrl else update.msiUrl ?: update.apkUrl) }) {
                     Text(stringResource(Res.string.update_download))
                 }
             }

@@ -82,8 +82,8 @@ class ReceiptDraft {
         saved.addAll(ids)
     }
 
-    fun add(jpeg: ByteArray) {
-        new.add(NewReceipt(ExpenserRepository.newId(), jpeg))
+    fun add(photo: ByteArray) {
+        new.add(NewReceipt(ExpenserRepository.newId(), photo))
     }
 
     fun remove(id: String) {
@@ -104,7 +104,7 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
         menu = false
         scope.launch {
             when (val result = pick()) {
-                is PhotoResult.Picked -> draft.add(result.jpeg)
+                is PhotoResult.Picked -> draft.add(result.photo)
                 PhotoResult.Failed -> onFailed()
                 PhotoResult.Cancelled -> Unit
             }

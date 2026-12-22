@@ -10,7 +10,6 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class DesktopFilesTest {
@@ -24,22 +23,33 @@ class DesktopFilesTest {
         return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
     }
 
-    @Test fun aLargePhotoIsScaledDownToASmallJpeg() {
-        val jpeg = assertNotNull(toReceiptJpeg(png(3000, 4400, noise = true)))
-        assertTrue(ReceiptImage.isJpeg(jpeg))
-        assertTrue(jpeg.size <= ReceiptImage.MAX_BYTES)
-        val image = Image.makeFromEncoded(jpeg)
-        assertEquals(1500 to 2200, image.width to image.height)
+    @Test fun aLargePhotoIsScaledDownAndCompressed() {
+        val photo = toReceiptPhoto(png(3000, 4400))
+        assertTrue(ReceiptImage.isWebp(photo))
+        val image = Image.makeFromEncoded(photo)
+        assertTrue(image.width * image.height in 2_400_000..ReceiptImage.MAX_PIXELS)
+    }
+
+    @Test fun theMostDetailedPhotoStillFits() {
+        // Random noise is the worst case for any compression.
+        val photo = toReceiptPhoto(png(2000, 3000, noise = true))
+        assertTrue(photo.size <= ReceiptImage.MAX_BYTES)
+    }
+
+    @Test fun aLongReceiptKeepsItsWidth() {
+        assertEquals(790 to 3162, ReceiptImage.fit(1200, 4800))
+        assertEquals(600 to 800, ReceiptImage.fit(600, 800))
+        assertEquals(ReceiptImage.MAX_EDGE, ReceiptImage.fit(100, 9000).second)
     }
 
     @Test fun aTransparentPictureGetsAWhiteBackground() {
-        val image = Image.makeFromEncoded(assertNotNull(toReceiptJpeg(png(20, 20))))
+        val image = Image.makeFromEncoded(toReceiptPhoto(png(20, 20)))
         val pixels = org.jetbrains.skia.Bitmap.makeFromImage(image)
         assertEquals(0xFFFFFFFF.toInt(), pixels.getColor(10, 10))
     }
 
     @Test fun aFileThatIsNotAPictureIsRefused() {
-        assertFails { toReceiptJpeg("not a picture".encodeToByteArray()) }
+        assertFails { toReceiptPhoto("not a picture".encodeToByteArray()) }
     }
 
     @Test fun anExistingFileIsNotReplacedWithoutTheUserKnowing() {

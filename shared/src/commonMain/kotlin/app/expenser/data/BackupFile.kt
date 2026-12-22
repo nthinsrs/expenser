@@ -12,7 +12,7 @@ fun interface ReadableFile {
 }
 
 /**
- * A backup is a zip file with "ledger.json" first, then the photos as "receipts/<id>.jpg".
+ * A backup is a zip file with "ledger.json" first, then the photos as "receipts/<id>.webp".
  * Reading never uses the names in the archive as paths on disk.
  */
 expect object BackupFile {

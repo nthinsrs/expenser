@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 class BackupTest {
     private var clock = 1_000L
     private val groceries = Seed.idFor("groceries")
-    private val photo = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)
+    private val photo = "RIFF".toByteArray() + byteArrayOf(9, 0, 0, 0) + "WEBPxyz".toByteArray()
 
     private fun repo(): ExpenserRepository {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), ExpenserDatabase.Schema)
@@ -131,7 +131,7 @@ class BackupTest {
         ).forEach { assertEquals(BackupProblem.UNREADABLE, problemOf(zipOf("ledger.json" to it.encode().toByteArray()))) }
 
         // The ledger is fine but a photo is not: the whole restore is rolled back, even a replace.
-        val badPhoto = zipOf("ledger.json" to good.encode().toByteArray(), "receipts/${id(50)}.jpg" to "GIF89a".toByteArray())
+        val badPhoto = zipOf("ledger.json" to good.encode().toByteArray(), "receipts/${id(50)}.webp" to "GIF89a".toByteArray())
         assertFailsWith<BackupException> { BackupFile.restore(a, badPhoto, RestoreMode.REPLACE) }
         assertEquals(1, a.allEntriesOnce().size)
         assertContentEquals(photo, a.receiptData(id(50)))

@@ -33,7 +33,7 @@ object UpdateChecker {
     internal fun evaluate(manifest: ByteArray, signature: ByteArray, currentVersion: String): UpdateResult {
         if (!verifyUpdateSignature(manifest, signature)) return UpdateResult.Failed
         val info = UpdateManifest.parse(manifest.decodeToString()) ?: return UpdateResult.Failed
-        if (!UpdateManifest.isTrustedUrl(info.apkUrl) || !UpdateManifest.isTrustedUrl(info.msiUrl)) return UpdateResult.Failed
+        if (!UpdateManifest.isTrustedUrl(info.apkUrl) || info.msiUrl?.let(UpdateManifest::isTrustedUrl) == false) return UpdateResult.Failed
         return if (UpdateManifest.isNewer(info.version, currentVersion)) UpdateResult.Available(info) else UpdateResult.UpToDate
     }
 }
