@@ -1,24 +1,25 @@
 [versions]
-app-version = "0.4.0"
-app-versionCode = "4"
+app-version = "0.5.0"
+app-versionCode = "5"
 kotlin = "2.5.0"
 compose-multiplatform = "1.13.0"
 agp = "9.5.3"
 sqldelight = "2.4.1"
 sqlcipher = "4.22.0"
 coroutines = "1.11.0"
-datetime = "0.8.0"
+datetime = "0.9.1"
 serialization = "1.13.0"
-activity-compose = "1.13.0"
+activity-compose = "1.13.1"
 biometric = "1.4.0"
-fragment = "1.9.1"
-lifecycle = "2.9.6"
+fragment = "1.9.2"
+lifecycle = "2.11.0"
 splashscreen = "1.2.0"
 material-icons = "1.7.3"
 android-compileSdk = "37"
 android-compileSdkMinor = "2"
 android-targetSdk = "37"
-android-minSdk = "26"
+# The code is written and checked for 26 (Android 8). Lower this once it has been tried on Android 8 to 11.
+android-minSdk = "31"
 
 [libraries]
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }

@@ -149,7 +149,7 @@
     <string name="months_6">6 mois</string>
     <string name="months_12">12 mois</string>
     <string name="spent_in">Dépensé en %1$s</string>
-    <string name="spent_so_far">Dépensé jusqu’ici en %1$s</string>
+    <string name="spent_so_far">Dépensé jusqu’ici</string>
     <string name="average_full_months">Moyenne de %1$s, mois complets seulement</string>
     <string name="what_changed">Ce qui a changé</string>
     <string name="compared_with">Comparé à %1$s</string>
@@ -292,4 +292,35 @@
     <string name="backspace">Effacer le dernier caractère</string>
     <string name="no_end_date">Sans date de fin</string>
     <string name="remove_budget">Retirer le budget</string>
+    <string name="favourite">Favori</string>
+    <string name="favourite_hint">Un toucher sur la page du mois l’ajoute de nouveau.</string>
+    <string name="favourite_change">Modifier avant d’ajouter</string>
+    <string name="favourite_front">Mettre en premier</string>
+    <string name="remove_favourite">Retirer des favoris</string>
+    <string name="more_options">Autres options</string>
+    <string name="entry_added">Ajouté : %1$s, %2$s</string>
+    <string name="left_per_day">Reste par jour</string>
+    <string name="likely_total">Total probable</string>
+    <string name="forecast_title">Prévision du mois</string>
+    <string name="still_planned">Encore prévu</string>
+    <string name="usual_spending">Habituel d’ici la fin</string>
+    <string name="forecast_usual_note">Ce que vous dépensez d’habitude, selon les mêmes jours des derniers mois. Le prévu comprend les entrées récurrentes et celles datées plus tard.</string>
+    <string name="left_after_planned">Reste après le prévu</string>
+    <string name="per_month">Par mois</string>
+    <string name="per_year">Par an</string>
+    <string name="a_year">%1$s par an</string>
+    <string name="recurring_totals_note">Dépenses actives, sans celles en pause ou terminées.</string>
+    <string name="split">Répartir</string>
+    <string name="split_title">Achat réparti</string>
+    <string name="split_add">Ajouter une partie</string>
+    <string name="split_edit">Modifier la partie</string>
+    <string name="split_rest">Le reste</string>
+    <string name="split_too_much">Les parties dépassent le total.</string>
+    <string name="split_less_than">Doit être moins de %1$s</string>
+    <string name="split_available">Sur %1$s</string>
+    <string name="remove_part">Retirer cette partie</string>
+    <plurals name="per_day_for">
+        <item quantity="one">Par jour, pour %1$s jour</item>
+        <item quantity="other">Par jour, pour %1$s jours</item>
+    </plurals>
 </resources>

@@ -85,7 +85,7 @@ fun CategoryScreen(
                     val subName = category?.takeIf { it.id != rootId && e.description.isNotBlank() }?.displayName()
                     EntryRow(
                         e, category, e.description.ifBlank { category?.displayName().orEmpty() }, listOfNotNull(formatDate(e.date), subName).joinToString(" · "),
-                        marks = { if (e.id in withReceipt) ReceiptMark() },
+                        hasReceipt = e.id in withReceipt,
                     ) { onOpenEntry(e.id) }
                 }
             }

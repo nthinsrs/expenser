@@ -1,12 +1,10 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -225,14 +223,6 @@ private fun Preview(report: Report) {
         }
         Spacer(Modifier.height(8.dp))
         Note(pluralStringResource(Res.plurals.entries_count, report.entries.size, report.entries.size.toString()))
-    }
-}
-
-@Composable
-private fun TotalLine(label: String, amount: String) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(amount, style = MaterialTheme.typography.titleMedium.merge(Tabular), modifier = Modifier.align(Alignment.CenterEnd))
     }
 }
 

@@ -14,7 +14,7 @@ data class Report(
 ) {
     companion object {
         fun of(categories: List<Category>, all: List<Entry>, from: LocalDate, to: LocalDate): Report {
-            val entries = all.filter { it.date in from..to }.sortedWith(compareBy<Entry> { it.date }.thenBy { it.id })
+            val entries = all.filter { it.date in from..to }.sortedWith(Entry.byDate)
             val first = MonthKey.of(from)
             val last = MonthKey.of(to)
             val span = first.monthsUntil(last) + 1

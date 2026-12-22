@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -96,7 +95,7 @@ class ReceiptDraft {
 
 /** Small previews of the photos and a button to add one. */
 @Composable
-fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: () -> Unit) {
+fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: () -> Unit, more: @Composable () -> Unit = {}) {
     val picker = rememberPhotoPicker()
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -139,6 +138,7 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
                 MenuItem(stringResource(Res.string.choose_photo), { Icon(Icons.Rounded.PhotoLibrary, null) }) { add { picker.choosePhoto() } }
             }
         }
+        more()
     }
 
     draft.viewing?.let { id ->
@@ -197,15 +197,4 @@ private fun ReceiptViewer(image: ImageBitmap?, onRemove: () -> Unit, onClose: ()
             }
         }
     }
-}
-
-/** Marks an entry in a list that has a receipt photo. */
-@Composable
-fun ReceiptMark() {
-    Icon(
-        Icons.AutoMirrored.Rounded.ReceiptLong,
-        stringResource(Res.string.receipt),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(end = 8.dp).size(18.dp),
-    )
 }

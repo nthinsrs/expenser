@@ -135,7 +135,7 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
                     if (i > 0) Divider()
                     val category = byId[e.categoryId]
                     val label = EntryLabel.of(e.description, category?.displayName(), category?.parentId?.let(byId::get)?.displayName())
-                    EntryRow(e, category, label.title, label.subtitle, marks = { if (e.id in withReceipt) ReceiptMark() }) { onOpenEntry(e.id) }
+                    EntryRow(e, category, label.title, label.subtitle, hasReceipt = e.id in withReceipt) { onOpenEntry(e.id) }
                 }
             }
         }

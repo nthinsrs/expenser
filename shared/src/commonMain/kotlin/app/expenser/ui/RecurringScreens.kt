@@ -1,8 +1,11 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -32,7 +35,11 @@ import app.expenser.domain.Recurrence
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.RecurrenceRule.Frequency
 import app.expenser.domain.Recurring
+import app.expenser.domain.RecurringTotals
+import app.expenser.domain.isActive
+import app.expenser.domain.yearCents
 import app.expenser.resources.Res
+import app.expenser.resources.a_year
 import app.expenser.resources.amount
 import app.expenser.resources.delete
 import app.expenser.resources.delete_recurring_body
@@ -55,7 +62,10 @@ import app.expenser.resources.next_on
 import app.expenser.resources.no_end_date
 import app.expenser.resources.no_recurring
 import app.expenser.resources.paused
+import app.expenser.resources.per_month
+import app.expenser.resources.per_year
 import app.expenser.resources.recurring_entries
+import app.expenser.resources.recurring_totals_note
 import app.expenser.resources.repeats
 import app.expenser.resources.start_date
 import app.expenser.resources.weekly
@@ -92,17 +102,40 @@ fun RecurringListScreen(repository: ExpenserRepository, onBack: () -> Unit, onEd
         addLabel = stringResource(Res.string.new_recurring), onAdd = { onEdit(null) },
     ) {
         val items = list ?: return@ListScreen
+        val day = today()
+        val totals = RecurringTotals.of(items, day)
+        if (totals.count > 0) {
+            item("totals") {
+                SectionCard {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StatPill(stringResource(Res.string.per_month), money(totals.monthCents), Modifier.weight(1f))
+                        StatPill(stringResource(Res.string.per_year), money(totals.yearCents), Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Note(stringResource(Res.string.recurring_totals_note))
+                }
+            }
+        }
         item("list") {
             SectionCard {
                 if (items.isEmpty()) EmptyText(stringResource(Res.string.no_recurring))
-                items.forEachIndexed { i, r ->
+                // What costs most comes first; what costs nothing any more last.
+                val order = compareByDescending<Recurring> { it.isActive(day) }.thenBy { it.kind }.thenByDescending { it.yearCents }
+                items.sortedWith(order).forEachIndexed { i, r ->
                     if (i > 0) Divider()
                     val cat = byId[r.categoryId]
                     NavRow(
                         title = r.description.ifBlank { cat?.displayName() ?: "" },
                         subtitle = ruleLabel(r.rule) + " · " + nextLabel(r.rule, r.startDate, r.endDate, r.paused),
                         leading = { cat?.let { CategoryBadge(it) } },
-                        trailing = { AmountText(r.amountCents, r.kind) },
+                        trailing = {
+                            Column(horizontalAlignment = Alignment.End) {
+                                AmountText(r.amountCents, r.kind)
+                                if (r.kind == Kind.EXPENSE && r.yearCents != r.amountCents && r.isActive(day)) {
+                                    Note(stringResource(Res.string.a_year, moneyCompact(r.yearCents)))
+                                }
+                            }
+                        },
                         onClick = { onEdit(r.id) },
                     )
                 }

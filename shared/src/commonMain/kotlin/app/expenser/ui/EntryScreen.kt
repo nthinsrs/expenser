@@ -29,14 +29,18 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
@@ -48,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,11 +82,10 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Calculator
 import app.expenser.domain.Category
 import app.expenser.domain.Entry
+import app.expenser.domain.Favourite
 import app.expenser.domain.Keypad
 import app.expenser.domain.Kind
-import app.expenser.domain.MonthKey
 import app.expenser.domain.Reminder
-import app.expenser.domain.Reminders
 import app.expenser.resources.Res
 import app.expenser.resources.back
 import app.expenser.resources.backspace
@@ -91,9 +95,12 @@ import app.expenser.resources.description
 import app.expenser.resources.description_hint
 import app.expenser.resources.duplicate
 import app.expenser.resources.edit_entry
+import app.expenser.resources.favourite
+import app.expenser.resources.favourite_hint
 import app.expenser.resources.general
 import app.expenser.resources.new_entry
 import app.expenser.resources.photo_failed
+import app.expenser.resources.split
 import app.expenser.resources.sum_preview
 import app.expenser.resources.today
 import app.expenser.resources.yesterday
@@ -115,6 +122,8 @@ fun EntryScreen(
     presetKind: Kind = Kind.EXPENSE,
     /** Starts a new entry with everything but the date and the photos of this one. */
     copyOfId: String? = null,
+    /** Starts a new entry with what this favourite holds. */
+    favourite: Favourite? = null,
     onDuplicate: (String) -> Unit = {},
     onDeleted: (String) -> Unit = {},
     /** Budgets that this entry pushed over 80% or over the limit. */
@@ -125,29 +134,37 @@ fun EntryScreen(
     val categories by repository.categories.collectAsState(initial = emptyList())
 
     var loaded by remember { mutableStateOf(entryId == null && copyOfId == null) }
-    var expression by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf(presetKind) }
-    var categoryId by remember { mutableStateOf(presetCategoryId) }
-    var description by remember { mutableStateOf("") }
+    var expression by remember { mutableStateOf(favourite?.amountCents?.let(Keypad::fromCents).orEmpty()) }
+    var kind by remember { mutableStateOf(favourite?.kind ?: presetKind) }
+    var categoryId by remember { mutableStateOf(favourite?.categoryId ?: presetCategoryId) }
+    var description by remember { mutableStateOf(favourite?.description.orEmpty()) }
     var date by remember { mutableStateOf(today()) }
     var openParentId by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     var recurringId by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    // For a split purchase, the id of its main entry, whichever part was opened.
+    var mainId by remember { mutableStateOf(entryId ?: ExpenserRepository.newId()) }
+    val parts = remember { mutableStateListOf<SplitPart>() }
+    var partSheet by remember { mutableStateOf<PartEdit?>(null) }
+    val favourites by repository.favourites.collectAsState(initial = emptyList())
     val receipts = remember { ReceiptDraft() }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(entryId, copyOfId) {
         val sourceId = entryId ?: copyOfId ?: return@LaunchedEffect
-        repository.entry(sourceId)?.let { e ->
-            expression = Keypad.fromCents(e.amountCents)
+        val purchase = repository.purchase(sourceId)
+        purchase.firstOrNull()?.let { e ->
+            expression = Keypad.fromCents(purchase.sumOf { it.amountCents })
             kind = e.kind
             categoryId = e.categoryId
             description = e.description
+            purchase.drop(1).forEach { parts += SplitPart(if (entryId != null) it.id else ExpenserRepository.newId(), it.categoryId, it.amountCents) }
             if (entryId != null) {
+                mainId = e.id
                 date = e.date
                 recurringId = e.recurringId
-                receipts.load(repository.receiptIds(entryId))
+                receipts.load(repository.receiptIds(e.id))
             }
         }
         loaded = true
@@ -161,30 +178,45 @@ fun EntryScreen(
     }
 
     val amount = Calculator.evaluate(expression)
-    val canSave = loaded && !saving && amount != null && amount > 0 && categoryId != null
+    // What the main category gets: everything the other parts do not take.
+    val rest = amount?.let { it - parts.sumOf { p -> p.cents } }
+    val canSave = loaded && !saving && rest != null && rest > 0 && categoryId != null
+    val isFavourite = favourites.firstOrNull {
+        it.kind == kind && it.categoryId == categoryId && it.amountCents == amount?.takeIf { a -> a > 0 } &&
+            it.description.equals(description.trim(), ignoreCase = true)
+    }
+
+    fun toggleFavourite() = scope.launch {
+        if (isFavourite != null) repository.deleteFavourite(isFavourite.id)
+        else repository.putFavouriteFirst(
+            Favourite(ExpenserRepository.newId(), kind, categoryId ?: return@launch, amount?.takeIf { it > 0 }, description.trim()),
+        )
+    }
 
     fun save() {
-        val cents = amount ?: return
+        val cents = rest ?: return
         val cat = categoryId ?: return
         if (!canSave) return
         saving = true
         scope.launch {
-            val month = MonthKey.of(today())
-            val before = repository.budgetReminders(month)
-            repository.saveEntry(
-                Entry(
-                    id = entryId ?: ExpenserRepository.newId(),
-                    amountCents = cents,
-                    kind = kind,
-                    categoryId = cat,
-                    description = description.trim(),
-                    date = date,
-                    recurringId = recurringId,
-                ),
-                addReceipts = receipts.added,
-                removeReceipts = receipts.removed,
+            val main = Entry(
+                id = mainId,
+                amountCents = cents,
+                kind = kind,
+                categoryId = cat,
+                description = description.trim(),
+                date = date,
+                recurringId = recurringId,
             )
-            onBudgetsCrossed(Reminders.crossed(before, repository.budgetReminders(month)))
+            val crossed = repository.budgetsCrossedBy {
+                repository.saveEntry(
+                    main,
+                    addReceipts = receipts.added,
+                    removeReceipts = receipts.removed,
+                    parts = parts.map { main.copy(id = it.id, amountCents = it.cents, categoryId = it.categoryId, recurringId = null) },
+                )
+            }
+            onBudgetsCrossed(crossed)
             onDone()
         }
     }
@@ -194,7 +226,7 @@ fun EntryScreen(
         val char = event.utf16CodePoint.toChar()
         when {
             event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> false
-            showDatePicker || receipts.viewing != null -> false
+            showDatePicker || partSheet != null || receipts.viewing != null -> false
             event.key == Key.Enter || event.key == Key.NumPadEnter -> canSave.also { save() }
             event.key == Key.Backspace -> { expression = Keypad.backspace(expression); true }
             event.key == Key.Delete -> { expression = ""; true }
@@ -240,8 +272,23 @@ fun EntryScreen(
             }
         },
     ) {
-        KindChoice(kind) { kind = it; categoryId = null; openParentId = null }
-        AmountDisplay(expression, amount, kind)
+        KindChoice(kind) { kind = it; categoryId = null; openParentId = null; parts.clear() }
+        AmountDisplay(
+            expression, amount, kind,
+            favourite = (isFavourite != null).takeIf { categoryId != null && parts.isEmpty() },
+            onToggleFavourite = ::toggleFavourite,
+        )
+        if (parts.isNotEmpty()) {
+            SplitCard(
+                main = categories.firstOrNull { it.id == categoryId },
+                restCents = rest,
+                parts = parts,
+                categories = categories,
+                onEdit = { partSheet = PartEdit(it) },
+                onRemove = { parts -= it },
+                onAdd = { partSheet = PartEdit(null) },
+            )
+        }
 
         CategoryPicker(
             categories = pickableCategories(categories, kind),
@@ -254,14 +301,46 @@ fun EntryScreen(
         DescriptionField(repository, categoryId, description) { description = it }
 
         DateRow(date, onPick = { date = it }, onOpenPicker = { showDatePicker = true })
-        ReceiptStrip(repository, receipts) { scope.launch { snackbar.showSnackbar(getString(Res.string.photo_failed)) } }
+        ReceiptStrip(repository, receipts, onFailed = { scope.launch { snackbar.showSnackbar(getString(Res.string.photo_failed)) } }) {
+            if (parts.isEmpty()) {
+                AssistChip(
+                    onClick = { partSheet = PartEdit(null) },
+                    enabled = categoryId != null && rest != null && rest > 1,
+                    label = { Text(stringResource(Res.string.split)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.CallSplit, null, Modifier.size(AssistChipDefaults.IconSize)) },
+                )
+            }
+        }
     }
 
     if (showDatePicker) PickDateDialog(date, onPick = { date = it }) { showDatePicker = false }
+    partSheet?.let { edit ->
+        PartSheet(
+            part = edit.part,
+            availableCents = (rest ?: 0) + (edit.part?.cents ?: 0),
+            categories = pickableCategories(categories, kind),
+            onDismiss = { partSheet = null },
+        ) { category, cents ->
+            val index = parts.indexOf(edit.part)
+            if (index >= 0) parts[index] = parts[index].copy(categoryId = category, cents = cents)
+            else parts += SplitPart(ExpenserRepository.newId(), category, cents)
+            partSheet = null
+        }
+    }
 }
 
+/** The open sheet for one part of a split purchase; null adds a new one. */
+private class PartEdit(val part: SplitPart?)
+
 @Composable
-private fun AmountDisplay(expression: String, amount: Long?, kind: Kind) {
+private fun AmountDisplay(
+    expression: String,
+    amount: Long?,
+    kind: Kind,
+    /** Whether this entry is a favourite, or null when it cannot be one. */
+    favourite: Boolean?,
+    onToggleFavourite: () -> Unit,
+) {
     val hasOperator = Calculator.hasOperator(expression)
     val accent = if (kind == Kind.INCOME) LocalStatusColors.current.positive else MaterialTheme.colorScheme.onSurface
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -270,11 +349,19 @@ private fun AmountDisplay(expression: String, amount: Long?, kind: Kind) {
             hasOperator -> expression
             else -> amount?.let { if (expression.endsWith(".")) null else money(it) } ?: expression
         }
-        FitText(
-            shown,
-            MaterialTheme.typography.displaySmall.merge(Tabular),
-            if (expression.isEmpty()) MaterialTheme.colorScheme.outline else accent,
-        )
+        Box(Modifier.fillMaxWidth(), Alignment.Center) {
+            FitText(
+                shown,
+                MaterialTheme.typography.displaySmall.merge(Tabular),
+                if (expression.isEmpty()) MaterialTheme.colorScheme.outline else accent,
+                Modifier.padding(horizontal = 52.dp),
+            )
+            if (favourite != null) {
+                IconToggleButton(favourite, { onToggleFavourite() }, Modifier.align(Alignment.CenterEnd)) {
+                    Icon(if (favourite) Icons.Rounded.Star else Icons.Rounded.StarOutline, stringResource(Res.string.favourite))
+                }
+            }
+        }
         AnimatedVisibility(hasOperator) {
             Text(
                 stringResource(Res.string.sum_preview, amount?.let { money(it) } ?: "…"),
@@ -282,6 +369,7 @@ private fun AmountDisplay(expression: String, amount: Long?, kind: Kind) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        AnimatedVisibility(favourite == true) { Note(stringResource(Res.string.favourite_hint)) }
     }
 }
 
@@ -321,7 +409,7 @@ internal fun CategoryPicker(
             BoxWithConstraints {
                 // As many tiles in a row as fit, larger text counted; every row uses the same width.
                 val tile = 76.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-                val columns = ((maxWidth + 8.dp) / (tile + 8.dp)).toInt().coerceIn(3, 8)
+                val columns = gridColumns(maxWidth, tile, 8.dp).coerceIn(3, 8)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items.chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

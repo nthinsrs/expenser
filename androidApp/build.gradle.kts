@@ -43,7 +43,14 @@ android {
     }
 
     // SQLCipher is large. Compressed, the download is a third smaller, and only the part for this phone is unpacked.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        // One copy of the Apache licence is in licenses/; the rest is only read by developer tools.
+        resources { excludes += listOf("META-INF/androidx/**/LICENSE.txt", "META-INF/*.version", "kotlin/**", "DebugProbesKt.bin") }
+    }
+
+    // The libraries bring translations for about 80 languages.
+    androidResources { localeFilters += listOf("en", "fr") }
 
     // The licences of included software go along with the app.
     sourceSets.named("main") { assets.directories.add(rootProject.file("licenses").path) }

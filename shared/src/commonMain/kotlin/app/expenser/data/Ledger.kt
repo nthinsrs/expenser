@@ -21,6 +21,7 @@ data class Ledger(
     val recurring: List<RecurringRecord>,
     val settings: List<SettingRecord>,
     val receipts: List<ReceiptRecord> = emptyList(),
+    val favourites: List<FavouriteRecord> = emptyList(),
 ) {
     val entryCount: Int get() = entries.count { !it.deleted }
     val receiptCount: Int get() = receipts.count { !it.deleted }
@@ -51,12 +52,16 @@ data class Ledger(
 
     private fun isValid(): Boolean =
         categories.all { isId(it.id) && isKind(it.kind) && (it.parentId == null || isId(it.parentId)) } &&
-            entries.all { isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isDate(it.date) } &&
+            entries.all {
+                isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isDate(it.date) &&
+                    (it.splitId == null || isId(it.splitId))
+            } &&
             recurring.all {
                 isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isDate(it.startDate) &&
                     (it.endDate == null || isDate(it.endDate)) && RecurrenceRule.parse(it.rule) != null
             } &&
-            receipts.all { isId(it.id) && isId(it.entryId) }
+            receipts.all { isId(it.id) && isId(it.entryId) } &&
+            favourites.all { isId(it.id) && isKind(it.kind) && isId(it.categoryId) && (it.amountCents == null || it.amountCents > 0) }
 
     private fun isId(text: String) = Uuid.parseOrNull(text) != null
     private fun isKind(text: String) = Kind.entries.any { it.dbValue == text }
@@ -101,6 +106,7 @@ data class EntryRecord(
     @SerialName("recurring_id") val recurringId: String? = null,
     @SerialName("updated_at") val updatedAt: Long,
     val deleted: Boolean,
+    @SerialName("split_id") val splitId: String? = null,
 )
 
 @Serializable
@@ -129,6 +135,18 @@ data class SettingRecord(
 data class ReceiptRecord(
     val id: String,
     @SerialName("entry_id") val entryId: String,
+    @SerialName("updated_at") val updatedAt: Long,
+    val deleted: Boolean,
+)
+
+@Serializable
+data class FavouriteRecord(
+    val id: String,
+    val kind: String,
+    @SerialName("category_id") val categoryId: String,
+    @SerialName("amount_cents") val amountCents: Long? = null,
+    val description: String,
+    @SerialName("sort_order") val sortOrder: Long,
     @SerialName("updated_at") val updatedAt: Long,
     val deleted: Boolean,
 )

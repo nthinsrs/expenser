@@ -5,6 +5,9 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 ## What it does
 
 - Expenses and income in a few taps, with a calculator keypad, categories and sub-categories, recurring entries and monthly budgets.
+- Favourites that add a usual expense with one tap, and purchases split over several categories.
+- What is left per day and what the month will probably come to, from what is planned and what you usually spend.
+- What your subscriptions and other recurring expenses cost per month and per year.
 - Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
 - Reports for a month, a year or any dates, as PDF or CSV. The PDF can include the receipt photos.
 - Receipt photos on entries.
@@ -28,7 +31,8 @@ All synced tables carry `id` (UUID text), `updated_at` (UTC epoch ms) and `delet
 Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 
 - `category`: name, parent (one level of sub-categories), kind, colour, icon, order, archived, monthly budget
-- `entry`: amount, kind, category, description, date, optional recurring link
+- `entry`: amount, kind, category, description, date, optional recurring link, and for a split purchase the id of its main entry
+- `favourite`: kind, category, description, optional amount, order
 - `recurring`: amount, kind, category, repeat rule (weekly, monthly or yearly with an interval), start and end dates, paused
 - `receipt`: entry link and a WebP photo of at most 500 KB, usually about 100 KB
 - `setting`: key/value
@@ -39,6 +43,7 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 - With income, the header shows Income, Spent and Left. Left turns amber below 10% of income and red only when negative.
 - Sub-category totals roll up into their parent. Income never counts toward budgets.
 - Budget bars turn amber at 80% and red when over.
+- The forecast adds up what is spent, what is planned (recurring entries still to come and entries with a later date) and the usual everyday spending. That is the middle value of the same days in up to three earlier months. In the first weeks of use it is taken from the current month, without its most expensive days.
 
 ## Backup file
 
@@ -72,7 +77,7 @@ Requires JDK 17+ and the Android SDK (compile SDK 37.2).
 
 ## Toolchain
 
-Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · Gradle 9.9.3 · SQLDelight 2.4.1 · SQLCipher 4.22.0
+Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · Gradle 9.9.4 · SQLDelight 2.4.1 · SQLCipher 4.22.0
 
 ## Security and privacy
 

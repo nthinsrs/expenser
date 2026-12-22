@@ -25,6 +25,6 @@ data class EntryFilter(
                             c.parentId?.let(byId::get)?.let { nameOf(it).lowercase().contains(q) } == true
                     } == true ||
                     Money.plainMatch(e.amountCents, q))
-        }.sortedWith(compareByDescending<Entry> { it.date }.thenBy { it.id })
+        }.sortedByDescending { it.date }
     }
 }

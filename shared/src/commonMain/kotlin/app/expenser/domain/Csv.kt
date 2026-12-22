@@ -8,7 +8,7 @@ object Csv {
         val byId = categories.associateBy { it.id }
         val sb = StringBuilder()
         sb.append(header.joinToString(",")).append("\r\n")
-        entries.sortedWith(compareBy<Entry> { it.date }.thenBy { it.id }).forEach { e ->
+        entries.sortedWith(Entry.byDate).forEach { e ->
             val cat = byId[e.categoryId]
             val parent = cat?.parentId?.let { byId[it] }
             val top = parent ?: cat

@@ -3,6 +3,7 @@ package app.expenser.data
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.db.ExpenserDatabase
 import app.expenser.domain.Entry
+import app.expenser.domain.Favourite
 import app.expenser.domain.Kind
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Recurring
@@ -63,6 +64,8 @@ class BackupTest {
         )
         old.saveEntry(entry(1, 1234, "Épicerie, \"Métro\""), addReceipts = listOf(NewReceipt(id(50), photo)))
         old.saveEntry(entry(2)); old.deleteEntry(id(2))
+        old.saveEntry(entry(3), parts = listOf(entry(4), entry(5)))
+        old.putFavouriteFirst(Favourite(id(70), Kind.EXPENSE, groceries, null, "Milk"))
         old.saveRecurring(rent, LocalDate(2026, 12, 1))
         old.setBudget(old.categories.first().first { it.id == groceries }, 60000)
         old.putSetting(ExpenserRepository.OVERALL_BUDGET_KEY, "250000")
@@ -70,13 +73,15 @@ class BackupTest {
         val file = old.backup()
 
         val ledger = BackupFile.inspect(file)
-        assertEquals(1, ledger.entryCount)
+        assertEquals(4, ledger.entryCount)
         assertEquals(1, ledger.receiptCount)
 
         clock = 2_000_000L
         val new = repo()
         val result = BackupFile.restore(new, file, RestoreMode.MERGE)
-        assertEquals(RestoreResult(entries = 1, receipts = 1, missingReceipts = 0), result)
+        assertEquals(RestoreResult(entries = 4, receipts = 1, missingReceipts = 0), result)
+        assertEquals(3, new.purchase(id(5)).size)
+        assertEquals(old.favourites.first(), new.favourites.first())
         assertEquals(old.allEntriesOnce(), new.allEntriesOnce())
         assertEquals(rent, new.recurringById(rent.id))
         assertContentEquals(photo, new.receiptData(id(50)))
@@ -127,6 +132,7 @@ class BackupTest {
             good.copy(entries = good.entries.map { it.copy(kind = "gift") }),
             good.copy(entries = good.entries.map { it.copy(date = "2026-13-01") }),
             good.copy(entries = good.entries.map { it.copy(id = "../../x") }),
+            good.copy(entries = good.entries.map { it.copy(splitId = "x") }),
             good.copy(receipts = good.receipts.map { it.copy(id = "x") }),
         ).forEach { assertEquals(BackupProblem.UNREADABLE, problemOf(zipOf("ledger.json" to it.encode().toByteArray()))) }
 
@@ -165,11 +171,13 @@ class BackupTest {
     @Test fun aVersion1DatabaseIsMigratedWithItsData() = runBlocking {
         val file = File.createTempFile("expenser", ".db").apply { delete(); deleteOnExit() }
         val url = "jdbc:sqlite:${file.absolutePath}"
-        // The tables exactly as 0.2.0 created them: today's schema without the receipt table.
+        // The tables exactly as 0.2.0 created them: today's schema without what came later.
         JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
             val old = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
             old.seedIfNeeded(); old.saveEntry(entry(1, 4200))
             driver.execute(null, "DROP TABLE receipt", 0)
+            driver.execute(null, "DROP TABLE favourite", 0)
+            driver.execute(null, "ALTER TABLE entry DROP COLUMN split_id", 0)
             driver.execute(null, "PRAGMA user_version = 1", 0)
         }
         JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
@@ -177,6 +185,8 @@ class BackupTest {
             assertEquals(4200L, new.entry(id(1))?.amountCents)
             new.saveEntry(entry(1, 4300), addReceipts = listOf(NewReceipt(id(50), photo)))
             assertContentEquals(photo, new.receiptData(id(50)))
+            new.saveEntry(entry(1, 4300), parts = listOf(entry(2)))
+            assertEquals(2, new.purchase(id(2)).size)
         }
         assertTrue(file.delete())
     }

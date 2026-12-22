@@ -10,6 +10,8 @@ import app.expenser.domain.Recurring
 import app.expenser.db.ExpenserDatabase
 import app.expenser.domain.Category
 import app.expenser.domain.Entry
+import app.expenser.domain.Favourite
+import app.expenser.domain.Forecast
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Reminder
@@ -19,13 +21,17 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 import app.expenser.db.Category as CategoryRow
 import app.expenser.db.Entry as EntryRow
+import app.expenser.db.Favourite as FavouriteRow
 import app.expenser.db.Recurring as RecurringRow
 
 class ExpenserRepository(
@@ -46,40 +52,87 @@ class ExpenserRepository(
         q.entryById(id).executeAsOneOrNull()?.takeIf { !it.deleted }?.toDomain()
     }
 
-    /** Saves an entry together with the photos added to it and removed from it. */
+    fun entriesBetween(from: LocalDate, to: LocalDate): Flow<List<Entry>> =
+        q.entriesBetween(from.toString(), to.toString()).asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
+
+    suspend fun firstEntryDate(): LocalDate? = withContext(io) { q.firstEntryDate().executeAsOneOrNull()?.MIN?.let(LocalDate::parse) }
+
+    /**
+     * The whole purchase that entry [id] is part of, the main entry first. Just the entry itself when it is not
+     * split, or when its main entry is gone (deleted on another device before a backup was merged).
+     */
+    suspend fun purchase(id: String): List<Entry> {
+        val entry = entry(id) ?: return emptyList()
+        val all = entry.splitId?.let { withContext(io) { q.entriesOfSplit(it).executeAsList() } }.orEmpty().map { it.toDomain() }
+        val main = all.firstOrNull { it.id == entry.splitId } ?: return listOf(entry)
+        return listOf(main) + (all - main)
+    }
+
+    /**
+     * Saves an entry together with the photos added to it and removed from it. With [parts] it is a split purchase:
+     * [entry] is the main one, and parts saved before that are not in the list any more are deleted.
+     */
     suspend fun saveEntry(
         entry: Entry,
         addReceipts: List<NewReceipt> = emptyList(),
         removeReceipts: List<String> = emptyList(),
+        parts: List<Entry> = emptyList(),
     ) = withContext(io) {
         db.transaction {
             val t = now()
-            q.upsertEntry(
-                id = entry.id,
-                amount_cents = entry.amountCents,
-                kind = entry.kind.dbValue,
-                category_id = entry.categoryId,
-                description = entry.description.trim(),
-                date = entry.date.toString(),
-                recurring_id = entry.recurringId,
-                updated_at = t,
-                deleted = false,
-            )
+            q.softDeleteSplit(updatedAt = t, splitId = entry.id)
+            val splitId = entry.id.takeIf { parts.isNotEmpty() }
+            (listOf(entry) + parts).forEach { e ->
+                q.upsertEntry(
+                    id = e.id,
+                    amount_cents = e.amountCents,
+                    kind = e.kind.dbValue,
+                    category_id = e.categoryId,
+                    description = e.description.trim(),
+                    date = e.date.toString(),
+                    recurring_id = e.recurringId,
+                    updated_at = t,
+                    deleted = false,
+                    split_id = splitId,
+                )
+            }
             removeReceipts.forEach { q.softDeleteReceipt(empty = NO_DATA, updatedAt = t, id = it) }
             // Consecutive times keep the photos in the order they were added.
             addReceipts.forEachIndexed { i, r -> q.upsertReceipt(r.id, entry.id, r.data, t + i, false) }
         }
     }
 
-    /** Soft delete: keeps a tombstone so a future sync can propagate it. */
-    suspend fun deleteEntry(id: String) = withContext(io) {
-        q.softDeleteEntry(updatedAt = now(), id = id)
+    /** Soft delete: keeps a tombstone so a future sync can propagate it. A split purchase goes as a whole. */
+    suspend fun deleteEntry(id: String) {
+        val all = purchase(id)
+        withContext(io) {
+            val t = now()
+            if (all.size > 1) q.softDeleteSplit(updatedAt = t, splitId = all.first().id) else q.softDeleteEntry(updatedAt = t, id = id)
+        }
     }
 
     /** Undoes [deleteEntry]. */
     suspend fun restoreEntry(id: String) = withContext(io) {
-        q.undeleteEntry(updatedAt = now(), id = id)
+        db.transaction {
+            val row = q.entryById(id).executeAsOneOrNull() ?: return@transaction
+            val t = now()
+            q.undeleteEntry(updatedAt = t, id = id)
+            if (row.split_id != null) q.undeleteSplit(updatedAt = t, splitId = row.split_id, deletedAt = row.updated_at)
+        }
     }
+
+    // ---- Favourites ----
+
+    val favourites: Flow<List<Favourite>> =
+        q.allFavourites().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
+
+    /** Saves a favourite, new or not, in front of the others. */
+    suspend fun putFavouriteFirst(f: Favourite) = withContext(io) {
+        val first = q.allFavourites().executeAsList().minOfOrNull { it.sort_order } ?: 0
+        q.upsertFavourite(f.id, f.kind.dbValue, f.categoryId, f.amountCents, f.description.trim(), first - 1, now(), false)
+    }
+
+    suspend fun deleteFavourite(id: String) = withContext(io) { q.softDeleteFavourite(updatedAt = now(), id = id) }
 
     suspend fun descriptionSuggestions(categoryId: String, prefix: String): List<String> = withContext(io) {
         q.descriptionSuggestions(categoryId, prefix.trim()).executeAsList()
@@ -118,8 +171,6 @@ class ExpenserRepository(
         )
     }
 
-
-    // ---- Milestone 2 ----
 
     val allEntries: Flow<List<Entry>> =
         q.allEntries().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
@@ -180,6 +231,14 @@ class ExpenserRepository(
 
     suspend fun allEntriesOnce(): List<Entry> = withContext(io) { q.allEntries().executeAsList().map { it.toDomain() } }
 
+    /** What the month of [today] will probably come to. */
+    fun forecast(today: LocalDate): Flow<Forecast> {
+        val month = MonthKey.of(today)
+        return combine(
+            entriesBetween(month.plus(-Forecast.MONTHS_BACK).firstDay, month.lastDay), recurring, settingFlow(OVERALL_BUDGET_KEY),
+        ) { entries, rules, budget -> Forecast.of(today, entries, firstEntryDate(), rules, budget?.toLongOrNull()) }.flowOn(io)
+    }
+
     // ---- Reminders ----
 
     /** Budgets of [month] that are 80% used or more. */
@@ -190,6 +249,14 @@ class ExpenserRepository(
             overallCents = q.settingValue(OVERALL_BUDGET_KEY).executeAsOneOrNull()?.toLongOrNull(),
             month = month,
         )
+    }
+
+    /** The budgets that [change] pushes over 80% or over the limit. */
+    suspend fun budgetsCrossedBy(change: suspend () -> Unit): List<Reminder.Budget> {
+        val month = MonthKey.of(Clock.System.todayIn(TimeZone.currentSystemDefault()))
+        val before = budgetReminders(month)
+        change()
+        return Reminders.crossed(before, budgetReminders(month))
     }
 
     suspend fun upcomingReminders(today: LocalDate): List<Reminder.Upcoming> = withContext(io) {
@@ -267,6 +334,7 @@ class ExpenserRepository(
                 settings = q.settingRows().executeAsList().filter { it.key in BACKED_UP_SETTINGS && !it.deleted }
                     .map { SettingRecord(it.key, it.value_, it.updated_at) },
                 receipts = q.receiptRows().executeAsList().map { ReceiptRecord(it.id, it.entry_id, it.updated_at, it.deleted) },
+                favourites = q.favouriteRows().executeAsList().map { it.toRecord() },
             )
         }
     }
@@ -286,6 +354,7 @@ class ExpenserRepository(
                 q.clearEntries()
                 q.clearRecurring()
                 q.clearReceipts()
+                q.clearFavourites()
                 BACKED_UP_SETTINGS.forEach { key -> q.upsertSetting(newId(), key, "", 0) }
             }
             val categoryTimes = q.categoryRows().executeAsList().associate { it.id to it.toRecord().changedAt }
@@ -298,7 +367,9 @@ class ExpenserRepository(
             val entryTimes = q.entryRows().executeAsList().associate { it.id to it.updated_at }
             val entries = ledger.entries.filter { it.updatedAt isNewerThan entryTimes[it.id] }
             entries.forEach { e ->
-                q.upsertEntry(e.id, e.amountCents, e.kind, e.categoryId, e.description, e.date, e.recurringId, e.updatedAt, e.deleted)
+                q.upsertEntry(
+                    e.id, e.amountCents, e.kind, e.categoryId, e.description, e.date, e.recurringId, e.updatedAt, e.deleted, e.splitId,
+                )
             }
             val recurringTimes = q.recurringRows().executeAsList().associate { it.id to it.updated_at }
             ledger.recurring.filter { it.updatedAt isNewerThan recurringTimes[it.id] }.forEach { r ->
@@ -306,6 +377,10 @@ class ExpenserRepository(
                     r.id, r.amountCents, r.kind, r.categoryId, r.description, r.rule, r.startDate, r.endDate, r.paused,
                     r.updatedAt, r.deleted,
                 )
+            }
+            val favouriteTimes = q.favouriteRows().executeAsList().associate { it.id to it.updated_at }
+            ledger.favourites.filter { it.updatedAt isNewerThan favouriteTimes[it.id] }.forEach { f ->
+                q.upsertFavourite(f.id, f.kind, f.categoryId, f.amountCents, f.description, f.sortOrder, f.updatedAt, f.deleted)
             }
             val settingTimes = q.settingRows().executeAsList().associate { it.key to it.updated_at }
             ledger.settings.filter { it.key in BACKED_UP_SETTINGS && it.updatedAt isNewerThan settingTimes[it.key] }
@@ -384,14 +459,21 @@ private fun EntryRow.toDomain() = Entry(
     description = description,
     date = LocalDate.parse(date),
     recurringId = recurring_id,
+    splitId = split_id,
 )
+
+private fun FavouriteRow.toDomain() = Favourite(id, Kind.fromDb(kind), category_id, amount_cents, description, sort_order.toInt())
 
 private fun CategoryRow.toRecord() = CategoryRecord(
     id, name, parent_id, kind, colour, icon, sort_order, archived, monthly_budget_cents, updated_at, deleted,
 )
 
 private fun EntryRow.toRecord() = EntryRecord(
-    id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted,
+    id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted, split_id,
+)
+
+private fun FavouriteRow.toRecord() = FavouriteRecord(
+    id, kind, category_id, amount_cents, description, sort_order, updated_at, deleted,
 )
 
 private fun RecurringRow.toRecord() = RecurringRecord(

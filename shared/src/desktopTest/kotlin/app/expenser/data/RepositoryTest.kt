@@ -3,6 +3,8 @@ package app.expenser.data
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.db.ExpenserDatabase
 import app.expenser.domain.Entry
+import app.expenser.domain.EntryFilter
+import app.expenser.domain.Favourite
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
@@ -21,9 +23,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RepositoryTest {
-    private fun repo(): ExpenserRepository {
+    private fun repo(clock: () -> Long = { 100 }): ExpenserRepository {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), ExpenserDatabase.Schema)
-        return ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
+        return ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined, clock)
     }
 
     private val housing = Seed.idFor("housing")
@@ -113,5 +115,60 @@ class RepositoryTest {
         r.markReminded(over)
         assertEquals(emptyList(), r.notYetReminded(r.budgetReminders(december)))
         assertEquals(emptyList(), r.budgetReminders(MonthKey(2027, 1)))
+    }
+
+    private fun id(n: Int) = "00000000-0000-4000-9000-" + n.toString().padStart(12, '0')
+
+    private fun entry(n: Int, cents: Long, category: String = "groceries") =
+        Entry(id(n), cents, Kind.EXPENSE, Seed.idFor(category), "Costco", LocalDate(2026, 12, 10))
+
+    @Test fun aSplitPurchaseIsSavedOpenedAndDeletedAsAWhole() = runBlocking {
+        var clock = 100L
+        val r = repo { clock++ }
+        val parts = listOf(entry(2, 3000, "health"), entry(3, 2000, "shopping"))
+        r.saveEntry(entry(1, 5000), parts = parts)
+        assertEquals(10000, r.allEntriesOnce().sumOf { it.amountCents })
+        // Whichever part is opened, the main one comes first.
+        (1..3).forEach { assertEquals(listOf(id(1), id(2), id(3)), r.purchase(id(it)).map { e -> e.id }) }
+
+        r.saveEntry(entry(1, 7000), parts = parts.drop(1))
+        assertEquals(listOf(7000L, 2000L), r.purchase(id(3)).map { it.amountCents })
+        r.deleteEntry(id(3))
+        assertEquals(emptyList(), r.allEntriesOnce())
+        r.restoreEntry(id(3))
+        assertEquals(setOf(id(1), id(3)), r.allEntriesOnce().map { it.id }.toSet(), "the part removed earlier stays removed")
+
+        val filter = EntryFilter()
+        val shown = filter.apply(r.allEntriesOnce() + entry(9, 100).copy(date = LocalDate(2026, 12, 11)), emptyList()) { it.name }
+        assertEquals(listOf(id(9), id(1), id(3)), shown.map { it.id }, "the parts stay together")
+
+        r.saveEntry(entry(1, 9000))
+        assertEquals(listOf(entry(1, 9000)), r.allEntriesOnce())
+    }
+
+    @Test fun aPartWithoutItsMainEntryIsANormalEntry() = runBlocking {
+        val r = repo()
+        r.saveEntry(entry(1, 5000), parts = listOf(entry(2, 3000, "health")))
+        val ledger = r.exportLedger()
+        val other = repo()
+        other.importLedger(ledger.copy(entries = ledger.entries.filter { it.id == id(2) }), RestoreMode.MERGE)
+        assertEquals(listOf(id(2)), other.purchase(id(2)).map { it.id })
+        other.deleteEntry(id(2))
+        assertEquals(emptyList(), other.allEntriesOnce())
+        other.restoreEntry(id(2))
+        assertEquals(1, other.allEntriesOnce().size)
+    }
+
+    @Test fun theLastFavouriteAddedComesFirst() = runBlocking {
+        val r = repo()
+        val coffee = Favourite(id(1), Kind.EXPENSE, Seed.idFor("coffee"), 350, "Coffee")
+        val lunch = Favourite(id(2), Kind.EXPENSE, Seed.idFor("restaurants"), null, "")
+        r.putFavouriteFirst(coffee); r.putFavouriteFirst(lunch)
+        assertEquals(listOf(id(2), id(1)), r.favourites.first().map { it.id })
+        r.putFavouriteFirst(coffee)
+        assertEquals(listOf(id(1), id(2)), r.favourites.first().map { it.id })
+        assertEquals(null, r.favourites.first().last().amountCents)
+        r.deleteFavourite(id(1))
+        assertEquals(listOf(id(2)), r.favourites.first().map { it.id })
     }
 }

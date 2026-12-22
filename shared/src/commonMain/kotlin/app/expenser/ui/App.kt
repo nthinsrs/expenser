@@ -39,6 +39,8 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.data.UpdateChecker
 import app.expenser.data.UpdateResult
 import app.expenser.domain.Category
+import app.expenser.domain.Entry
+import app.expenser.domain.Favourite
 import app.expenser.domain.Kind
 import app.expenser.domain.Money
 import app.expenser.domain.MonthKey
@@ -50,10 +52,12 @@ import app.expenser.resources.budget_alert_near
 import app.expenser.resources.budget_alert_over
 import app.expenser.resources.budget_alert_over_private
 import app.expenser.resources.due_tomorrow
+import app.expenser.resources.entry_added
 import app.expenser.resources.entry_deleted
 import app.expenser.resources.overall_budget
 import app.expenser.resources.undo
 import kotlin.time.Clock
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -67,6 +71,8 @@ sealed interface Screen {
         val presetCategoryId: String? = null,
         val presetKind: Kind = Kind.EXPENSE,
         val copyOfId: String? = null,
+        /** Starts with what this favourite holds. */
+        val favourite: Favourite? = null,
     ) : Screen
     data object Trends : Screen
     data class Reports(val month: MonthKey) : Screen
@@ -125,6 +131,9 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 
 /** Re-lock after the app has been in the background this long. */
 private const val RELOCK_AFTER_MS = 30_000L
+
+/** Two taps on a favourite within this time are one. */
+private const val DOUBLE_TAP_MS = 700L
 
 /** The same while the user is in the camera or a file picker that the app opened. */
 private const val RELOCK_AFTER_PICKER_MS = 5 * 60_000L
@@ -233,6 +242,26 @@ private fun AppContent(
         }
     }
 
+    var lastAdded by remember { mutableStateOf(0L) }
+
+    fun addFavourite(f: Favourite) {
+        val cents = f.amountCents ?: return navigator.push(Screen.Edit(favourite = f))
+        // A double tap is not two purchases.
+        val time = nowMs()
+        if (time - lastAdded < DOUBLE_TAP_MS) return
+        lastAdded = time
+        scope.launch {
+            val entry = Entry(ExpenserRepository.newId(), cents, f.kind, f.categoryId, f.description, today())
+            val crossed = repository.budgetsCrossedBy { repository.saveEntry(entry) }
+            if (crossed.isNotEmpty()) repository.markReminded(crossed)
+            val name = f.description.ifBlank { repository.categories.first().firstOrNull { it.id == f.categoryId }?.let(nameOf).orEmpty() }
+            val lines = listOf(getString(Res.string.entry_added, name, Money.format(cents, language))) + crossed.map { budgetText(it, language, nameOf) }
+            snackbar.currentSnackbarData?.dismiss()
+            val answer = snackbar.showSnackbar(lines.joinToString("\n"), getString(Res.string.undo), duration = SnackbarDuration.Long)
+            if (answer == SnackbarResult.ActionPerformed) repository.deleteEntry(entry.id)
+        }
+    }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AnimatedContent(
             targetState = navigator.current,
@@ -251,6 +280,8 @@ private fun AppContent(
                     onMonthChange = { navigator.month = it },
                     onAdd = { navigator.push(Screen.Edit()) },
                     onOpenCategory = { navigator.push(Screen.CategoryDetail(it, navigator.month)) },
+                    onAddFavourite = ::addFavourite,
+                    onChangeFavourite = { navigator.push(Screen.Edit(favourite = it)) },
                     onSearch = { navigator.push(Screen.AllEntries) },
                     onTrends = { navigator.push(Screen.Trends) },
                     onSettings = { navigator.push(Screen.Settings()) },
@@ -265,6 +296,7 @@ private fun AppContent(
                     onDone = back,
                     presetKind = screen.presetKind,
                     copyOfId = screen.copyOfId,
+                    favourite = screen.favourite,
                     onDuplicate = { navigator.replace(Screen.Edit(copyOfId = it)) },
                     onDeleted = { offerUndo(it) },
                     onBudgetsCrossed = ::showBudgets,

@@ -42,7 +42,9 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
@@ -58,6 +60,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -71,9 +74,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -95,7 +100,9 @@ import app.expenser.resources.cancel
 import app.expenser.resources.close
 import app.expenser.resources.expense
 import app.expenser.resources.income_kind
+import app.expenser.resources.receipt
 import app.expenser.resources.save
+import app.expenser.resources.split_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -370,9 +377,9 @@ fun AmountText(cents: Long, kind: Kind) {
     )
 }
 
-/** One entry in a list. [marks] are small icons before the amount. */
+/** One entry in a list, with small icons before the amount for a receipt and for a split purchase. */
 @Composable
-fun EntryRow(entry: Entry, category: Category?, title: String, subtitle: String?, marks: @Composable () -> Unit, onClick: () -> Unit) {
+fun EntryRow(entry: Entry, category: Category?, title: String, subtitle: String?, hasReceipt: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (category != null) {
             CategoryBadge(category)
@@ -383,10 +390,15 @@ fun EntryRow(entry: Entry, category: Category?, title: String, subtitle: String?
             if (subtitle != null) Note(subtitle)
         }
         Spacer(Modifier.width(12.dp))
-        marks()
+        if (entry.splitId != null) RowMark(Icons.AutoMirrored.Rounded.CallSplit, stringResource(Res.string.split_title))
+        if (hasReceipt) RowMark(Icons.AutoMirrored.Rounded.ReceiptLong, stringResource(Res.string.receipt))
         AmountText(entry.amountCents, entry.kind)
     }
 }
+
+@Composable
+private fun RowMark(icon: ImageVector, description: String) =
+    Icon(icon, description, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** A figure with its name, for the few numbers that matter most. */
 @Composable
@@ -396,9 +408,10 @@ fun StatPill(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurface,
     emphasised: Boolean = false,
+    onClick: (() -> Unit)? = null,
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.clip(MaterialTheme.shapes.medium).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = MaterialTheme.shapes.medium,
         color = if (emphasised) color.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -473,6 +486,7 @@ fun FormDialog(
     canConfirm: Boolean = true,
     danger: Boolean = false,
     onConfirm: () -> Unit = {},
+    dismiss: String = stringResource(Res.string.cancel),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AlertDialog(
@@ -485,8 +499,32 @@ fun FormDialog(
                 TextButton(onClick = onConfirm, enabled = canConfirm, colors = colors) { Text(confirm) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } },
     )
+}
+
+/** A form that slides up over another one, for something that is part of it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FormSheet(title: String, onDismiss: () -> Unit, canSave: Boolean, onSave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp), content = content)
+            PrimaryButton(stringResource(Res.string.save), onSave, enabled = canSave)
+        }
+    }
+}
+
+/** An amount with its name at the start of the line. */
+@Composable
+fun TotalLine(label: String, amount: String, strong: Boolean = false) {
+    val style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, style = style, color = if (strong) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(amount, style = (if (strong) style else MaterialTheme.typography.titleMedium).merge(Tabular))
+    }
 }
 
 /** A full-screen message with an icon, used before the app itself can be shown. */

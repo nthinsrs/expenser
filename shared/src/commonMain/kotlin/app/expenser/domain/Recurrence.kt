@@ -100,3 +100,29 @@ object Recurrence {
         return occurrences(rule, start, end, horizon).firstOrNull { from.daysUntil(it) >= 0 }
     }
 }
+
+/** What the active recurring expenses cost. */
+data class RecurringTotals(val yearCents: Long, val count: Int) {
+    val monthCents: Long get() = (yearCents + 6) / 12
+
+    companion object {
+        /** Paused and ended ones cost nothing any more. */
+        fun of(recurring: List<Recurring>, today: LocalDate): RecurringTotals {
+            val active = recurring.filter { it.kind == Kind.EXPENSE && it.isActive(today) }
+            return RecurringTotals(active.sumOf { it.yearCents }, active.size)
+        }
+    }
+}
+
+fun Recurring.isActive(today: LocalDate): Boolean = !paused && Recurrence.nextOccurrence(this, today) != null
+
+/** The cost of a normal year, whatever the interval. */
+val Recurring.yearCents: Long
+    get() {
+        val perYear = when (rule.frequency) {
+            RecurrenceRule.Frequency.WEEKLY -> 52
+            RecurrenceRule.Frequency.MONTHLY -> 12
+            RecurrenceRule.Frequency.YEARLY -> 1
+        }
+        return (amountCents * perYear + rule.interval / 2) / rule.interval
+    }

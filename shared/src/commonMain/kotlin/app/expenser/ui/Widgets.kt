@@ -72,7 +72,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Decimal amount input; the text is parsed with Money.parseCents by the caller. */
 @Composable
-fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, supporting: String? = null) {
+fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, supporting: String? = null, isError: Boolean = false) {
     OutlinedTextField(
         value = value,
         onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' || it == ',' }.take(12)) },
@@ -83,6 +83,7 @@ fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifi
         textStyle = MaterialTheme.typography.bodyLarge.merge(Tabular),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         supportingText = supporting?.let { { Text(it) } },
+        isError = isError,
     )
 }
 

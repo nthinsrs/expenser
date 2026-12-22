@@ -24,7 +24,9 @@ CREATE TABLE entry (
     date TEXT NOT NULL,
     recurring_id TEXT,
     updated_at INTEGER NOT NULL,
-    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    -- The id of the main entry of a split purchase, on the main entry too. NULL for a normal entry.
+    split_id TEXT
 );
 
 CREATE INDEX entry_date ON entry(date);
@@ -63,6 +65,18 @@ CREATE TABLE receipt (
 
 CREATE INDEX receipt_entry ON receipt(entry_id);
 
+-- Entries to add again with one tap. Without an amount the form asks for it.
+CREATE TABLE favourite (
+    id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    category_id TEXT NOT NULL,
+    amount_cents INTEGER,
+    description TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
 -- Categories
 
 allCategories:
@@ -80,14 +94,28 @@ SELECT COUNT(*) FROM category;
 entriesBetween:
 SELECT * FROM entry
 WHERE deleted = 0 AND date >= :startDate AND date <= :endDate
-ORDER BY date DESC, updated_at DESC;
+ORDER BY date DESC, updated_at DESC, rowid;
 
 entryById:
 SELECT * FROM entry WHERE id = ?;
 
 upsertEntry:
-INSERT OR REPLACE INTO entry (id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO entry (id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted, split_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- In the order they were saved.
+entriesOfSplit:
+SELECT * FROM entry WHERE split_id = ? AND deleted = 0 ORDER BY rowid;
+
+firstEntryDate:
+SELECT MIN(date) FROM entry WHERE deleted = 0;
+
+softDeleteSplit:
+UPDATE entry SET deleted = 1, updated_at = :updatedAt WHERE split_id = :splitId AND deleted = 0;
+
+-- Only what was deleted together: parts removed earlier stay removed.
+undeleteSplit:
+UPDATE entry SET deleted = 0, updated_at = :updatedAt WHERE split_id = :splitId AND deleted = 1 AND updated_at = :deletedAt;
 
 softDeleteEntry:
 UPDATE entry SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
@@ -114,7 +142,7 @@ setCategorySortOrder:
 UPDATE category SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id;
 
 allEntries:
-SELECT * FROM entry WHERE deleted = 0 ORDER BY date DESC, updated_at DESC;
+SELECT * FROM entry WHERE deleted = 0 ORDER BY date DESC, updated_at DESC, rowid;
 
 -- Keeps tombstones: a generated occurrence the user deleted is never brought back.
 insertEntryIfAbsent:
@@ -136,6 +164,24 @@ UPDATE recurring SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
 
 undeleteEntry:
 UPDATE entry SET deleted = 0, updated_at = :updatedAt WHERE id = :id;
+
+-- Favourites
+
+allFavourites:
+SELECT * FROM favourite WHERE deleted = 0 ORDER BY sort_order, updated_at, id;
+
+upsertFavourite:
+INSERT OR REPLACE INTO favourite (id, kind, category_id, amount_cents, description, sort_order, updated_at, deleted)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeleteFavourite:
+UPDATE favourite SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+favouriteRows:
+SELECT * FROM favourite;
+
+clearFavourites:
+DELETE FROM favourite;
 
 -- Receipts
 
@@ -190,6 +236,7 @@ SELECT MAX(t) FROM (
     UNION ALL SELECT MAX(updated_at) AS t FROM entry
     UNION ALL SELECT MAX(updated_at) AS t FROM recurring
     UNION ALL SELECT MAX(updated_at) AS t FROM receipt
+    UNION ALL SELECT MAX(updated_at) AS t FROM favourite
     UNION ALL SELECT MAX(updated_at) AS t FROM setting WHERE key IN :settings
 );
 

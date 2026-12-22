@@ -31,8 +31,25 @@ data class Entry(
     val description: String,
     val date: LocalDate,
     val recurringId: String? = null,
+    /** The id of the main entry when a purchase is split over several categories, on the main entry too. */
+    val splitId: String? = null,
 ) {
     init {
         require(amountCents > 0) { "amountCents must be > 0" }
     }
+
+    companion object {
+        /** The oldest first, with the parts of a split purchase together and its main entry first. */
+        val byDate: Comparator<Entry> = compareBy<Entry> { it.date }.thenBy { it.splitId ?: it.id }.thenBy { it.id != it.splitId }.thenBy { it.id }
+    }
 }
+
+/** An entry to add again with one tap. Without an amount the form asks for it. */
+data class Favourite(
+    val id: String,
+    val kind: Kind,
+    val categoryId: String,
+    val amountCents: Long?,
+    val description: String,
+    val sortOrder: Int = 0,
+)

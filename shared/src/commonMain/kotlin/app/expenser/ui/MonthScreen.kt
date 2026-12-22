@@ -60,6 +60,8 @@ import app.expenser.data.BackupAdvice
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.BudgetStatus
 import app.expenser.domain.CategoryTotal
+import app.expenser.domain.Favourite
+import app.expenser.domain.Forecast
 import app.expenser.domain.Headline
 import app.expenser.domain.MonthAggregator
 import app.expenser.domain.MonthKey
@@ -90,6 +92,7 @@ import app.expenser.resources.trends
 import app.expenser.resources.update_banner
 import app.expenser.resources.update_download
 import app.expenser.resources.update_later
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.stringResource
@@ -104,6 +107,8 @@ fun MonthScreen(
     onMonthChange: (MonthKey) -> Unit,
     onAdd: () -> Unit,
     onOpenCategory: (String) -> Unit,
+    onAddFavourite: (Favourite) -> Unit = {},
+    onChangeFavourite: (Favourite) -> Unit = {},
     onSearch: () -> Unit = {},
     onTrends: () -> Unit = {},
     onSettings: () -> Unit = {},
@@ -168,7 +173,10 @@ fun MonthScreen(
             }
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
                 val pageMonth = anchor.plus(page - PAGE_ORIGIN)
-                MonthPage(repository, pageMonth, padding.calculateBottomPadding(), onOpenCategory, onTrends)
+                MonthPage(
+                    repository, pageMonth, pageMonth == anchor, padding.calculateBottomPadding(),
+                    onAddFavourite, onChangeFavourite, onOpenCategory, onTrends,
+                )
             }
         }
     }
@@ -208,7 +216,10 @@ private fun MonthSwitcher(
 private fun MonthPage(
     repository: ExpenserRepository,
     month: MonthKey,
+    isCurrent: Boolean,
     bottomInset: Dp,
+    onAddFavourite: (Favourite) -> Unit,
+    onChangeFavourite: (Favourite) -> Unit,
     onOpenCategory: (String) -> Unit,
     onTrends: () -> Unit,
 ) {
@@ -216,6 +227,10 @@ private fun MonthPage(
     val overall by repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY).collectAsState(initial = null)
     val entriesFlow = remember(month) { repository.entriesForMonth(month) }
     val entries by entriesFlow.collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
+    val day = today()
+    val forecast by remember(isCurrent, day) { if (isCurrent) repository.forecast(day) else flowOf(null) }.collectAsState(initial = null)
+    val favourites by remember(isCurrent) { if (isCurrent) repository.favourites else flowOf(emptyList()) }.collectAsState(initial = emptyList())
     val summary = remember(categories, entries) {
         entries?.let { MonthAggregator.summarize(categories, it) }
     }
@@ -227,7 +242,16 @@ private fun MonthPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (summary == null) return@LazyColumn
-        item("hero") { HeroCard(summary, overall?.toLongOrNull()?.takeIf { it > 0 }, onTrends) }
+        item("hero") { HeroCard(summary, overall?.toLongOrNull()?.takeIf { it > 0 }, forecast, onTrends) }
+        if (favourites.isNotEmpty()) {
+            item("favourites") {
+                FavouriteChips(
+                    favourites, categories, onAddFavourite, onChangeFavourite,
+                    onMoveToFront = { scope.launch { repository.putFavouriteFirst(it) } },
+                    onRemove = { scope.launch { repository.deleteFavourite(it.id) } },
+                )
+            }
+        }
         val visibleRows = summary.expenseRows
         if (visibleRows.isNotEmpty()) {
             item("categories") {
@@ -255,7 +279,7 @@ private fun MonthPage(
 }
 
 @Composable
-private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, onTrends: () -> Unit) {
+private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, forecast: Forecast?, onTrends: () -> Unit) {
     val slices = summary.expenseRows.filter { it.totalCents > 0 }
         .map { DonutSlice(it.category.id, it.totalCents, it.category.color) }
     SectionCard {
@@ -315,6 +339,7 @@ private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, onTrends:
                 }
             }
         }
+        if (forecast != null) ForecastPills(forecast)
         if (overallBudgetCents != null) {
             Spacer(Modifier.height(16.dp))
             Text(
