@@ -9,54 +9,40 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +65,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -97,19 +84,16 @@ import app.expenser.domain.Reminder
 import app.expenser.domain.Reminders
 import app.expenser.resources.Res
 import app.expenser.resources.back
+import app.expenser.resources.backspace
 import app.expenser.resources.category
-import app.expenser.resources.close
 import app.expenser.resources.delete
 import app.expenser.resources.description
 import app.expenser.resources.description_hint
 import app.expenser.resources.duplicate
 import app.expenser.resources.edit_entry
-import app.expenser.resources.expense
 import app.expenser.resources.general
-import app.expenser.resources.income_kind
 import app.expenser.resources.new_entry
 import app.expenser.resources.photo_failed
-import app.expenser.resources.save
 import app.expenser.resources.sum_preview
 import app.expenser.resources.today
 import app.expenser.resources.yesterday
@@ -121,7 +105,7 @@ import kotlinx.datetime.minus
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EntryScreen(
     repository: ExpenserRepository,
@@ -222,95 +206,55 @@ fun EntryScreen(
         onDispose { onKeys(null) }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(if (entryId == null) Res.string.new_entry else Res.string.edit_entry)) },
-                navigationIcon = {
-                    IconButton(onClick = onDone) { Icon(Icons.Rounded.Close, stringResource(Res.string.close)) }
-                },
-                actions = {
-                    if (entryId != null) {
-                        IconButton(onClick = { onDuplicate(entryId) }) {
-                            Icon(Icons.Rounded.ContentCopy, stringResource(Res.string.duplicate))
-                        }
-                        // No question first: the message that follows offers an undo.
-                        IconButton(onClick = {
-                            scope.launch {
-                                repository.deleteEntry(entryId)
-                                onDeleted(entryId)
-                                onDone()
-                            }
-                        }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
+    FormScreen(
+        title = stringResource(if (entryId == null) Res.string.new_entry else Res.string.edit_entry),
+        onClose = onDone,
+        canSave = canSave,
+        onSave = ::save,
+        snackbar = snackbar,
+        actions = {
+            if (entryId != null) {
+                IconButton(onClick = { onDuplicate(entryId) }) {
+                    Icon(Icons.Rounded.ContentCopy, stringResource(Res.string.duplicate))
+                }
+                // No question first: the message that follows offers an undo.
+                IconButton(onClick = {
+                    scope.launch {
+                        repository.deleteEntry(entryId)
+                        onDeleted(entryId)
+                        onDone()
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            )
+                }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
+            }
         },
-        snackbarHost = { SnackbarHost(snackbar, Modifier.imePadding()) },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).navigationBarsPadding().imePadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(
-                Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(Kind.EXPENSE to Res.string.expense, Kind.INCOME to Res.string.income_kind).forEachIndexed { i, (k, label) ->
-                        SegmentedButton(
-                            selected = kind == k,
-                            onClick = {
-                                if (kind != k) {
-                                    kind = k
-                                    categoryId = null
-                                    openParentId = null
-                                }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        ) { Text(stringResource(label)) }
-                    }
-                }
-
-                AmountDisplay(expression, amount, kind)
-
-                CategoryPicker(
-                    categories = pickableCategories(categories, kind),
-                    selectedId = categoryId,
-                    openParentId = openParentId,
-                    onOpenParent = { openParentId = it },
-                    onSelect = { categoryId = it },
+        aboveSave = { beside ->
+            // The calculator keypad steps aside while the text keyboard is up.
+            AnimatedVisibility(!imeVisible(), if (beside) Modifier.weight(1f) else Modifier) {
+                CalculatorKeypad(
+                    onKey = { expression = Keypad.press(expression, it) },
+                    onBackspace = { expression = Keypad.backspace(expression) },
+                    onClear = { expression = "" },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    fill = beside,
                 )
-
-                DescriptionField(repository, categoryId, description) { description = it }
-
-                DateRow(date, onPick = { date = it }, onOpenPicker = { showDatePicker = true })
-                ReceiptStrip(repository, receipts) { scope.launch { snackbar.showSnackbar(getString(Res.string.photo_failed)) } }
-                Spacer(Modifier.height(4.dp))
             }
+        },
+    ) {
+        KindChoice(kind) { kind = it; categoryId = null; openParentId = null }
+        AmountDisplay(expression, amount, kind)
 
-            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                // The calculator keypad steps aside while the text keyboard is up.
-                AnimatedVisibility(!imeVisible()) {
-                    Column {
-                        CalculatorKeypad(
-                            onKey = { expression = Keypad.press(expression, it) },
-                            onBackspace = { expression = Keypad.backspace(expression) },
-                            onClear = { expression = "" },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-                }
-                Button(
-                    onClick = ::save,
-                    enabled = canSave,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) { Text(stringResource(Res.string.save), style = MaterialTheme.typography.titleMedium) }
-            }
-        }
+        CategoryPicker(
+            categories = pickableCategories(categories, kind),
+            selectedId = categoryId,
+            openParentId = openParentId,
+            onOpenParent = { openParentId = it },
+            onSelect = { categoryId = it },
+        )
+
+        DescriptionField(repository, categoryId, description) { description = it }
+
+        DateRow(date, onPick = { date = it }, onOpenPicker = { showDatePicker = true })
+        ReceiptStrip(repository, receipts) { scope.launch { snackbar.showSnackbar(getString(Res.string.photo_failed)) } }
     }
 
     if (showDatePicker) PickDateDialog(date, onPick = { date = it }) { showDatePicker = false }
@@ -326,13 +270,10 @@ private fun AmountDisplay(expression: String, amount: Long?, kind: Kind) {
             hasOperator -> expression
             else -> amount?.let { if (expression.endsWith(".")) null else money(it) } ?: expression
         }
-        Text(
+        FitText(
             shown,
-            style = MaterialTheme.typography.displaySmall.merge(Tabular),
-            color = if (expression.isEmpty()) MaterialTheme.colorScheme.outline else accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+            MaterialTheme.typography.displaySmall.merge(Tabular),
+            if (expression.isEmpty()) MaterialTheme.colorScheme.outline else accent,
         )
         AnimatedVisibility(hasOperator) {
             Text(
@@ -344,7 +285,6 @@ private fun AmountDisplay(expression: String, amount: Long?, kind: Kind) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CategoryPicker(
     categories: List<Category>,
@@ -360,13 +300,9 @@ internal fun CategoryPicker(
                 IconButton(onClick = { onOpenParent(null) }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back))
                 }
-                Text(parent.displayName(), style = MaterialTheme.typography.titleMedium)
+                FieldLabel(parent.displayName())
             } else {
-                Text(
-                    stringResource(Res.string.category),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                FieldLabel(stringResource(Res.string.category))
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -382,27 +318,30 @@ internal fun CategoryPicker(
                 listOf(p to stringResource(Res.string.general)) +
                     categories.filter { it.parentId == levelParentId }.map { it to null }
             }
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                maxItemsInEachRow = 4,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items.forEach { (c, labelOverride) ->
-                    val hasChildren = levelParentId == null && categories.any { it.parentId == c.id }
-                    val selectedChild = categories.firstOrNull { it.id == selectedId }?.parentId == c.id
-                    CategoryTile(
-                        category = c,
-                        label = labelOverride ?: c.displayName(),
-                        selected = c.id == selectedId || (levelParentId == null && selectedChild),
-                        showMore = hasChildren,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (hasChildren) onOpenParent(c.id) else onSelect(c.id)
+            BoxWithConstraints {
+                // As many tiles in a row as fit, larger text counted; every row uses the same width.
+                val tile = 76.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+                val columns = ((maxWidth + 8.dp) / (tile + 8.dp)).toInt().coerceIn(3, 8)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items.chunked(columns).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { (c, labelOverride) ->
+                                val hasChildren = levelParentId == null && categories.any { it.parentId == c.id }
+                                val selectedChild = categories.firstOrNull { it.id == selectedId }?.parentId == c.id
+                                CategoryTile(
+                                    category = c,
+                                    label = labelOverride ?: c.displayName(),
+                                    selected = c.id == selectedId || (levelParentId == null && selectedChild),
+                                    showMore = hasChildren,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    if (hasChildren) onOpenParent(c.id) else onSelect(c.id)
+                                }
+                            }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
-                // Keep the last row aligned to the 4-column grid.
-                repeat((4 - items.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -514,7 +453,14 @@ private fun DateRow(date: LocalDate, onPick: (LocalDate) -> Unit, onOpenPicker: 
 }
 
 @Composable
-private fun CalculatorKeypad(onKey: (Char) -> Unit, onBackspace: () -> Unit, onClear: () -> Unit) {
+private fun CalculatorKeypad(
+    onKey: (Char) -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Shares the height there is among the rows. */
+    fill: Boolean = false,
+) {
     val decimal = if (currentLanguage() == "fr") "," else "."
     val rows = listOf(
         listOf("7", "8", "9", Calculator.DIVIDE.toString()),
@@ -522,9 +468,9 @@ private fun CalculatorKeypad(onKey: (Char) -> Unit, onBackspace: () -> Unit, onC
         listOf("1", "2", "3", Calculator.MINUS.toString()),
         listOf(decimal, "0", "⌫", Calculator.PLUS.toString()),
     )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(if (fill) Modifier.weight(1f) else Modifier.height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { key ->
                     val isOperator = key.length == 1 && key[0] in Calculator.operators
                     KeypadKey(
@@ -540,7 +486,7 @@ private fun CalculatorKeypad(onKey: (Char) -> Unit, onBackspace: () -> Unit, onC
                         onLongClick = if (key == "⌫") onClear else null,
                     ) {
                         if (key == "⌫") {
-                            Icon(Icons.AutoMirrored.Rounded.Backspace, null)
+                            Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(Res.string.backspace))
                         } else {
                             Text(key, style = MaterialTheme.typography.titleLarge.merge(Tabular))
                         }
@@ -560,14 +506,10 @@ private fun KeypadKey(
     onLongClick: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
-    Surface(modifier = modifier.height(48.dp), shape = MaterialTheme.shapes.medium, color = container) {
+    Surface(modifier = modifier.fillMaxHeight(), shape = MaterialTheme.shapes.medium, color = container) {
         Box(
-            Modifier.fillMaxSize().combinedClickableCompat(onClick, onLongClick),
+            Modifier.fillMaxSize().combinedClickable(onClick = onClick, onLongClick = onLongClick),
             contentAlignment = Alignment.Center,
         ) { content() }
     }
 }
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier =
-    this.combinedClickable(onClick = onClick, onLongClick = onLongClick)

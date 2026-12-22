@@ -9,12 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -36,8 +34,6 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Subscriptions
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.expenser.domain.BudgetStatus
 import app.expenser.domain.Category
+import app.expenser.domain.Kind
 import app.expenser.domain.Money
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Tone
@@ -150,7 +147,7 @@ fun categoryIcon(key: String): ImageVector = when (key) {
 val Category.color: Color get() = Color(colour)
 
 @Composable
-fun CategoryBadge(category: Category, size: Dp = 44.dp, selected: Boolean = false) {
+fun CategoryBadge(category: Category, size: Dp = RowIcon, selected: Boolean = false) {
     val c = category.color
     Box(
         modifier = Modifier
@@ -181,18 +178,6 @@ fun formatDate(date: LocalDate): String {
     if (currentLanguage() != "fr") return "$m ${date.day}, ${date.year}"
     val day = if (date.day == 1) "1er" else date.day.toString()
     return "$day $m ${date.year}"
-}
-
-/** A large rounded card used for every section. */
-@Composable
-fun SectionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Column(Modifier.padding(20.dp), content = content)
-    }
 }
 
 data class DonutSlice(val key: String, val value: Long, val color: Color)
@@ -240,7 +225,6 @@ fun Donut(
     }
 }
 
-
 @Composable
 fun BudgetBar(status: BudgetStatus, modifier: Modifier = Modifier) {
     val toneColor = status.tone.color(MaterialTheme.colorScheme.primary)
@@ -278,7 +262,7 @@ fun BudgetBar(status: BudgetStatus, modifier: Modifier = Modifier) {
 }
 
 /** Categories that can be chosen for a new entry: right kind, not archived, parent not archived. */
-fun pickableCategories(all: List<Category>, kind: app.expenser.domain.Kind): List<Category> {
+fun pickableCategories(all: List<Category>, kind: Kind): List<Category> {
     val byId = all.associateBy { it.id }
     return all.filter { c ->
         c.kind == kind && !c.archived && (c.parentId == null || byId[c.parentId]?.archived == false)

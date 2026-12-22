@@ -287,4 +287,9 @@
     <string name="remind_recurring_hint">La veille de leur ajout.</string>
     <string name="notifications_blocked">Les notifications d’Expenser sont désactivées dans les réglages du système.</string>
     <string name="due_tomorrow">Demain : %1$s</string>
+    <string name="less">Moins</string>
+    <string name="more">Plus</string>
+    <string name="backspace">Effacer le dernier caractère</string>
+    <string name="no_end_date">Sans date de fin</string>
+    <string name="remove_budget">Retirer le budget</string>
 </resources>

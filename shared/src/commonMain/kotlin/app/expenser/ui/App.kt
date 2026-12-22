@@ -43,6 +43,7 @@ import app.expenser.domain.Kind
 import app.expenser.domain.Money
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Reminder
+import app.expenser.domain.Trends
 import app.expenser.domain.UpdateInfo
 import app.expenser.resources.Res
 import app.expenser.resources.budget_alert_near

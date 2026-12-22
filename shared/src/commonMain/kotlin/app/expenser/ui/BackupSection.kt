@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Description
@@ -19,7 +16,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -70,7 +66,6 @@ import app.expenser.resources.backup_locked_title
 import app.expenser.resources.backup_never
 import app.expenser.resources.backup_open
 import app.expenser.resources.backup_password
-import app.expenser.resources.cancel
 import app.expenser.resources.data_section
 import app.expenser.resources.entries_count
 import app.expenser.resources.files_not_encrypted
@@ -246,8 +241,8 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
         }
     }
 
-    SectionCard(Modifier.widthIn(max = 640.dp)) {
-        SectionLabel(stringResource(Res.string.data_section))
+    SectionCard {
+        SectionTitle(stringResource(Res.string.data_section))
         NavRow(
             stringResource(Res.string.reports),
             subtitle = stringResource(Res.string.reports_hint),
@@ -316,11 +311,7 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
             )
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(if (hasPassword) Res.string.files_reports_not_encrypted else Res.string.files_not_encrypted),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Note(stringResource(if (hasPassword) Res.string.files_reports_not_encrypted else Res.string.files_not_encrypted))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
     }
 
@@ -362,18 +353,13 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
         }
     }
     if (confirmUndo) {
-        AlertDialog(
-            onDismissRequest = { confirmUndo = false },
-            title = { Text(stringResource(Res.string.undo_restore_title)) },
-            text = { Text(stringResource(Res.string.undo_restore_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmUndo = false
-                    run { undo() }
-                }) { Text(stringResource(Res.string.undo_restore)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmUndo = false }) { Text(stringResource(Res.string.cancel)) } },
-        )
+        ConfirmDialog(
+            stringResource(Res.string.undo_restore_title), stringResource(Res.string.undo_restore_body), stringResource(Res.string.undo_restore),
+            onDismiss = { confirmUndo = false },
+        ) {
+            confirmUndo = false
+            run { undo() }
+        }
     }
 }
 
@@ -388,93 +374,68 @@ private fun PasswordDialog(isSet: Boolean, onDismiss: () -> Unit, onRemove: () -
     val ready = first.length >= MIN_PASSWORD && first == second
     // From the first character that is different, so the message does not show while typing.
     val differs = !first.startsWith(second)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (isSet) Res.string.password_change else Res.string.password_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(Res.string.password_body))
-                Spacer(Modifier.height(16.dp))
-                PasswordField(first, { first = it }, stringResource(Res.string.password), supporting = stringResource(Res.string.password_short))
-                Spacer(Modifier.height(8.dp))
-                PasswordField(
-                    second, { second = it }, stringResource(Res.string.password_repeat),
-                    error = if (differs) stringResource(Res.string.password_mismatch) else null,
-                    onDone = { if (ready) onSet(first) },
-                )
-                if (isSet) TextButton(onClick = onRemove) { Text(stringResource(Res.string.password_remove)) }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSet(first) }, enabled = ready) { Text(stringResource(Res.string.save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
-    )
+    FormDialog(stringResource(if (isSet) Res.string.password_change else Res.string.password_title), stringResource(Res.string.save), onDismiss, canConfirm = ready, onConfirm = { onSet(first) }) {
+        Text(stringResource(Res.string.password_body))
+        Spacer(Modifier.height(16.dp))
+        PasswordField(first, { first = it }, stringResource(Res.string.password), supporting = stringResource(Res.string.password_short))
+        Spacer(Modifier.height(8.dp))
+        PasswordField(
+            second, { second = it }, stringResource(Res.string.password_repeat),
+            error = if (differs) stringResource(Res.string.password_mismatch) else null,
+            onDone = { if (ready) onSet(first) },
+        )
+        if (isSet) TextButton(onClick = onRemove) { Text(stringResource(Res.string.password_remove)) }
+    }
 }
 
 @Composable
 private fun UnlockDialog(tried: Boolean, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
     var password by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.backup_locked_title)) },
-        text = {
-            PasswordField(
-                password, { password = it }, stringResource(Res.string.password),
-                error = if (tried && password.isEmpty()) stringResource(Res.string.password_wrong) else null,
-                onDone = { if (password.isNotEmpty()) onOpen(password) },
-            )
-        },
-        confirmButton = { TextButton(onClick = { onOpen(password) }, enabled = password.isNotEmpty()) { Text(stringResource(Res.string.backup_open)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
-    )
+    FormDialog(
+        stringResource(Res.string.backup_locked_title), stringResource(Res.string.backup_open), onDismiss,
+        canConfirm = password.isNotEmpty(), onConfirm = { onOpen(password) },
+    ) {
+        PasswordField(
+            password, { password = it }, stringResource(Res.string.password),
+            error = if (tried && password.isEmpty()) stringResource(Res.string.password_wrong) else null,
+            onDone = { if (password.isNotEmpty()) onOpen(password) },
+        )
+    }
 }
 
 @Composable
 private fun PlaceDialog(isOn: Boolean, onDismiss: () -> Unit, onFolder: () -> Unit, onFile: () -> Unit, onTurnOff: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.auto_title)) },
-        text = {
-            Column {
-                NavRow(
-                    stringResource(Res.string.auto_file), stringResource(Res.string.auto_file_hint),
-                    leading = { SettingIcon(Icons.Rounded.CloudUpload) }, onClick = onFile,
-                )
-                NavRow(
-                    stringResource(Res.string.auto_folder), stringResource(Res.string.auto_folder_hint),
-                    leading = { SettingIcon(Icons.Rounded.Folder) }, onClick = onFolder,
-                )
-            }
-        },
-        confirmButton = { if (isOn) TextButton(onClick = onTurnOff) { Text(stringResource(Res.string.auto_turn_off)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
-    )
+    FormDialog(stringResource(Res.string.auto_title), confirm = if (isOn) stringResource(Res.string.auto_turn_off) else null, onDismiss, onConfirm = onTurnOff) {
+        NavRow(
+            stringResource(Res.string.auto_file), stringResource(Res.string.auto_file_hint),
+            leading = { SettingIcon(Icons.Rounded.CloudUpload) }, onClick = onFile,
+        )
+        NavRow(
+            stringResource(Res.string.auto_folder), stringResource(Res.string.auto_folder_hint),
+            leading = { SettingIcon(Icons.Rounded.Folder) }, onClick = onFolder,
+        )
+    }
 }
 
 @Composable
 private fun RestoreDialog(ledger: Ledger, onDismiss: () -> Unit, onRestore: (RestoreMode) -> Unit) {
     var mode by remember { mutableStateOf(RestoreMode.MERGE) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.restore_title)) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                Text(stringResource(Res.string.restore_from, formatDate(dateOf(ledger.writtenAt))))
-                Text("• " + pluralStringResource(Res.plurals.entries_count, ledger.entryCount, ledger.entryCount.toString()))
-                if (ledger.receiptCount > 0) {
-                    Text("• " + pluralStringResource(Res.plurals.photos_count, ledger.receiptCount, ledger.receiptCount.toString()))
-                }
-                Spacer(Modifier.height(16.dp))
-                ModeRow(mode == RestoreMode.MERGE, stringResource(Res.string.restore_merge), stringResource(Res.string.restore_merge_hint)) {
-                    mode = RestoreMode.MERGE
-                }
-                ModeRow(mode == RestoreMode.REPLACE, stringResource(Res.string.restore_replace), stringResource(Res.string.restore_replace_hint)) {
-                    mode = RestoreMode.REPLACE
-                }
+    FormDialog(stringResource(Res.string.restore_title), stringResource(Res.string.restore_confirm), onDismiss, onConfirm = { onRestore(mode) }) {
+        Text(stringResource(Res.string.restore_from, formatDate(dateOf(ledger.writtenAt))))
+        Text("• " + pluralStringResource(Res.plurals.entries_count, ledger.entryCount, ledger.entryCount.toString()))
+        if (ledger.receiptCount > 0) {
+            Text("• " + pluralStringResource(Res.plurals.photos_count, ledger.receiptCount, ledger.receiptCount.toString()))
+        }
+        Spacer(Modifier.height(16.dp))
+        Column(Modifier.selectableGroup()) {
+            ModeRow(mode == RestoreMode.MERGE, stringResource(Res.string.restore_merge), stringResource(Res.string.restore_merge_hint)) {
+                mode = RestoreMode.MERGE
             }
-        },
-        confirmButton = { TextButton(onClick = { onRestore(mode) }) { Text(stringResource(Res.string.restore_confirm)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
-    )
+            ModeRow(mode == RestoreMode.REPLACE, stringResource(Res.string.restore_replace), stringResource(Res.string.restore_replace_hint)) {
+                mode = RestoreMode.REPLACE
+            }
+        }
+    }
 }
 
 @Composable
@@ -486,7 +447,7 @@ private fun ModeRow(selected: Boolean, title: String, hint: String, onClick: () 
         RadioButton(selected, onClick = null, modifier = Modifier.padding(end = 16.dp))
         Column {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text(hint, style = MaterialTheme.typography.bodySmall)
+            Note(hint)
         }
     }
 }

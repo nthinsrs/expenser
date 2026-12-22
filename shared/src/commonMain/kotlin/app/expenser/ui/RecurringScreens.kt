@@ -1,41 +1,16 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Keypad
@@ -60,7 +34,6 @@ import app.expenser.domain.RecurrenceRule.Frequency
 import app.expenser.domain.Recurring
 import app.expenser.resources.Res
 import app.expenser.resources.amount
-import app.expenser.resources.cancel
 import app.expenser.resources.delete
 import app.expenser.resources.delete_recurring_body
 import app.expenser.resources.delete_recurring_title
@@ -71,19 +44,19 @@ import app.expenser.resources.ended
 import app.expenser.resources.every_n_months
 import app.expenser.resources.every_n_weeks
 import app.expenser.resources.every_n_years
-import app.expenser.resources.expense
-import app.expenser.resources.income_kind
 import app.expenser.resources.interval
+import app.expenser.resources.less
 import app.expenser.resources.monthly
 import app.expenser.resources.monthly_short
+import app.expenser.resources.more
 import app.expenser.resources.never
 import app.expenser.resources.new_recurring
 import app.expenser.resources.next_on
+import app.expenser.resources.no_end_date
 import app.expenser.resources.no_recurring
 import app.expenser.resources.paused
 import app.expenser.resources.recurring_entries
 import app.expenser.resources.repeats
-import app.expenser.resources.save
 import app.expenser.resources.start_date
 import app.expenser.resources.weekly
 import app.expenser.resources.weekly_short
@@ -114,53 +87,30 @@ fun RecurringListScreen(repository: ExpenserRepository, onBack: () -> Unit, onEd
     val categories by repository.categories.collectAsState(initial = emptyList())
     val byId = categories.associateBy { it.id }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = { BackTopBar(stringResource(Res.string.recurring_entries), onBack) },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { onEdit(null) },
-                shape = RoundedCornerShape(24.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) { Icon(Icons.Rounded.Add, stringResource(Res.string.new_recurring)) }
-        },
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 4.dp, 16.dp, padding.calculateBottomPadding() + 96.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val items = list ?: return@LazyColumn
-            item {
-                SectionCard(Modifier.widthIn(max = 640.dp)) {
-                    if (items.isEmpty()) {
-                        Text(stringResource(Res.string.no_recurring), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    items.forEachIndexed { i, r ->
-                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        val cat = byId[r.categoryId]
-                        NavRow(
-                            title = r.description.ifBlank { cat?.displayName() ?: "" },
-                            subtitle = ruleLabel(r.rule) + " · " + nextLabel(r.rule, r.startDate, r.endDate, r.paused),
-                            leading = { cat?.let { CategoryBadge(it, size = 40.dp) } },
-                            trailing = {
-                                Text(
-                                    (if (r.kind == Kind.INCOME) "+" else "") + money(r.amountCents),
-                                    style = MaterialTheme.typography.titleMedium.merge(Tabular),
-                                    color = if (r.kind == Kind.INCOME) LocalStatusColors.current.positive else MaterialTheme.colorScheme.onSurface,
-                                )
-                            },
-                            onClick = { onEdit(r.id) },
-                        )
-                    }
+    ListScreen(
+        stringResource(Res.string.recurring_entries), onBack,
+        addLabel = stringResource(Res.string.new_recurring), onAdd = { onEdit(null) },
+    ) {
+        val items = list ?: return@ListScreen
+        item("list") {
+            SectionCard {
+                if (items.isEmpty()) EmptyText(stringResource(Res.string.no_recurring))
+                items.forEachIndexed { i, r ->
+                    if (i > 0) Divider()
+                    val cat = byId[r.categoryId]
+                    NavRow(
+                        title = r.description.ifBlank { cat?.displayName() ?: "" },
+                        subtitle = ruleLabel(r.rule) + " · " + nextLabel(r.rule, r.startDate, r.endDate, r.paused),
+                        leading = { cat?.let { CategoryBadge(it) } },
+                        trailing = { AmountText(r.amountCents, r.kind) },
+                        onClick = { onEdit(r.id) },
+                    )
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -176,7 +126,6 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
     var start by remember { mutableStateOf(today()) }
     var end by remember { mutableStateOf<LocalDate?>(null) }
     var paused by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf<String?>(null) } // "start" or "end"
     var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(recurringId) {
@@ -220,117 +169,67 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
         onDone()
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            BackTopBar(stringResource(if (recurringId == null) Res.string.new_recurring else Res.string.edit_recurring), onDone) {
-                if (recurringId != null) {
-                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
-                }
+    FormScreen(
+        title = stringResource(if (recurringId == null) Res.string.new_recurring else Res.string.edit_recurring),
+        onClose = onDone,
+        canSave = canSave,
+        onSave = { save() },
+        actions = {
+            if (recurringId != null) {
+                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
             }
         },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(
-                Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(Kind.EXPENSE to Res.string.expense, Kind.INCOME to Res.string.income_kind).forEachIndexed { i, (k, label) ->
-                        SegmentedButton(
-                            selected = kind == k,
-                            onClick = { if (kind != k) { kind = k; categoryId = null; openParentId = null } },
-                            shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        ) { Text(stringResource(label)) }
-                    }
-                }
-                AmountField(amount, { amount = it }, stringResource(Res.string.amount))
-                CategoryPicker(
-                    categories = pickableCategories(categories, kind),
-                    selectedId = categoryId,
-                    openParentId = openParentId,
-                    onOpenParent = { openParentId = it },
-                    onSelect = { categoryId = it },
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it.take(80) },
-                    label = { Text(stringResource(Res.string.description)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                )
+    ) {
+        KindChoice(kind) { kind = it; categoryId = null; openParentId = null }
+        AmountField(amount, { amount = it }, stringResource(Res.string.amount))
+        CategoryPicker(
+            categories = pickableCategories(categories, kind),
+            selectedId = categoryId,
+            openParentId = openParentId,
+            onOpenParent = { openParentId = it },
+            onSelect = { categoryId = it },
+        )
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it.take(80) },
+            label = { Text(stringResource(Res.string.description)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+        )
 
-                Text(stringResource(Res.string.repeats), style = MaterialTheme.typography.titleSmall)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(Frequency.WEEKLY to Res.string.weekly_short, Frequency.MONTHLY to Res.string.monthly_short, Frequency.YEARLY to Res.string.yearly_short)
-                        .forEachIndexed { i, (f, label) ->
-                            SegmentedButton(selected = frequency == f, onClick = { frequency = f }, shape = SegmentedButtonDefaults.itemShape(i, 3)) {
-                                Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.interval), modifier = Modifier.weight(1f))
-                    IconButton(onClick = { if (interval > 1) interval-- }, enabled = interval > 1) { Icon(Icons.Rounded.Remove, null) }
-                    Text(interval.toString(), style = MaterialTheme.typography.titleMedium.merge(Tabular))
-                    IconButton(onClick = { if (interval < 52) interval++ }) { Icon(Icons.Rounded.Add, null) }
-                }
-                val rule = RecurrenceRule(frequency, interval)
-                Text(
-                    // At an interval of 1 the selected button already says how often.
-                    listOfNotNull(if (interval > 1) ruleLabel(rule) else null, nextLabel(rule, start, end, paused)).joinToString(" · "),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.start_date), modifier = Modifier.width(72.dp))
-                    AssistChip(onClick = { picking = "start" }, label = { Text(formatDate(start)) }, leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.end_date), modifier = Modifier.width(72.dp))
-                    AssistChip(
-                        onClick = { picking = "end" },
-                        label = { Text(end?.let { formatDate(it) } ?: stringResource(Res.string.never)) },
-                        leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) },
-                    )
-                    if (end != null) TextButton(onClick = { end = null }) { Text(stringResource(Res.string.never)) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.paused), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Switch(checked = paused, onCheckedChange = { paused = it })
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            Button(
-                onClick = { save() },
-                enabled = canSave,
-                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).height(52.dp),
-                shape = MaterialTheme.shapes.medium,
-            ) { Text(stringResource(Res.string.save), style = MaterialTheme.typography.titleMedium) }
+        FieldLabel(stringResource(Res.string.repeats))
+        Choice(
+            listOf(Frequency.WEEKLY to Res.string.weekly_short, Frequency.MONTHLY to Res.string.monthly_short, Frequency.YEARLY to Res.string.yearly_short),
+            frequency,
+        ) { frequency = it }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.interval), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = { if (interval > 1) interval-- }, enabled = interval > 1) { Icon(Icons.Rounded.Remove, stringResource(Res.string.less)) }
+            Text(interval.toString(), style = MaterialTheme.typography.titleMedium.merge(Tabular))
+            IconButton(onClick = { if (interval < 52) interval++ }) { Icon(Icons.Rounded.Add, stringResource(Res.string.more)) }
         }
-    }
+        val rule = RecurrenceRule(frequency, interval)
+        Note(
+            // At an interval of 1 the selected button already says how often.
+            listOfNotNull(if (interval > 1) ruleLabel(rule) else null, nextLabel(rule, start, end, paused)).joinToString(" · "),
+        )
 
-    picking?.let { which ->
-        val initial = if (which == "start") start else end ?: start
-        PickDateDialog(initial, onPick = { if (which == "start") start = it else end = it }) { picking = null }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DateField(stringResource(Res.string.start_date), start, Modifier.weight(1f)) { start = it }
+            DateField(stringResource(Res.string.end_date), end, Modifier.weight(1f), none = stringResource(Res.string.never)) { end = it }
+        }
+        if (end != null) TextButton(onClick = { end = null }) { Text(stringResource(Res.string.no_end_date)) }
+        SwitchRow(stringResource(Res.string.paused), paused) { paused = it }
     }
 
     if (confirmDelete && recurringId != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(Res.string.delete_recurring_title)) },
-            text = { Text(stringResource(Res.string.delete_recurring_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    scope.launch { repository.deleteRecurring(recurringId); onDone() }
-                }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.cancel)) } },
-        )
+        ConfirmDialog(
+            stringResource(Res.string.delete_recurring_title), stringResource(Res.string.delete_recurring_body), stringResource(Res.string.delete),
+            onDismiss = { confirmDelete = false }, danger = true,
+        ) {
+            confirmDelete = false
+            scope.launch { repository.deleteRecurring(recurringId); onDone() }
+        }
     }
 }

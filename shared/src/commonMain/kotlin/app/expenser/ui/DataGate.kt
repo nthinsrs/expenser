@@ -1,33 +1,19 @@
 package app.expenser.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.KeyOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +27,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.resources.Res
-import app.expenser.resources.cancel
 import app.expenser.resources.data_preparing
 import app.expenser.resources.data_unreadable_body
 import app.expenser.resources.data_unreadable_title
@@ -85,7 +70,7 @@ fun DataGate(
         is DataState.NeedsPassword -> ExpenserTheme { EnterPassword(state, onPassword, onStartAgain) }
         DataState.Unreadable -> ExpenserTheme {
             Problem(Icons.Rounded.KeyOff, stringResource(Res.string.data_unreadable_title), stringResource(Res.string.data_unreadable_body), onStartAgain) {
-                Button(onRetry, Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) { Text(stringResource(Res.string.try_again)) }
+                PrimaryButton(stringResource(Res.string.try_again), onRetry)
             }
         }
     }
@@ -107,10 +92,10 @@ private fun EnterPassword(state: DataState.NeedsPassword, onPassword: (String) -
             error = if (state.wrong && !checking) stringResource(Res.string.password_wrong) else null,
             onDone = ::submit,
         )
-        Spacer(Modifier.height(16.dp))
-        Button(::submit, Modifier.fillMaxWidth().height(52.dp), enabled = password.isNotEmpty() && !checking, shape = MaterialTheme.shapes.medium) {
-            Text(stringResource(if (checking) Res.string.password_checking else Res.string.open_data))
-        }
+        PrimaryButton(
+            stringResource(if (checking) Res.string.password_checking else Res.string.open_data), ::submit,
+            enabled = password.isNotEmpty() && !checking,
+        )
     }
 }
 
@@ -136,42 +121,17 @@ private fun Preparing() {
 @Composable
 private fun Problem(icon: ImageVector, title: String, body: String, onStartAgain: () -> Unit, actions: @Composable ColumnScope.() -> Unit) {
     var confirm by remember { mutableStateOf(false) }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(32.dp),
-            Arrangement.Center,
-            Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.size(88.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) {
-                Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(12.dp))
-            Text(
-                body,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 480.dp),
-            )
-            Spacer(Modifier.height(32.dp))
-            Column(Modifier.widthIn(max = 360.dp)) {
-                actions()
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton({ confirm = true }, Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.medium) {
-                    Text(stringResource(Res.string.start_again))
-                }
-            }
-        }
+    MessageScreen(icon, title, body) {
+        actions()
+        SecondaryButton(stringResource(Res.string.start_again), { confirm = true })
     }
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(Res.string.start_again_title)) },
-            text = { Text(stringResource(Res.string.start_again_body)) },
-            confirmButton = { TextButton({ confirm = false; onStartAgain() }) { Text(stringResource(Res.string.start_again)) } },
-            dismissButton = { TextButton({ confirm = false }) { Text(stringResource(Res.string.cancel)) } },
-        )
+        ConfirmDialog(
+            stringResource(Res.string.start_again_title), stringResource(Res.string.start_again_body), stringResource(Res.string.start_again),
+            onDismiss = { confirm = false }, danger = true,
+        ) {
+            confirm = false
+            onStartAgain()
+        }
     }
 }

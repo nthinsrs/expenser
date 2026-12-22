@@ -6,12 +6,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,19 +19,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -83,6 +78,7 @@ import app.expenser.resources.spent_so_far
 import app.expenser.resources.trends
 import app.expenser.resources.what_changed
 import kotlin.math.abs
+import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -111,80 +107,59 @@ fun TrendsScreen(
     val average = remember(months, all) { Trends.averageSpent(months, all?.minOfOrNull { it.date }, today) }
     val comparison = remember(entries, categories, selected) { Trends.changes(categories, entries.orEmpty(), selected, today) }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            BackTopBar(stringResource(Res.string.trends), onBack) {
-                IconButton(onClick = onReports) { Icon(Icons.Rounded.Description, stringResource(Res.string.reports)) }
+    ListScreen(
+        stringResource(Res.string.trends), onBack,
+        actions = { IconButton(onClick = onReports) { Icon(Icons.Rounded.Description, stringResource(Res.string.reports)) } },
+    ) {
+        if (entries == null) return@ListScreen
+        item("filters") {
+            Row(
+                Modifier.contentWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(6 to Res.string.months_6, 12 to Res.string.months_12).forEach { (n, label) ->
+                    FilterChip(
+                        selected = count == n,
+                        onClick = {
+                            count = n
+                            monthsBack = minOf(monthsBack, n - 1)
+                        },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
+                CategoryFilterChip(categories.filter { it.kind == Kind.EXPENSE }, rootId) { rootId = it }
             }
-        },
-    ) { padding ->
-        if (entries == null) return@Scaffold
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 4.dp, 16.dp, padding.calculateBottomPadding() + 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            item("filters") {
-                Row(
-                    Modifier.widthIn(max = 640.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(6 to Res.string.months_6, 12 to Res.string.months_12).forEach { (n, label) ->
-                        FilterChip(
-                            selected = count == n,
-                            onClick = {
-                                count = n
-                                monthsBack = minOf(monthsBack, n - 1)
-                            },
-                            label = { Text(stringResource(label)) },
-                        )
-                    }
-                    CategoryFilterChip(categories.filter { it.kind == Kind.EXPENSE }, rootId) { rootId = it }
+        }
+        item("chart") {
+            SectionCard {
+                Text(
+                    stringResource(if (monthsBack == 0) Res.string.spent_so_far else Res.string.spent_in, monthInText(selected)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AnimatedAmount(
+                    months.first { it.month == selected }.spentCents,
+                    MaterialTheme.typography.headlineMedium.merge(Tabular).copy(fontWeight = FontWeight.SemiBold),
+                )
+                Spacer(Modifier.height(16.dp))
+                MonthBars(months, average, selected, onSelect = { monthsBack = it.monthsUntil(thisMonth) })
+                if (average != null) {
+                    Spacer(Modifier.height(12.dp))
+                    AverageKey(stringResource(Res.string.average_full_months, money(average)))
                 }
             }
-            item("chart") {
-                SectionCard(Modifier.widthIn(max = 640.dp)) {
-                    Text(
-                        stringResource(if (monthsBack == 0) Res.string.spent_so_far else Res.string.spent_in, monthInText(selected)),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    AnimatedAmount(
-                        months.first { it.month == selected }.spentCents,
-                        MaterialTheme.typography.headlineMedium.merge(Tabular).copy(fontWeight = FontWeight.SemiBold),
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    MonthBars(months, average, selected, onSelect = { monthsBack = it.monthsUntil(thisMonth) })
-                    if (average != null) {
-                        Spacer(Modifier.height(12.dp))
-                        AverageKey(stringResource(Res.string.average_full_months, money(average)))
-                    }
-                }
-            }
-            item("changes") {
-                SectionCard(Modifier.widthIn(max = 640.dp)) {
-                    Text(stringResource(Res.string.what_changed), style = MaterialTheme.typography.titleMedium)
-                    val wholeMonth = comparison.previous.endInclusive == selected.plus(-1).lastDay
-                    Text(
-                        stringResource(if (wholeMonth) Res.string.compared_with else Res.string.compared_same_days, monthInText(selected.plus(-1))),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    if (comparison.changes.isEmpty()) {
-                        Text(
-                            stringResource(Res.string.no_expenses_period),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
-                    }
-                    comparison.changes.forEachIndexed { i, change ->
-                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        ChangeRow(change) { onOpenCategory(change.category.id, selected) }
-                    }
+        }
+        item("changes") {
+            SectionCard {
+                val wholeMonth = comparison.previous.endInclusive == selected.plus(-1).lastDay
+                SectionTitle(
+                    stringResource(Res.string.what_changed),
+                    stringResource(if (wholeMonth) Res.string.compared_with else Res.string.compared_same_days, monthInText(selected.plus(-1))),
+                )
+                if (comparison.changes.isEmpty()) EmptyText(stringResource(Res.string.no_expenses_period))
+                comparison.changes.forEachIndexed { i, change ->
+                    if (i > 0) Divider()
+                    ChangeRow(change) { onOpenCategory(change.category.id, selected) }
                 }
             }
         }
@@ -202,17 +177,11 @@ private fun ChangeRow(change: CategoryChange, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CategoryBadge(change.category, size = 40.dp)
-        Spacer(Modifier.width(14.dp))
+        CategoryBadge(change.category)
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(change.category.displayName(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                stringResource(Res.string.amount_before, money(change.previousCents)),
-                style = MaterialTheme.typography.bodySmall.merge(Tabular),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Note(stringResource(Res.string.amount_before, money(change.previousCents)))
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
@@ -228,11 +197,7 @@ private fun ChangeRow(change: CategoryChange, onClick: () -> Unit) {
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text(
-                        (if (difference > 0) "+" else Money.MINUS.toString()) + money(abs(difference)),
-                        style = MaterialTheme.typography.bodySmall.merge(Tabular),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Note((if (difference > 0) "+" else Money.MINUS.toString()) + money(abs(difference)))
                 }
             }
         }

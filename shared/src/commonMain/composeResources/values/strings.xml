@@ -288,4 +288,9 @@
     <string name="remind_recurring_hint">The day before they are added.</string>
     <string name="notifications_blocked">Notifications are turned off for Expenser in the system settings.</string>
     <string name="due_tomorrow">Tomorrow: %1$s</string>
+    <string name="less">Less</string>
+    <string name="more">More</string>
+    <string name="backspace">Delete the last character</string>
+    <string name="no_end_date">No end date</string>
+    <string name="remove_budget">Remove the budget</string>
 </resources>

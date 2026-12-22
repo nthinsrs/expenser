@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFloatingActionButton
@@ -47,11 +48,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.expenser.data.BackupAdvice
 import app.expenser.data.ExpenserRepository
@@ -88,6 +91,7 @@ import app.expenser.resources.update_banner
 import app.expenser.resources.update_download
 import app.expenser.resources.update_later
 import kotlinx.coroutines.launch
+import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.stringResource
 
 private const val PAGE_COUNT = 1200
@@ -119,6 +123,7 @@ fun MonthScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = screenInsets,
         floatingActionButton = {
             LargeFloatingActionButton(
                 onClick = onAdd,
@@ -130,7 +135,13 @@ fun MonthScreen(
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+        val direction = LocalLayoutDirection.current
+        // The list runs on behind the navigation bar, so the bottom is left to each page.
+        Column(
+            Modifier.fillMaxSize().padding(
+                start = padding.calculateStartPadding(direction), top = padding.calculateTopPadding(), end = padding.calculateEndPadding(direction),
+            ),
+        ) {
             MonthSwitcher(
                 month = shown,
                 isCurrent = shown == anchor,
@@ -182,12 +193,7 @@ private fun MonthSwitcher(
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             TextButton(onClick = onToday, enabled = !isCurrent) {
-                Text(
-                    monthTitle(month),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
+                FitText(monthTitle(month), MaterialTheme.typography.titleLarge)
             }
         }
         IconButton(onClick = onNext) {
@@ -202,7 +208,7 @@ private fun MonthSwitcher(
 private fun MonthPage(
     repository: ExpenserRepository,
     month: MonthKey,
-    bottomInset: androidx.compose.ui.unit.Dp,
+    bottomInset: Dp,
     onOpenCategory: (String) -> Unit,
     onTrends: () -> Unit,
 ) {
@@ -221,14 +227,14 @@ private fun MonthPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (summary == null) return@LazyColumn
-        item("hero") { HeroCard(summary, overall?.toLongOrNull()?.takeIf { it > 0 }, onTrends, Modifier.widthIn(max = 640.dp)) }
+        item("hero") { HeroCard(summary, overall?.toLongOrNull()?.takeIf { it > 0 }, onTrends) }
         val visibleRows = summary.expenseRows
         if (visibleRows.isNotEmpty()) {
             item("categories") {
-                SectionCard(Modifier.widthIn(max = 640.dp)) {
+                SectionCard {
                     SectionTitle(stringResource(Res.string.by_category))
                     visibleRows.forEachIndexed { i, row ->
-                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        if (i > 0) Divider()
                         CategoryRow(row) { onOpenCategory(row.category.id) }
                     }
                 }
@@ -236,10 +242,10 @@ private fun MonthPage(
         }
         if (summary.incomeRows.isNotEmpty()) {
             item("income") {
-                SectionCard(Modifier.widthIn(max = 640.dp)) {
+                SectionCard {
                     SectionTitle(stringResource(Res.string.income_sources))
                     summary.incomeRows.forEachIndexed { i, row ->
-                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        if (i > 0) Divider()
                         CategoryRow(row, showPercent = false) { onOpenCategory(row.category.id) }
                     }
                 }
@@ -249,26 +255,16 @@ private fun MonthPage(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 8.dp),
-    )
-}
-
-@Composable
-private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, onTrends: () -> Unit, modifier: Modifier = Modifier) {
+private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, onTrends: () -> Unit) {
     val slices = summary.expenseRows.filter { it.totalCents > 0 }
         .map { DonutSlice(it.category.id, it.totalCents, it.category.color) }
-    SectionCard(modifier) {
+    SectionCard {
         Box {
             Donut(
                 slices = slices,
                 modifier = Modifier.fillMaxWidth().height(248.dp).padding(vertical = 8.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.widthIn(max = 168.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         stringResource(Res.string.spent_this_month),
                         style = MaterialTheme.typography.labelLarge,
@@ -332,32 +328,12 @@ private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, onTrends:
     }
 }
 
-@Composable
-private fun StatPill(label: String, amount: String, color: Color, modifier: Modifier = Modifier, emphasised: Boolean = false) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = if (emphasised) color.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                amount,
-                style = MaterialTheme.typography.titleLarge.merge(Tabular),
-                color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
 /** Counts up to the new amount so changes read as movement, not a jump. */
 @Composable
-fun AnimatedAmount(cents: Long, style: androidx.compose.ui.text.TextStyle, color: Color = Color.Unspecified) {
+fun AnimatedAmount(cents: Long, style: TextStyle) {
     val animated by animateFloatAsState(cents.toFloat(), tween(700))
     val shown = if (animated == cents.toFloat()) cents else animated.toLong()
-    Text(money(shown), style = style, color = color, maxLines = 1)
+    FitText(money(shown), style)
 }
 
 @Composable
@@ -370,7 +346,7 @@ private fun CategoryRow(row: CategoryTotal, showPercent: Boolean = true, onClick
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CategoryBadge(row.category)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     row.category.displayName(),
@@ -379,29 +355,24 @@ private fun CategoryRow(row: CategoryTotal, showPercent: Boolean = true, onClick
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (showPercent) {
-                    Text(
-                        stringResource(Res.string.percent_of_month, row.percentOfMonth.toString()),
-                        style = MaterialTheme.typography.bodySmall.merge(Tabular),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Note(stringResource(Res.string.percent_of_month, row.percentOfMonth.toString()))
                 }
             }
             Text(money(row.totalCents), style = MaterialTheme.typography.titleMedium.merge(Tabular))
         }
         AnimatedVisibility(row.budget != null) {
-            row.budget?.let { BudgetBar(it, Modifier.padding(start = 58.dp, top = 10.dp)) }
+            row.budget?.let { BudgetBar(it, Modifier.padding(start = RowIcon + 16.dp, top = 10.dp)) }
         }
     }
 }
-
 
 @Composable
 private fun Banner(text: String, onDismiss: () -> Unit, action: String, onAction: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.contentWidth(),
         ) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(

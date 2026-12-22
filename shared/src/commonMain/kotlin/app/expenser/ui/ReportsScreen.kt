@@ -1,32 +1,19 @@
 package app.expenser.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -63,8 +50,8 @@ import app.expenser.resources.description
 import app.expenser.resources.entries
 import app.expenser.resources.entries_count
 import app.expenser.resources.from_date
-import app.expenser.resources.income
 import app.expenser.resources.include_photos
+import app.expenser.resources.income
 import app.expenser.resources.left
 import app.expenser.resources.list_every_entry
 import app.expenser.resources.months
@@ -85,6 +72,7 @@ import app.expenser.resources.spent
 import app.expenser.resources.to_date
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
@@ -161,82 +149,50 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = { BackTopBar(stringResource(Res.string.reports), onBack) },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 4.dp, 16.dp, padding.calculateBottomPadding() + 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            item("period") {
-                SectionCard(Modifier.widthIn(max = 640.dp)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        Span.entries.forEachIndexed { i, s ->
-                            SegmentedButton(
-                                selected = span == s,
-                                onClick = { span = s },
-                                shape = SegmentedButtonDefaults.itemShape(i, Span.entries.size),
-                            ) { Text(stringResource(s.label), maxLines = 1) }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    when (span) {
-                        Span.MONTH -> Stepper(title, { month = month.plus(-1) }, { month = month.plus(1) })
-                        Span.YEAR -> Stepper(title, { year-- }, { year++ })
-                        Span.DATES -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            DateField(stringResource(Res.string.from_date), from, Modifier.weight(1f)) { from = it; if (to < it) to = it }
-                            DateField(stringResource(Res.string.to_date), to, Modifier.weight(1f)) { to = it; if (from > it) from = it }
-                        }
+    ListScreen(stringResource(Res.string.reports), onBack, snackbar = snackbar) {
+        item("period") {
+            SectionCard {
+                Choice(Span.entries.map { it to it.label }, span) { span = it }
+                Spacer(Modifier.height(12.dp))
+                when (span) {
+                    Span.MONTH -> Stepper(title, { month = month.plus(-1) }, { month = month.plus(1) })
+                    Span.YEAR -> Stepper(title, { year-- }, { year++ })
+                    Span.DATES -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DateField(stringResource(Res.string.from_date), from, Modifier.weight(1f)) { from = it; if (to < it) to = it }
+                        DateField(stringResource(Res.string.to_date), to, Modifier.weight(1f)) { to = it; if (from > it) from = it }
                     }
                 }
             }
-            if (report != null) {
-                item("preview") { Preview(report) }
-                item("save") {
-                    SectionCard(Modifier.widthIn(max = 640.dp)) {
-                        val ready = report.entries.isNotEmpty() && !busy
-                        Row(
-                            Modifier.fillMaxWidth().clickable { listEntries = !listEntries }.padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(Res.string.list_every_entry), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            Switch(checked = listEntries, onCheckedChange = null)
-                        }
-                        val photoCount = report.entries.count { it.id in withPhotos }
-                        if (photoCount > 0) {
-                            Row(
-                                Modifier.fillMaxWidth().clickable { includePhotos = !includePhotos }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(stringResource(Res.string.include_photos), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                Switch(checked = includePhotos, onCheckedChange = null)
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Button(
-                            onClick = {
-                                save("pdf", "application/pdf") { out ->
-                                    val photos = if (includePhotos) photos(report) else emptyList()
-                                    ReportPdf.write(report, categories, strings, listEntries, photos) { out.writeAll(it) }
-                                }
-                            },
-                            enabled = ready,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                        ) { Text(stringResource(Res.string.save_pdf)) }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            // The byte order mark helps Excel read accents correctly.
-                            onClick = { save("csv", "text/csv") { it.writeAll(("\uFEFF" + Csv.export(report.entries, categories, nameOf)).encodeToByteArray()) } },
-                            enabled = ready,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                        ) { Text(stringResource(Res.string.save_csv)) }
+        }
+        if (report != null) {
+            item("preview") { Preview(report) }
+            item("save") {
+                SectionCard {
+                    val ready = report.entries.isNotEmpty() && !busy
+                    SwitchRow(stringResource(Res.string.list_every_entry), listEntries) { listEntries = it }
+                    val photoCount = report.entries.count { it.id in withPhotos }
+                    if (photoCount > 0) {
+                        Divider()
+                        SwitchRow(stringResource(Res.string.include_photos), includePhotos) { includePhotos = it }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton(
+                        stringResource(Res.string.save_pdf),
+                        enabled = ready,
+                        onClick = {
+                            save("pdf", "application/pdf") { out ->
+                                val photos = if (includePhotos) photos(report) else emptyList()
+                                ReportPdf.write(report, categories, strings, listEntries, photos) { out.writeAll(it) }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton(
+                        stringResource(Res.string.save_csv),
+                        enabled = ready,
+                        // The byte order mark helps Excel read accents correctly.
+                        onClick = { save("csv", "text/csv") { it.writeAll(("\uFEFF" + Csv.export(report.entries, categories, nameOf)).encodeToByteArray()) } },
+                    )
                 }
             }
         }
@@ -254,9 +210,9 @@ private fun Stepper(title: String, onPrevious: () -> Unit, onNext: () -> Unit) {
 
 @Composable
 private fun Preview(report: Report) {
-    SectionCard(Modifier.widthIn(max = 640.dp)) {
+    SectionCard {
         if (report.entries.isEmpty()) {
-            Text(stringResource(Res.string.report_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EmptyText(stringResource(Res.string.report_empty))
             return@SectionCard
         }
         val headline = report.summary.headline
@@ -268,11 +224,7 @@ private fun Preview(report: Report) {
             TotalLine(stringResource(Res.string.spent), money(headline.spentCents))
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            pluralStringResource(Res.plurals.entries_count, report.entries.size, report.entries.size.toString()),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Note(pluralStringResource(Res.plurals.entries_count, report.entries.size, report.entries.size.toString()))
     }
 }
 

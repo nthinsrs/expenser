@@ -1,0 +1,520 @@
+package app.expenser.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.expenser.domain.Category
+import app.expenser.domain.Entry
+import app.expenser.domain.Kind
+import app.expenser.resources.Res
+import app.expenser.resources.back
+import app.expenser.resources.cancel
+import app.expenser.resources.close
+import app.expenser.resources.expense
+import app.expenser.resources.income_kind
+import app.expenser.resources.save
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+// The building blocks of every screen. New screens use these, so that everything looks and behaves the same.
+
+/** Content never gets wider than this, so that it stays readable on tablets and unfolded phones. */
+fun Modifier.contentWidth(): Modifier = widthIn(max = 640.dp).fillMaxWidth()
+
+/** The system bars and the camera cutout, which is at the side when the phone is turned. */
+internal val screenInsets: WindowInsets
+    @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
+/** A screen with cards in a list, and a round button when there is something to add. */
+@Composable
+fun ListScreen(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    addLabel: String = "",
+    onAdd: (() -> Unit)? = null,
+    snackbar: SnackbarHostState? = null,
+    state: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = screenInsets,
+        topBar = { BackTopBar(title, onBack, subtitle, actions = actions) },
+        floatingActionButton = { if (onAdd != null) AddButton(addLabel, onAdd) },
+        snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
+    ) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding(),
+            state = state,
+            contentPadding = cardPadding(padding, bottom = if (onAdd == null) 32.dp else 96.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
+    }
+}
+
+/** The space around the cards of a list, with [bottom] kept free below the last one. */
+@Composable
+fun cardPadding(insets: PaddingValues, bottom: Dp): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = insets.calculateStartPadding(direction) + 16.dp,
+        top = insets.calculateTopPadding() + 4.dp,
+        end = insets.calculateEndPadding(direction) + 16.dp,
+        bottom = insets.calculateBottomPadding() + bottom,
+    )
+}
+
+/**
+ * A screen to fill in, with the button to save always in reach at the bottom. [aboveSave] stays in reach too;
+ * on a phone held sideways there is no height for that, so it goes beside the form (its argument is true then).
+ */
+@Composable
+fun FormScreen(
+    title: String,
+    onClose: () -> Unit,
+    canSave: Boolean,
+    onSave: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    snackbar: SnackbarHostState? = null,
+    aboveSave: (@Composable ColumnScope.(beside: Boolean) -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = screenInsets,
+        topBar = { BackTopBar(title, onClose, isForm = true, actions = actions) },
+        snackbarHost = { if (snackbar != null) SnackbarHost(snackbar, Modifier.imePadding()) },
+    ) { padding ->
+        // Measured without the keyboard, so that the form does not jump to another layout when it opens.
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            val beside = aboveSave != null && maxHeight < 480.dp && maxWidth > maxHeight
+            val fields: @Composable (Modifier) -> Unit = {
+                Column(
+                    it.contentWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    content = content,
+                )
+            }
+            val controls: @Composable (Modifier) -> Unit = {
+                Column(it.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.Bottom) {
+                    aboveSave?.invoke(this, beside)
+                    PrimaryButton(stringResource(Res.string.save), onSave, enabled = canSave)
+                }
+            }
+            if (beside) {
+                Row(Modifier.fillMaxSize().imePadding()) {
+                    fields(Modifier.weight(1f))
+                    controls(Modifier.width(320.dp).fillMaxHeight())
+                }
+            } else {
+                Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    fields(Modifier.weight(1f))
+                    controls(Modifier.contentWidth())
+                }
+            }
+        }
+    }
+}
+
+/** An arrow leads back from a list; a cross closes a form without saving. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BackTopBar(title: String, onBack: () -> Unit, subtitle: String? = null, isForm: Boolean = false, actions: @Composable RowScope.() -> Unit) {
+    TopAppBar(
+        title = {
+            Column {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) {
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                if (isForm) Icon(Icons.Rounded.Close, stringResource(Res.string.close))
+                else Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back))
+            }
+        },
+        actions = actions,
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+    )
+}
+
+@Composable
+private fun AddButton(label: String, onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) { Icon(Icons.Rounded.Add, label) }
+}
+
+/** The main action of a screen, over its full width. */
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), enabled, MaterialTheme.shapes.medium) {
+        Text(text, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    OutlinedButton(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), enabled, MaterialTheme.shapes.medium) {
+        Text(text, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** A rounded card for one part of a screen. */
+@Composable
+fun SectionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = modifier.contentWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(20.dp), content = content)
+    }
+}
+
+/** The heading of a card. */
+@Composable
+fun SectionTitle(text: String, note: String? = null) {
+    Column(Modifier.padding(bottom = 8.dp)) {
+        FieldLabel(text)
+        if (note != null) Note(note)
+    }
+}
+
+/** The heading of a part of a form. */
+@Composable
+fun FieldLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** A small explanation. */
+@Composable
+fun Note(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Stands where the content of a card would be. */
+@Composable
+fun EmptyText(text: String) {
+    Text(text, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+/** The size of what stands at the start of a row. */
+val RowIcon = 40.dp
+
+/** An icon at the start of a settings row. */
+@Composable
+fun SettingIcon(icon: ImageVector) {
+    Box(
+        Modifier.size(RowIcon).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp)) }
+}
+
+/** A row that leads somewhere or does something. */
+@Composable
+fun NavRow(
+    title: String,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+    onClick: () -> Unit,
+) = ListRow(Modifier.clickable(onClick = onClick), title, subtitle, leading, trailing)
+
+/** A row that switches something on or off. */
+@Composable
+fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
+) = ListRow(Modifier.toggleable(checked, enabled, Role.Switch, onValueChange = onChange), title, subtitle, leading) {
+    Switch(checked = checked, enabled = enabled, onCheckedChange = null)
+}
+
+@Composable
+private fun ListRow(
+    modifier: Modifier,
+    title: String,
+    subtitle: String?,
+    leading: (@Composable () -> Unit)?,
+    trailing: @Composable () -> Unit,
+) {
+    Row(modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) Note(subtitle)
+        }
+        Spacer(Modifier.width(12.dp))
+        trailing()
+    }
+}
+
+/** An amount in a list. Income has a plus and is green. */
+@Composable
+fun AmountText(cents: Long, kind: Kind) {
+    val income = kind == Kind.INCOME
+    Text(
+        (if (income) "+" else "") + money(cents),
+        style = MaterialTheme.typography.titleMedium.merge(Tabular),
+        color = if (income) LocalStatusColors.current.positive else MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+    )
+}
+
+/** One entry in a list. [marks] are small icons before the amount. */
+@Composable
+fun EntryRow(entry: Entry, category: Category?, title: String, subtitle: String?, marks: @Composable () -> Unit, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (category != null) {
+            CategoryBadge(category)
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Note(subtitle)
+        }
+        Spacer(Modifier.width(12.dp))
+        marks()
+        AmountText(entry.amountCents, entry.kind)
+    }
+}
+
+/** A figure with its name, for the few numbers that matter most. */
+@Composable
+fun StatPill(
+    label: String,
+    amount: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    emphasised: Boolean = false,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = if (emphasised) color.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FitText(amount, MaterialTheme.typography.titleLarge.merge(Tabular), color)
+        }
+    }
+}
+
+/** One line that gets smaller rather than cut off: a shortened amount would be a wrong amount. */
+@Composable
+fun FitText(text: String, style: TextStyle, color: Color = MaterialTheme.colorScheme.onSurface, modifier: Modifier = Modifier) {
+    BasicText(
+        text, modifier,
+        style = style.copy(color = color),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize),
+    )
+}
+
+/** Two or three options side by side. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> Choice(options: List<Pair<T, StringResource>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    SingleChoiceSegmentedButtonRow(modifier.contentWidth()) {
+        options.forEachIndexed { i, (option, label) ->
+            SegmentedButton(
+                selected = option == selected,
+                onClick = { if (option != selected) onSelect(option) },
+                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+            ) { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
+
+@Composable
+fun KindChoice(selected: Kind, onSelect: (Kind) -> Unit) =
+    Choice(listOf(Kind.EXPENSE to Res.string.expense, Kind.INCOME to Res.string.income_kind), selected, onSelect = onSelect)
+
+/** Top-level categories in a menu, after [noneLabel] for no choice. */
+@Composable
+fun CategoryMenu(open: Boolean, onDismiss: () -> Unit, noneLabel: String, categories: List<Category>, onSelect: (String?) -> Unit) {
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        MenuItem(noneLabel) { onDismiss(); onSelect(null) }
+        categories.forEach { c -> MenuItem(c.displayName(), { CategoryBadge(c, size = 28.dp) }) { onDismiss(); onSelect(c.id) } }
+    }
+}
+
+@Composable
+fun MenuItem(text: String, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+    DropdownMenuItem(text = { Text(text) }, leadingIcon = icon, onClick = onClick)
+
+/** Asks before doing something. [danger] is for what cannot be undone. */
+@Composable
+fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, danger: Boolean = false, onConfirm: () -> Unit) =
+    FormDialog(title, confirm, onDismiss, danger = danger, onConfirm = onConfirm) { Text(body) }
+
+/** A dialog with something to fill in or choose. Cancel is always there; [confirm] is null when tapping the content is enough. */
+@Composable
+fun FormDialog(
+    title: String,
+    confirm: String?,
+    onDismiss: () -> Unit,
+    canConfirm: Boolean = true,
+    danger: Boolean = false,
+    onConfirm: () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), content = content) },
+        confirmButton = {
+            if (confirm != null) {
+                val colors = if (danger) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors()
+                TextButton(onClick = onConfirm, enabled = canConfirm, colors = colors) { Text(confirm) }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
+    )
+}
+
+/** A full-screen message with an icon, used before the app itself can be shown. */
+@Composable
+fun MessageScreen(icon: ImageVector, title: String, body: String? = null, actions: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(32.dp),
+            Arrangement.Center,
+            Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.size(88.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) {
+                Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Spacer(Modifier.height(24.dp))
+            Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            if (body != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 480.dp),
+                )
+            }
+            Spacer(Modifier.height(32.dp))
+            Column(Modifier.widthIn(max = 360.dp), Arrangement.spacedBy(8.dp), content = actions)
+        }
+    }
+}
