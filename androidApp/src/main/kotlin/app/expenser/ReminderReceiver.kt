@@ -1,0 +1,101 @@
+package app.expenser
+
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import app.expenser.data.AndroidData
+import app.expenser.data.ExpenserRepository
+import app.expenser.domain.MonthKey
+import app.expenser.domain.Reminder
+import app.expenser.ui.budgetText
+import app.expenser.ui.loadCategoryNames
+import app.expenser.ui.today
+import app.expenser.ui.upcomingText
+import kotlinx.coroutines.flow.first
+import java.time.LocalTime
+import java.time.ZonedDateTime
+
+/**
+ * Runs once a day, around nine in the morning, and shows the reminders that are due. The alarm is inexact,
+ * so it needs no special permission. Everything happens on the device.
+ */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            // Alarms do not survive a restart or an update of the app.
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> schedule(context)
+            ACTION_REMIND -> {
+                schedule(context)
+                runAsync {
+                    remind(context)
+                    SpendingWidget.refresh(context)
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val ACTION_REMIND = "app.expenser.action.REMIND"
+        private const val CHANNEL = "reminders"
+        private val TIME = LocalTime.of(9, 0)
+
+        fun schedule(context: Context) {
+            val now = ZonedDateTime.now()
+            val todayAt = now.with(TIME)
+            val next = if (todayAt > now) todayAt else todayAt.plusDays(1)
+            val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_REMIND)
+            val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            context.getSystemService(AlarmManager::class.java)
+                .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pending)
+        }
+
+        private suspend fun remind(context: Context) {
+            val repository = AndroidData.repository(context)
+            val day = today()
+            // Entries due today belong in the totals even if the app has not been opened.
+            repository.generateRecurring(day)
+            val due = buildList {
+                if (repository.setting(ExpenserRepository.REMIND_BUDGETS_KEY) == "1") addAll(repository.budgetReminders(MonthKey.of(day)))
+                if (repository.setting(ExpenserRepository.REMIND_RECURRING_KEY) == "1") addAll(repository.upcomingReminders(day))
+            }
+            val new = repository.notYetReminded(due)
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (new.isEmpty() || !manager.areNotificationsEnabled()) return
+
+            val language = context.resources.configuration.locales[0].language
+            val hideAmounts = repository.setting(ExpenserRepository.LOCK_KEY) == "1"
+            val names = loadCategoryNames()
+            val categories = repository.categories.first()
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, context.getString(R.string.reminders), NotificationManager.IMPORTANCE_DEFAULT),
+            )
+            new.forEach { reminder ->
+                val (title, text) = when (reminder) {
+                    is Reminder.Budget -> budgetText(reminder, language, names, hideAmounts) to null
+                    is Reminder.Upcoming -> upcomingText(reminder, language, categories, hideAmounts)
+                }
+                show(context, manager, reminder.key, title, text)
+            }
+            repository.markReminded(new)
+        }
+
+        @SuppressLint("MissingPermission") // Checked with areNotificationsEnabled above.
+        private fun show(context: Context, manager: NotificationManager, key: String, title: String, text: String?) {
+            val notification = Notification.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(open(context, Intent.ACTION_MAIN))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .build()
+            manager.notify(key, 1, notification)
+        }
+    }
+}

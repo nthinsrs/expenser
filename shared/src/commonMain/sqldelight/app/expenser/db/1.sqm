@@ -1,0 +1,10 @@
+-- Version 2: receipt photos.
+CREATE TABLE receipt (
+    id TEXT NOT NULL PRIMARY KEY,
+    entry_id TEXT NOT NULL,
+    data BLOB NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX receipt_entry ON receipt(entry_id);

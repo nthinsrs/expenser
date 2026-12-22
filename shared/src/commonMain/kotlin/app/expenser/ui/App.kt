@@ -7,36 +7,68 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import app.expenser.data.ExpenserRepository
-import app.expenser.data.UpdateChecker
-import app.expenser.data.UpdateResult
-import app.expenser.domain.UpdateInfo
-import app.expenser.domain.Kind
-import app.expenser.domain.MonthKey
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.expenser.data.ExpenserRepository
+import app.expenser.data.UpdateChecker
+import app.expenser.data.UpdateResult
+import app.expenser.domain.Category
+import app.expenser.domain.Kind
+import app.expenser.domain.Money
+import app.expenser.domain.MonthKey
+import app.expenser.domain.Reminder
+import app.expenser.domain.UpdateInfo
+import app.expenser.resources.Res
+import app.expenser.resources.budget_alert_near
+import app.expenser.resources.budget_alert_over
+import app.expenser.resources.budget_alert_over_private
+import app.expenser.resources.due_tomorrow
+import app.expenser.resources.entry_deleted
+import app.expenser.resources.overall_budget
+import app.expenser.resources.undo
+import kotlin.time.Clock
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
+import org.jetbrains.compose.resources.getString
 
 sealed interface Screen {
     data object Month : Screen
-    data class Edit(val entryId: String? = null, val presetCategoryId: String? = null) : Screen
+    data class Edit(
+        val entryId: String? = null,
+        val presetCategoryId: String? = null,
+        val presetKind: Kind = Kind.EXPENSE,
+        val copyOfId: String? = null,
+    ) : Screen
+    data object Trends : Screen
+    data class Reports(val month: MonthKey) : Screen
     data class CategoryDetail(val rootId: String, val month: MonthKey) : Screen
     data object Settings : Screen
     data object Categories : Screen
@@ -56,6 +88,9 @@ class Navigator {
     val current: Screen get() = stack.last()
     val canGoBack: Boolean get() = stack.size > 1
 
+    /** Receives the keys that nothing on screen used. Set by the screen that wants them. */
+    var keys: ((KeyEvent) -> Boolean)? = null
+
     fun push(screen: Screen) {
         forward = true
         stack.add(screen)
@@ -67,6 +102,18 @@ class Navigator {
         stack.removeAt(stack.lastIndex)
         return true
     }
+
+    /** Shows [screen] instead of the current one; going back skips the current one. */
+    fun replace(screen: Screen) {
+        forward = true
+        stack[stack.lastIndex] = screen
+    }
+
+    /** Opens the form for a new entry, unless one is open already and may have been filled in. */
+    fun newEntry(kind: Kind = Kind.EXPENSE) {
+        val open = current as? Screen.Edit
+        if (open == null || open.entryId != null) push(Screen.Edit(presetKind = kind))
+    }
 }
 
 fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
@@ -76,6 +123,9 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 
 /** Re-lock after the app has been in the background this long. */
 private const val RELOCK_AFTER_MS = 30_000L
+
+/** The same while the user is in the camera or a file picker that the app opened. */
+private const val RELOCK_AFTER_PICKER_MS = 5 * 60_000L
 
 @Composable
 fun App(
@@ -99,6 +149,7 @@ fun App(
     LaunchedEffect(Unit) {
         repository.seedIfNeeded()
         repository.generateRecurring(today())
+        repository.dropOldReceipts()
     }
     // The first known value of the setting decides whether we start locked.
     LaunchedEffect(lockSetting) {
@@ -110,7 +161,8 @@ fun App(
                 Lifecycle.Event.ON_STOP -> stoppedAt = nowMs()
                 Lifecycle.Event.ON_START -> {
                     val since = stoppedAt?.let { nowMs() - it }
-                    if (lockSetting == "1" && since != null && since > RELOCK_AFTER_MS) locked = true
+                    val allowed = if (OwnPicker.isOpen) RELOCK_AFTER_PICKER_MS else RELOCK_AFTER_MS
+                    if (lockSetting == "1" && since != null && since > allowed) locked = true
                     stoppedAt = null
                 }
                 else -> Unit
@@ -122,6 +174,8 @@ fun App(
     LaunchedEffect(lifecycle) {
         lifecycle.currentStateFlow.collect { if (it == Lifecycle.State.RESUMED) repository.generateRecurring(today()) }
     }
+
+    HideInRecents(hidden = lockSetting == "1")
 
     ExpenserTheme {
         when (locked) {
@@ -151,6 +205,28 @@ private fun AppContent(
     onDismissUpdate: () -> Unit,
 ) {
     PlatformBackHandler(enabled = navigator.canGoBack) { navigator.back() }
+    // Messages about something done on a screen that has closed since.
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val nameOf = categoryNameResolver()
+    val language = currentLanguage()
+
+    fun offerUndo(entryId: String) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        val answer = snackbar.showSnackbar(getString(Res.string.entry_deleted), getString(Res.string.undo), duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) repository.restoreEntry(entryId)
+    }
+
+    fun showBudgets(crossed: List<Reminder.Budget>) {
+        if (crossed.isEmpty()) return
+        scope.launch {
+            // Shown here, so tomorrow's notification does not have to repeat it.
+            repository.markReminded(crossed)
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(crossed.map { budgetText(it, language, nameOf) }.joinToString("\n"), duration = SnackbarDuration.Long)
+        }
+    }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AnimatedContent(
             targetState = navigator.current,
@@ -170,11 +246,28 @@ private fun AppContent(
                     onAdd = { navigator.push(Screen.Edit()) },
                     onOpenCategory = { navigator.push(Screen.CategoryDetail(it, navigator.month)) },
                     onSearch = { navigator.push(Screen.AllEntries) },
+                    onTrends = { navigator.push(Screen.Trends) },
                     onSettings = { navigator.push(Screen.Settings) },
                     update = update,
                     onDismissUpdate = onDismissUpdate,
                 )
-                is Screen.Edit -> EntryScreen(repository, screen.entryId, screen.presetCategoryId, onDone = back)
+                is Screen.Edit -> EntryScreen(
+                    repository, screen.entryId, screen.presetCategoryId,
+                    onDone = back,
+                    presetKind = screen.presetKind,
+                    copyOfId = screen.copyOfId,
+                    onDuplicate = { navigator.replace(Screen.Edit(copyOfId = it)) },
+                    onDeleted = { offerUndo(it) },
+                    onBudgetsCrossed = ::showBudgets,
+                    onKeys = { navigator.keys = it },
+                )
+                Screen.Trends -> TrendsScreen(
+                    repository,
+                    onBack = back,
+                    onReports = { navigator.push(Screen.Reports(navigator.month)) },
+                    onOpenCategory = { id, month -> navigator.push(Screen.CategoryDetail(id, month)) },
+                )
+                is Screen.Reports -> ReportsScreen(repository, screen.month, onBack = back)
                 is Screen.CategoryDetail -> CategoryScreen(
                     repository = repository,
                     rootId = screen.rootId,
@@ -189,6 +282,7 @@ private fun AppContent(
                     onBack = back,
                     onCategories = { navigator.push(Screen.Categories) },
                     onRecurring = { navigator.push(Screen.RecurringList) },
+                    onReports = { navigator.push(Screen.Reports(navigator.month)) },
                     onUpdateFound = onUpdateFound,
                 )
                 Screen.Categories -> CategoriesScreen(repository, onBack = back) { id, kind, parent ->
@@ -200,6 +294,34 @@ private fun AppContent(
                 Screen.AllEntries -> AllEntriesScreen(repository, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
             }
         }
+        // Above the round button of the screens that have one.
+        val clear = when (navigator.current) {
+            Screen.Month -> 120.dp
+            is Screen.CategoryDetail -> 80.dp
+            else -> 0.dp
+        }
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = clear), contentAlignment = Alignment.BottomCenter) {
+            SnackbarHost(snackbar, Modifier.widthIn(max = 640.dp))
+        }
+    }
+}
+
+/** "Tomorrow: Rent" and the amount, or null instead of the amount when it has to stay hidden. */
+suspend fun upcomingText(reminder: Reminder.Upcoming, language: String, categories: List<Category>, hideAmounts: Boolean): Pair<String, String?> {
+    val r = reminder.recurring
+    val name = r.description.ifBlank { categories.firstOrNull { it.id == r.categoryId }?.let(loadCategoryNames()).orEmpty() }
+    val amount = (if (r.kind == Kind.INCOME) "+" else "") + Money.format(r.amountCents, language)
+    return getString(Res.string.due_tomorrow, name) to amount.takeUnless { hideAmounts }
+}
+
+/** "Groceries: 85% of the budget used" or "Groceries: $12 over budget". */
+suspend fun budgetText(reminder: Reminder.Budget, language: String, nameOf: (Category) -> String, hideAmounts: Boolean = false): String {
+    val name = reminder.category?.let(nameOf) ?: getString(Res.string.overall_budget)
+    val status = reminder.status
+    return when {
+        !reminder.exceeded -> getString(Res.string.budget_alert_near, name, Money.percent(status.spentCents, status.budgetCents).toString())
+        hideAmounts -> getString(Res.string.budget_alert_over_private, name)
+        else -> getString(Res.string.budget_alert_over, name, Money.formatCompact(-status.remainingCents, language))
     }
 }
 

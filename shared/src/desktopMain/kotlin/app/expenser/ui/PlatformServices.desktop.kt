@@ -1,34 +1,14 @@
 package app.expenser.ui
 
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.awt.FileDialog
-import java.awt.Frame
-import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.swing.SwingUtilities
 
 actual val isAndroid: Boolean = false
-
-@Composable
-actual fun rememberFileExporter(): FileExporter = remember {
-    FileExporter { name, _, content, onResult ->
-        SwingUtilities.invokeLater {
-            val dialog = FileDialog(null as Frame?, name, FileDialog.SAVE).apply { file = name }
-            dialog.isVisible = true
-            val dir = dialog.directory
-            val file = dialog.file
-            if (dir == null || file == null) {
-                onResult(null)
-            } else {
-                // A BOM helps Excel read accents correctly.
-                onResult(runCatching { File(dir, file).writeText("\uFEFF" + content, Charsets.UTF_8) }.isSuccess)
-            }
-        }
-    }
-}
 
 /**
  * Windows Hello through the WinRT UserConsentVerifier, called from Windows PowerShell.
@@ -78,3 +58,17 @@ actual fun rememberAuthenticator(): Authenticator = remember {
         }
     }
 }
+
+@Composable
+actual fun HideInRecents(hidden: Boolean) = Unit
+
+@Composable
+actual fun rememberNotificationAccess(): NotificationAccess = remember {
+    // Nothing runs on Windows while the app is closed, so there would be nobody to send a reminder.
+    object : NotificationAccess {
+        override val supported = false
+        override suspend fun request() = false
+    }
+}
+
+actual val FullScreenDialog = DialogProperties(usePlatformDefaultWidth = false)

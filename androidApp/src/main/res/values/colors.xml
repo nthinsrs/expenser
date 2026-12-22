@@ -2,4 +2,10 @@
     <color name="brand">#3550DC</color>
     <color name="splash_background">#F7F7FC</color>
     <color name="icon_background">#3550DC</color>
+    <!-- The widget follows the wallpaper colours, like the app. -->
+    <color name="widget_surface">@android:color/system_neutral1_50</color>
+    <color name="widget_text">@android:color/system_neutral1_900</color>
+    <color name="widget_text_soft">@android:color/system_neutral2_700</color>
+    <color name="widget_button">@android:color/system_accent1_600</color>
+    <color name="widget_on_button">@android:color/system_accent1_0</color>
 </resources>

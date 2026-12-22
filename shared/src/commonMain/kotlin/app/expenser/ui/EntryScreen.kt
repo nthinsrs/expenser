@@ -6,14 +6,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,28 +21,26 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -56,23 +51,35 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -85,22 +92,23 @@ import app.expenser.domain.Category
 import app.expenser.domain.Entry
 import app.expenser.domain.Keypad
 import app.expenser.domain.Kind
+import app.expenser.domain.MonthKey
+import app.expenser.domain.Reminder
+import app.expenser.domain.Reminders
 import app.expenser.resources.Res
 import app.expenser.resources.back
-import app.expenser.resources.cancel
 import app.expenser.resources.category
 import app.expenser.resources.close
 import app.expenser.resources.delete
-import app.expenser.resources.delete_body
-import app.expenser.resources.delete_title
 import app.expenser.resources.description
 import app.expenser.resources.description_hint
+import app.expenser.resources.duplicate
 import app.expenser.resources.edit_entry
 import app.expenser.resources.expense
 import app.expenser.resources.general
 import app.expenser.resources.income_kind
 import app.expenser.resources.new_entry
-import app.expenser.resources.ok
+import app.expenser.resources.photo_failed
 import app.expenser.resources.save
 import app.expenser.resources.sum_preview
 import app.expenser.resources.today
@@ -109,12 +117,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
-import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -123,31 +128,45 @@ fun EntryScreen(
     entryId: String?,
     presetCategoryId: String?,
     onDone: () -> Unit,
+    presetKind: Kind = Kind.EXPENSE,
+    /** Starts a new entry with everything but the date and the photos of this one. */
+    copyOfId: String? = null,
+    onDuplicate: (String) -> Unit = {},
+    onDeleted: (String) -> Unit = {},
+    /** Budgets that this entry pushed over 80% or over the limit. */
+    onBudgetsCrossed: (List<Reminder.Budget>) -> Unit = {},
+    onKeys: (((KeyEvent) -> Boolean)?) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val categories by repository.categories.collectAsState(initial = emptyList())
 
-    var loaded by remember { mutableStateOf(entryId == null) }
+    var loaded by remember { mutableStateOf(entryId == null && copyOfId == null) }
     var expression by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf(Kind.EXPENSE) }
+    var kind by remember { mutableStateOf(presetKind) }
     var categoryId by remember { mutableStateOf(presetCategoryId) }
     var description by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(today()) }
     var openParentId by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var recurringId by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val receipts = remember { ReceiptDraft() }
+    val snackbar = remember { SnackbarHostState() }
 
-    LaunchedEffect(entryId) {
-        if (entryId != null) {
-            repository.entry(entryId)?.let { e ->
-                expression = Keypad.fromCents(e.amountCents)
-                kind = e.kind
-                categoryId = e.categoryId
-                description = e.description
+    LaunchedEffect(entryId, copyOfId) {
+        val sourceId = entryId ?: copyOfId ?: return@LaunchedEffect
+        repository.entry(sourceId)?.let { e ->
+            expression = Keypad.fromCents(e.amountCents)
+            kind = e.kind
+            categoryId = e.categoryId
+            description = e.description
+            if (entryId != null) {
                 date = e.date
+                recurringId = e.recurringId
+                receipts.load(repository.receiptIds(entryId))
             }
-            loaded = true
         }
+        loaded = true
     }
     // Preset or loaded category decides the kind and which sub-category level is open.
     LaunchedEffect(categories, categoryId, loaded) {
@@ -158,12 +177,16 @@ fun EntryScreen(
     }
 
     val amount = Calculator.evaluate(expression)
-    val canSave = loaded && amount != null && amount > 0 && categoryId != null
+    val canSave = loaded && !saving && amount != null && amount > 0 && categoryId != null
 
     fun save() {
         val cents = amount ?: return
         val cat = categoryId ?: return
+        if (!canSave) return
+        saving = true
         scope.launch {
+            val month = MonthKey.of(today())
+            val before = repository.budgetReminders(month)
             repository.saveEntry(
                 Entry(
                     id = entryId ?: ExpenserRepository.newId(),
@@ -172,10 +195,31 @@ fun EntryScreen(
                     categoryId = cat,
                     description = description.trim(),
                     date = date,
+                    recurringId = recurringId,
                 ),
+                addReceipts = receipts.added,
+                removeReceipts = receipts.removed,
             )
+            onBudgetsCrossed(Reminders.crossed(before, repository.budgetReminders(month)))
             onDone()
         }
+    }
+
+    // Typing on a real keyboard works like the keypad, unless a text field has the focus.
+    val keys by rememberUpdatedState { event: KeyEvent ->
+        val char = event.utf16CodePoint.toChar()
+        when {
+            event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> false
+            showDatePicker || receipts.viewing != null -> false
+            event.key == Key.Enter || event.key == Key.NumPadEnter -> canSave.also { save() }
+            event.key == Key.Backspace -> { expression = Keypad.backspace(expression); true }
+            event.key == Key.Delete -> { expression = ""; true }
+            else -> Keypad.keyFor(char)?.let { expression = Keypad.press(expression, it) } != null
+        }
+    }
+    DisposableEffect(Unit) {
+        onKeys { keys(it) }
+        onDispose { onKeys(null) }
     }
 
     Scaffold(
@@ -188,14 +232,23 @@ fun EntryScreen(
                 },
                 actions = {
                     if (entryId != null) {
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete))
+                        IconButton(onClick = { onDuplicate(entryId) }) {
+                            Icon(Icons.Rounded.ContentCopy, stringResource(Res.string.duplicate))
                         }
+                        // No question first: the message that follows offers an undo.
+                        IconButton(onClick = {
+                            scope.launch {
+                                repository.deleteEntry(entryId)
+                                onDeleted(entryId)
+                                onDone()
+                            }
+                        }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.imePadding()) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).navigationBarsPadding().imePadding(),
@@ -234,6 +287,7 @@ fun EntryScreen(
                 DescriptionField(repository, categoryId, description) { description = it }
 
                 DateRow(date, onPick = { date = it }, onOpenPicker = { showDatePicker = true })
+                ReceiptStrip(repository, receipts) { scope.launch { snackbar.showSnackbar(getString(Res.string.photo_failed)) } }
                 Spacer(Modifier.height(4.dp))
             }
 
@@ -259,41 +313,7 @@ fun EntryScreen(
         }
     }
 
-    if (showDatePicker) {
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = date.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds(),
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let {
-                        date = Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date
-                    }
-                    showDatePicker = false
-                }) { Text(stringResource(Res.string.ok)) }
-            },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(stringResource(Res.string.cancel)) } },
-        ) { DatePicker(state) }
-    }
-
-    if (confirmDelete && entryId != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(Res.string.delete_title)) },
-            text = { Text(stringResource(Res.string.delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    scope.launch {
-                        repository.deleteEntry(entryId)
-                        onDone()
-                    }
-                }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.cancel)) } },
-        )
-    }
+    if (showDatePicker) PickDateDialog(date, onPick = { date = it }) { showDatePicker = false }
 }
 
 @Composable

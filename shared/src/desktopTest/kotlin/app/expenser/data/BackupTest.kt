@@ -1,0 +1,183 @@
+package app.expenser.data
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.expenser.db.ExpenserDatabase
+import app.expenser.domain.Entry
+import app.expenser.domain.Kind
+import app.expenser.domain.RecurrenceRule
+import app.expenser.domain.Recurring
+import app.expenser.domain.Seed
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class BackupTest {
+    private var clock = 1_000L
+    private val groceries = Seed.idFor("groceries")
+    private val photo = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)
+
+    private fun repo(): ExpenserRepository {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), ExpenserDatabase.Schema)
+        return ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined) { clock }.also { runBlocking { it.seedIfNeeded() } }
+    }
+
+    private fun id(n: Int) = "00000000-0000-4000-9000-" + n.toString().padStart(12, '0')
+
+    private fun entry(n: Int, cents: Long = 1000, description: String = "e$n") =
+        Entry(id(n), cents, Kind.EXPENSE, groceries, description, LocalDate(2026, 12, 1))
+
+    private suspend fun ExpenserRepository.backup(): ReadableFile {
+        val bytes = ByteArrayOutputStream().also { BackupFile.write(this, it) }.toByteArray()
+        return ReadableFile { ByteArrayInputStream(bytes) }
+    }
+
+    private fun zipOf(vararg files: Pair<String, ByteArray>): ReadableFile {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            files.forEach { (name, data) -> zip.putNextEntry(ZipEntry(name)); zip.write(data); zip.closeEntry() }
+        }
+        return ReadableFile { ByteArrayInputStream(out.toByteArray()) }
+    }
+
+    private suspend fun problemOf(file: ReadableFile): BackupProblem =
+        assertFailsWith<BackupException> { BackupFile.inspect(file) }.problem
+
+    @Test fun everythingComesBackOnAnEmptyInstall() = runBlocking {
+        val old = repo()
+        val rent = Recurring(
+            id(90), 145000, Kind.EXPENSE, Seed.idFor("housing"), "Rent",
+            RecurrenceRule(RecurrenceRule.Frequency.MONTHLY, 2), LocalDate(2026, 10, 1), LocalDate(2027, 10, 1), paused = true,
+        )
+        old.saveEntry(entry(1, 1234, "Épicerie, \"Métro\""), addReceipts = listOf(NewReceipt(id(50), photo)))
+        old.saveEntry(entry(2)); old.deleteEntry(id(2))
+        old.saveRecurring(rent, LocalDate(2026, 12, 1))
+        old.setBudget(old.categories.first().first { it.id == groceries }, 60000)
+        old.putSetting(ExpenserRepository.OVERALL_BUDGET_KEY, "250000")
+        old.putSetting(ExpenserRepository.LOCK_KEY, "1")
+        val file = old.backup()
+
+        val ledger = BackupFile.inspect(file)
+        assertEquals(1, ledger.entryCount)
+        assertEquals(1, ledger.receiptCount)
+
+        clock = 2_000_000L
+        val new = repo()
+        val result = BackupFile.restore(new, file, RestoreMode.MERGE)
+        assertEquals(RestoreResult(entries = 1, receipts = 1, missingReceipts = 0), result)
+        assertEquals(old.allEntriesOnce(), new.allEntriesOnce())
+        assertEquals(rent, new.recurringById(rent.id))
+        assertContentEquals(photo, new.receiptData(id(50)))
+        assertEquals(listOf(id(50)), new.receiptIds(id(1)))
+        assertEquals("250000", new.setting(ExpenserRepository.OVERALL_BUDGET_KEY))
+        assertNull(new.setting(ExpenserRepository.LOCK_KEY), "the app lock belongs to the device")
+        // The starter categories of the new install are younger, but nobody changed them.
+        assertEquals(60000L, new.categories.first().first { it.id == groceries }.monthlyBudgetCents)
+    }
+
+    @Test fun mergeKeepsTheLastChange() = runBlocking {
+        val a = repo()
+        clock = 10; a.saveEntry(entry(1, 100)); a.saveEntry(entry(2, 200)); a.saveEntry(entry(3, 300))
+        val file = a.backup()
+        clock = 20; a.saveEntry(entry(1, 111)); a.deleteEntry(id(2)); a.saveEntry(entry(4, 400))
+        BackupFile.restore(a, file, RestoreMode.MERGE)
+        assertEquals(mapOf(id(1) to 111L, id(3) to 300L, id(4) to 400L), a.allEntriesOnce().associate { it.id to it.amountCents })
+    }
+
+    @Test fun replaceGoesBackToTheBackup() = runBlocking {
+        val a = repo()
+        clock = 10; a.saveEntry(entry(1, 100), addReceipts = listOf(NewReceipt(id(50), photo))); a.saveEntry(entry(2, 200))
+        val file = a.backup()
+        clock = 20
+        a.saveEntry(entry(1, 111), removeReceipts = listOf(id(50))); a.deleteEntry(id(2)); a.saveEntry(entry(4, 400))
+        a.putSetting(ExpenserRepository.OVERALL_BUDGET_KEY, "5000")
+        BackupFile.restore(a, file, RestoreMode.REPLACE)
+        assertEquals(mapOf(id(1) to 100L, id(2) to 200L), a.allEntriesOnce().associate { it.id to it.amountCents })
+        assertContentEquals(photo, a.receiptData(id(50)))
+        assertEquals("", a.setting(ExpenserRepository.OVERALL_BUDGET_KEY))
+        assertEquals(Seed.categories.size, a.categories.first().size)
+    }
+
+    @Test fun badFilesAreRefusedAndChangeNothing() = runBlocking {
+        val a = repo()
+        a.saveEntry(entry(1), addReceipts = listOf(NewReceipt(id(50), photo)))
+        val good = a.exportLedger()
+
+        assertEquals(BackupProblem.UNREADABLE, problemOf { ByteArrayInputStream("not a zip".toByteArray()) })
+        assertEquals(BackupProblem.UNREADABLE, problemOf { ByteArrayInputStream(ByteArray(0)) })
+        assertEquals(BackupProblem.UNREADABLE, problemOf(zipOf("other.txt" to ByteArray(3))))
+        assertEquals(BackupProblem.UNREADABLE, problemOf(zipOf("ledger.json" to "{".toByteArray())))
+        assertEquals(BackupProblem.UNREADABLE, problemOf(zipOf("ledger.json" to "{}".toByteArray())))
+        val newer = """{"schema_version": 2, "something": "else"}"""
+        assertEquals(BackupProblem.NEWER_VERSION, problemOf(zipOf("ledger.json" to newer.toByteArray())))
+        listOf(
+            good.copy(entries = good.entries.map { it.copy(amountCents = 0) }),
+            good.copy(entries = good.entries.map { it.copy(kind = "gift") }),
+            good.copy(entries = good.entries.map { it.copy(date = "2026-13-01") }),
+            good.copy(entries = good.entries.map { it.copy(id = "../../x") }),
+            good.copy(receipts = good.receipts.map { it.copy(id = "x") }),
+        ).forEach { assertEquals(BackupProblem.UNREADABLE, problemOf(zipOf("ledger.json" to it.encode().toByteArray()))) }
+
+        // The ledger is fine but a photo is not: the whole restore is rolled back, even a replace.
+        val badPhoto = zipOf("ledger.json" to good.encode().toByteArray(), "receipts/${id(50)}.jpg" to "GIF89a".toByteArray())
+        assertFailsWith<BackupException> { BackupFile.restore(a, badPhoto, RestoreMode.REPLACE) }
+        assertEquals(1, a.allEntriesOnce().size)
+        assertContentEquals(photo, a.receiptData(id(50)))
+    }
+
+    @Test fun aMissingPhotoIsCountedNotFatal() = runBlocking {
+        val a = repo()
+        a.saveEntry(entry(1), addReceipts = listOf(NewReceipt(id(50), photo)))
+        val result = BackupFile.restore(repo(), zipOf("ledger.json" to a.exportLedger().encode().toByteArray()), RestoreMode.MERGE)
+        assertEquals(RestoreResult(entries = 1, receipts = 0, missingReceipts = 1), result)
+    }
+
+    @Test fun photosFollowTheirEntry() = runBlocking {
+        val a = repo()
+        clock = 10
+        a.saveEntry(entry(1), addReceipts = listOf(NewReceipt(id(50), photo), NewReceipt(id(49), photo)))
+        assertEquals(listOf(id(50), id(49)), a.receiptIds(id(1)))
+        assertEquals(setOf(id(1)), a.entriesWithReceipts.first())
+        a.saveEntry(entry(1), removeReceipts = listOf(id(49)))
+        assertEquals(listOf(id(50)), a.receiptIds(id(1)))
+
+        // Deleting and undoing keeps the photo; a month later it is gone for good.
+        a.deleteEntry(id(1)); a.dropOldReceipts(); a.restoreEntry(id(1))
+        assertContentEquals(photo, a.receiptData(id(50)))
+        a.deleteEntry(id(1))
+        clock += 31L * 24 * 60 * 60 * 1000
+        a.dropOldReceipts()
+        assertNull(a.receiptData(id(50)))
+    }
+
+    @Test fun aVersion1DatabaseIsMigratedWithItsData() = runBlocking {
+        val file = File.createTempFile("expenser", ".db").apply { delete(); deleteOnExit() }
+        val url = "jdbc:sqlite:${file.absolutePath}"
+        // The tables exactly as 0.2.0 created them: today's schema without the receipt table.
+        JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
+            val old = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
+            old.seedIfNeeded(); old.saveEntry(entry(1, 4200))
+            driver.execute(null, "DROP TABLE receipt", 0)
+            driver.execute(null, "PRAGMA user_version = 1", 0)
+        }
+        JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
+            val new = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
+            assertEquals(4200L, new.entry(id(1))?.amountCents)
+            new.saveEntry(entry(1, 4300), addReceipts = listOf(NewReceipt(id(50), photo)))
+            assertContentEquals(photo, new.receiptData(id(50)))
+        }
+        assertTrue(file.delete())
+    }
+}

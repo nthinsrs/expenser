@@ -29,8 +29,6 @@
     <string name="ok">OK</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
-    <string name="delete_title">Delete this entry?</string>
-    <string name="delete_body">It will be removed from your months and totals.</string>
     <string name="general">General</string>
     <string name="all_categories">All categories</string>
     <plurals name="entries_count">
@@ -105,12 +103,8 @@
     <string name="period_year">This year</string>
     <string name="period_all">All time</string>
     <string name="no_results">No matching entries.</string>
-    <string name="export_csv">Export to CSV</string>
-    <string name="export_csv_hint">All entries, for a spreadsheet.</string>
-    <string name="export_done">Export saved.</string>
-    <string name="export_failed">Export failed.</string>
     <string name="app_lock">App lock</string>
-    <string name="app_lock_hint_android">Ask for fingerprint, face or screen lock when opening.</string>
+    <string name="app_lock_hint_android">Ask for fingerprint, face or screen lock when opening. Also hides the app in recent apps, and amounts in the widget and reminders.</string>
     <string name="app_lock_hint_desktop">Ask for Windows Hello when opening.</string>
     <string name="app_lock_unavailable">No screen lock or biometrics are set up on this device.</string>
     <string name="unlock">Unlock</string>
@@ -154,4 +148,96 @@
     <string name="cat_other">Other</string>
     <string name="cat_pay">Pay</string>
     <string name="cat_other_income">Other income</string>
+
+    <!-- Trends -->
+    <string name="trends">Trends</string>
+    <string name="months_6">6 months</string>
+    <string name="months_12">12 months</string>
+    <string name="spent_in">Spent in %1$s</string>
+    <string name="spent_so_far">Spent so far in %1$s</string>
+    <string name="average_full_months">Average %1$s, full months only</string>
+    <string name="what_changed">What changed</string>
+    <string name="compared_with">Compared with %1$s</string>
+    <string name="compared_same_days">Compared with the same days in %1$s</string>
+    <string name="amount_before">Before: %1$s</string>
+    <string name="no_expenses_period">No expenses to compare.</string>
+    <string-array name="months_short">
+        <item>Jan</item><item>Feb</item><item>Mar</item><item>Apr</item>
+        <item>May</item><item>Jun</item><item>Jul</item><item>Aug</item>
+        <item>Sep</item><item>Oct</item><item>Nov</item><item>Dec</item>
+    </string-array>
+
+    <!-- Reports -->
+    <string name="reports">Reports</string>
+    <string name="reports_hint">PDF or CSV, for any period.</string>
+    <string name="report_month">Month</string>
+    <string name="report_year">Year</string>
+    <string name="report_custom">Dates</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="from_date">From</string>
+    <string name="to_date">To</string>
+    <string name="list_every_entry">List every entry in the PDF</string>
+    <string name="save_pdf">Save as PDF</string>
+    <string name="save_csv">Save as CSV</string>
+    <string name="report_empty">No entries in this period.</string>
+    <string name="report_saved">Report saved.</string>
+    <string name="report_failed">The report couldn’t be saved.</string>
+    <string name="by_month">By month</string>
+    <string name="entries">Entries</string>
+    <string name="page_of">Page %1$s of %2$s</string>
+
+    <!-- Backup -->
+    <string name="backup">Back up</string>
+    <string name="backup_never">Never backed up. Your entries are only on this device.</string>
+    <string name="backup_last">Last backup: %1$s</string>
+    <string name="backup_done">Backup saved.</string>
+    <string name="backup_failed">The backup couldn’t be saved.</string>
+    <string name="restore">Restore a backup</string>
+    <string name="restore_hint">From a file saved with Back up.</string>
+    <string name="files_not_encrypted">Backups and reports aren’t encrypted. Keep them somewhere safe.</string>
+    <string name="restore_title">Restore this backup?</string>
+    <string name="restore_from">Saved on %1$s, with:</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$s receipt photo</item>
+        <item quantity="other">%1$s receipt photos</item>
+    </plurals>
+    <string name="restore_merge">Add it to what’s here</string>
+    <string name="restore_merge_hint">If both have the same entry, the last change wins.</string>
+    <string name="restore_replace">Replace everything</string>
+    <string name="restore_replace_hint">Entries added since the backup are removed.</string>
+    <string name="restore_confirm">Restore</string>
+    <string name="restore_done">Backup restored.</string>
+    <string name="restore_done_missing">Backup restored, but some receipt photos were missing from the file.</string>
+    <string name="restore_unreadable">This isn’t an Expenser backup, or it is damaged. Nothing was changed.</string>
+    <string name="restore_newer">This backup is from a newer version of Expenser. Update the app first.</string>
+    <string name="restore_failed">The backup couldn’t be restored. Nothing was changed.</string>
+    <string name="undo">Undo</string>
+    <string name="undo_restore">Undo the last restore</string>
+    <string name="undo_restore_hint">Goes back to how it was on %1$s.</string>
+    <string name="undo_restore_title">Undo the last restore?</string>
+    <string name="undo_restore_body">Everything goes back to how it was just before. Entries added since then are removed.</string>
+    <string name="restore_undone">The restore was undone.</string>
+
+    <!-- Entries -->
+    <string name="duplicate">Duplicate</string>
+    <string name="entry_deleted">Entry deleted</string>
+    <string name="add_receipt">Add a receipt</string>
+    <string name="take_photo">Take a photo</string>
+    <string name="choose_photo">Choose a photo</string>
+    <string name="receipt">Receipt</string>
+    <string name="remove_photo">Remove photo</string>
+    <string name="photo_failed">That photo couldn’t be opened.</string>
+
+    <!-- Budgets and reminders -->
+    <string name="budget_alert_near">%1$s: %2$s% of the budget used</string>
+    <string name="budget_alert_over">%1$s: %2$s over budget</string>
+    <string name="budget_alert_over_private">%1$s: over budget</string>
+    <string name="reminders_section">Reminders</string>
+    <string name="remind_budgets">Budget alerts</string>
+    <string name="remind_budgets_hint">When a budget is 80% used or exceeded.</string>
+    <string name="remind_recurring">Recurring entries</string>
+    <string name="remind_recurring_hint">The day before they are added.</string>
+    <string name="notifications_blocked">Notifications are turned off for Expenser in the system settings.</string>
+    <string name="due_tomorrow">Tomorrow: %1$s</string>
 </resources>

@@ -52,6 +52,17 @@ CREATE TABLE setting (
     deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
 );
 
+-- Receipt photos (JPEG). Kept apart from entry so that listing entries never loads a photo.
+CREATE TABLE receipt (
+    id TEXT NOT NULL PRIMARY KEY,
+    entry_id TEXT NOT NULL,
+    data BLOB NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX receipt_entry ON receipt(entry_id);
+
 -- Categories
 
 allCategories:
@@ -122,3 +133,62 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0);
 
 softDeleteRecurring:
 UPDATE recurring SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+undeleteEntry:
+UPDATE entry SET deleted = 0, updated_at = :updatedAt WHERE id = :id;
+
+-- Receipts
+
+receiptIdsForEntry:
+SELECT id FROM receipt WHERE entry_id = ? AND deleted = 0 ORDER BY updated_at, id;
+
+receiptData:
+SELECT data FROM receipt WHERE id = ? AND deleted = 0;
+
+entryIdsWithReceipts:
+SELECT DISTINCT entry_id FROM receipt WHERE deleted = 0;
+
+upsertReceipt:
+INSERT OR REPLACE INTO receipt (id, entry_id, data, updated_at, deleted) VALUES (?, ?, ?, ?, ?);
+
+-- The tombstone stays, the photo itself goes.
+softDeleteReceipt:
+UPDATE receipt SET deleted = 1, data = :empty, updated_at = :updatedAt WHERE id = :id;
+
+-- Photos of entries deleted before :cutoff. Until then an undo still finds them.
+dropReceiptsOfDeletedEntries:
+UPDATE receipt SET deleted = 1, data = :empty, updated_at = :updatedAt
+WHERE deleted = 0 AND entry_id IN (SELECT id FROM entry WHERE deleted = 1 AND updated_at < :cutoff);
+
+-- Backup: every row, tombstones included
+
+categoryRows:
+SELECT * FROM category;
+
+entryRows:
+SELECT * FROM entry;
+
+recurringRows:
+SELECT * FROM recurring;
+
+settingRows:
+SELECT * FROM setting;
+
+receiptRows:
+SELECT id, entry_id, updated_at, deleted FROM receipt;
+
+putRecurring:
+INSERT OR REPLACE INTO recurring (id, amount_cents, kind, category_id, description, rule, start_date, end_date, paused, updated_at, deleted)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+clearCategories:
+DELETE FROM category;
+
+clearEntries:
+DELETE FROM entry;
+
+clearRecurring:
+DELETE FROM recurring;
+
+clearReceipts:
+DELETE FROM receipt;

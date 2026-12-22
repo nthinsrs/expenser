@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.sqldelight)
 }
 
@@ -40,12 +41,16 @@ kotlin {
             implementation(libs.compose.icons.extended)
             implementation(libs.kotlinx.coroutines.core)
             api(libs.kotlinx.datetime)
+            implementation(libs.kotlinx.serialization.json)
             implementation(libs.sqldelight.coroutines)
             implementation(libs.lifecycle.runtime.compose)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        // Code for both targets that needs the JVM: zip files and streams.
+        val jvmSharedMain by creating { dependsOn(commonMain.get()) }
+        androidMain { dependsOn(jvmSharedMain) }
         androidMain.dependencies {
             implementation(libs.androidx.biometric)
             implementation(libs.androidx.fragment)
@@ -54,6 +59,7 @@ kotlin {
             implementation(libs.kotlinx.coroutines.android)
         }
         val desktopMain by getting {
+            dependsOn(jvmSharedMain)
             dependencies {
                 implementation(libs.sqldelight.jvm)
                 implementation(libs.kotlinx.coroutines.swing)
@@ -61,6 +67,7 @@ kotlin {
         }
         val desktopTest by getting {
             dependencies {
+                implementation(compose.desktop.currentOs) // The native Skia library, for the receipt image test.
                 implementation(libs.sqldelight.jvm)
             }
         }

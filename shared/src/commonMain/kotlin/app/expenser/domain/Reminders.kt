@@ -1,0 +1,48 @@
+package app.expenser.domain
+
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+
+sealed interface Reminder {
+    /** Identifies the reminder, so that it is shown once only. */
+    val key: String
+
+    /** A budget that is 80% used, or exceeded. [category] is null for the overall budget. */
+    data class Budget(val category: Category?, val status: BudgetStatus, val month: MonthKey) : Reminder {
+        val exceeded: Boolean get() = status.tone == Tone.DANGER
+        override val key: String get() = "budget:${category?.id ?: "all"}:${month.firstDay}:${if (exceeded) 100 else 80}"
+    }
+
+    /** A recurring entry that will be added on [date]. */
+    data class Upcoming(val recurring: Recurring, val date: LocalDate) : Reminder {
+        override val key: String get() = "due:${recurring.id}:$date"
+    }
+}
+
+object Reminders {
+    /** Budgets that need attention in the month of [today]: overall first, then by how full they are. */
+    fun budgets(categories: List<Category>, monthEntries: List<Entry>, overallCents: Long?, month: MonthKey): List<Reminder.Budget> {
+        val summary = MonthAggregator.summarize(categories, monthEntries)
+        val overall = overallCents?.takeIf { it > 0 }?.let { Reminder.Budget(null, BudgetStatus(summary.spentCents, it), month) }
+        val rows = summary.expenseRows
+            .mapNotNull { row -> row.budget?.let { Reminder.Budget(row.category, it, month) } }
+            .sortedByDescending { it.status.fraction }
+        return (listOfNotNull(overall) + rows).filter { it.status.tone != Tone.NORMAL }
+    }
+
+    /** Recurring entries that fall on the day after [today]. */
+    fun upcoming(recurring: List<Recurring>, today: LocalDate): List<Reminder.Upcoming> {
+        val tomorrow = today.plus(1, DateTimeUnit.DAY)
+        return recurring.filter { !it.paused && Recurrence.nextOccurrence(it, tomorrow) == tomorrow }.map { Reminder.Upcoming(it, tomorrow) }
+    }
+
+    /**
+     * The budgets that one new expense pushed over 80% or over the limit, given the month [before] and
+     * [after] it. Used for the message shown right after saving.
+     */
+    fun crossed(before: List<Reminder.Budget>, after: List<Reminder.Budget>): List<Reminder.Budget> {
+        val known = before.map { it.key }.toSet()
+        return after.filter { it.key !in known }
+    }
+}

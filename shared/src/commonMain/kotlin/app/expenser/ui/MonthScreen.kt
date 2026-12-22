@@ -25,8 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,11 +48,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
+import app.expenser.domain.BudgetStatus
 import app.expenser.domain.CategoryTotal
 import app.expenser.domain.Headline
 import app.expenser.domain.MonthAggregator
@@ -58,16 +62,9 @@ import app.expenser.domain.MonthKey
 import app.expenser.domain.MonthSummary
 import app.expenser.domain.Tone
 import app.expenser.domain.UpdateInfo
-import app.expenser.resources.update_banner
-import app.expenser.resources.update_download
-import app.expenser.resources.update_later
-import androidx.compose.ui.platform.LocalUriHandler
 import app.expenser.resources.Res
 import app.expenser.resources.add_entry
 import app.expenser.resources.all_entries
-import app.expenser.resources.settings
-import app.expenser.resources.overall_budget
-import app.expenser.domain.BudgetStatus
 import app.expenser.resources.by_category
 import app.expenser.resources.income
 import app.expenser.resources.income_sources
@@ -75,9 +72,15 @@ import app.expenser.resources.left
 import app.expenser.resources.next_month
 import app.expenser.resources.no_expenses_body
 import app.expenser.resources.no_expenses_title
+import app.expenser.resources.overall_budget
 import app.expenser.resources.percent_of_month
 import app.expenser.resources.previous_month
+import app.expenser.resources.settings
 import app.expenser.resources.spent_this_month
+import app.expenser.resources.trends
+import app.expenser.resources.update_banner
+import app.expenser.resources.update_download
+import app.expenser.resources.update_later
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -92,6 +95,7 @@ fun MonthScreen(
     onAdd: () -> Unit,
     onOpenCategory: (String) -> Unit,
     onSearch: () -> Unit = {},
+    onTrends: () -> Unit = {},
     onSettings: () -> Unit = {},
     update: UpdateInfo? = null,
     onDismissUpdate: () -> Unit = {},
@@ -130,7 +134,7 @@ fun MonthScreen(
             if (update != null) UpdateBanner(update, onDismissUpdate)
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
                 val pageMonth = anchor.plus(page - PAGE_ORIGIN)
-                MonthPage(repository, pageMonth, padding.calculateBottomPadding(), onOpenCategory)
+                MonthPage(repository, pageMonth, padding.calculateBottomPadding(), onOpenCategory, onTrends)
             }
         }
     }
@@ -177,6 +181,7 @@ private fun MonthPage(
     month: MonthKey,
     bottomInset: androidx.compose.ui.unit.Dp,
     onOpenCategory: (String) -> Unit,
+    onTrends: () -> Unit,
 ) {
     val categories by repository.categories.collectAsState(initial = emptyList())
     val overall by repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY).collectAsState(initial = null)
@@ -193,7 +198,7 @@ private fun MonthPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (summary == null) return@LazyColumn
-        item("hero") { HeroCard(summary, overall?.toLongOrNull()?.takeIf { it > 0 }, Modifier.widthIn(max = 640.dp)) }
+        item("hero") { HeroCard(summary, overall?.toLongOrNull()?.takeIf { it > 0 }, onTrends, Modifier.widthIn(max = 640.dp)) }
         val visibleRows = summary.expenseRows
         if (visibleRows.isNotEmpty()) {
             item("categories") {
@@ -231,22 +236,28 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, modifier: Modifier = Modifier) {
+private fun HeroCard(summary: MonthSummary, overallBudgetCents: Long?, onTrends: () -> Unit, modifier: Modifier = Modifier) {
     val slices = summary.expenseRows.filter { it.totalCents > 0 }
         .map { DonutSlice(it.category.id, it.totalCents, it.category.color) }
     SectionCard(modifier) {
-        Donut(
-            slices = slices,
-            modifier = Modifier.fillMaxWidth().height(248.dp).padding(vertical = 8.dp),
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    stringResource(Res.string.spent_this_month),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                AnimatedAmount(summary.spentCents, MaterialTheme.typography.headlineLarge.merge(Tabular).copy(fontWeight = FontWeight.SemiBold))
+        Box {
+            Donut(
+                slices = slices,
+                modifier = Modifier.fillMaxWidth().height(248.dp).padding(vertical = 8.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        stringResource(Res.string.spent_this_month),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    AnimatedAmount(summary.spentCents, MaterialTheme.typography.headlineLarge.merge(Tabular).copy(fontWeight = FontWeight.SemiBold))
+                }
+            }
+            // The corner beside the ring is free on every screen width.
+            FilledTonalIconButton(onClick = onTrends, modifier = Modifier.align(Alignment.TopEnd)) {
+                Icon(Icons.Rounded.BarChart, stringResource(Res.string.trends))
             }
         }
         when (val h = summary.headline) {

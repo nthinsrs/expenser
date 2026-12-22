@@ -1,47 +1,22 @@
 package app.expenser.ui
 
+import androidx.compose.ui.window.DialogProperties
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.os.Build
+import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
 actual val isAndroid: Boolean = true
-
-@Composable
-actual fun rememberFileExporter(): FileExporter {
-    val context = LocalContext.current
-    var pending by remember { mutableStateOf<Pair<String, (Boolean?) -> Unit>?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        val (content, callback) = pending ?: return@rememberLauncherForActivityResult
-        pending = null
-        if (uri == null) {
-            callback(null)
-            return@rememberLauncherForActivityResult
-        }
-        val ok = runCatching {
-            context.contentResolver.openOutputStream(uri)?.use { it.write(("\uFEFF" + content).toByteArray(Charsets.UTF_8)) } != null
-        }.getOrDefault(false)
-        callback(ok)
-    }
-    return remember(launcher) {
-        FileExporter { name, _, content, onResult ->
-            pending = content to onResult
-            launcher.launch(name)
-        }
-    }
-}
 
 private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
     is FragmentActivity -> this
@@ -78,3 +53,21 @@ actual fun rememberAuthenticator(): Authenticator {
         }
     }
 }
+
+@Composable
+actual fun HideInRecents(hidden: Boolean) {
+    val activity = LocalContext.current.findActivity() ?: return
+    DisposableEffect(activity, hidden) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity.setRecentsScreenshotEnabled(!hidden)
+        } else if (hidden) {
+            // Android 12 has no switch for the recent-apps picture alone; this one also blocks screenshots.
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose {}
+    }
+}
+
+actual val FullScreenDialog = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)

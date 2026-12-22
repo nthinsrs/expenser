@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -82,6 +81,7 @@ private enum class Period(val label: StringResource) {
 fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenEntry: (String) -> Unit) {
     val entries by repository.allEntries.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
+    val withReceipt by repository.entriesWithReceipts.collectAsState(initial = emptySet())
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
     var period by rememberSaveable { mutableStateOf(Period.ALL) }
@@ -152,7 +152,7 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
                 item(date.toString()) {
                     SectionCard(Modifier.widthIn(max = 640.dp)) {
                         Text(formatDate(date), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        list.forEach { e -> EntryListRow(e, byId) { onOpenEntry(e.id) } }
+                        list.forEach { e -> EntryListRow(e, byId, e.id in withReceipt) { onOpenEntry(e.id) } }
                     }
                 }
             }
@@ -161,7 +161,7 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
 }
 
 @Composable
-private fun EntryListRow(e: Entry, byId: Map<String, Category>, onClick: () -> Unit) {
+private fun EntryListRow(e: Entry, byId: Map<String, Category>, hasReceipt: Boolean, onClick: () -> Unit) {
     val cat = byId[e.categoryId]
     val parent = cat?.parentId?.let(byId::get)
     val label = EntryLabel.of(e.description, cat?.displayName(), parent?.displayName())
@@ -180,6 +180,7 @@ private fun EntryListRow(e: Entry, byId: Map<String, Category>, onClick: () -> U
                 )
             }
         }
+        if (hasReceipt) ReceiptMark()
         Text(
             (if (e.kind == Kind.INCOME) "+" else "") + money(e.amountCents),
             style = MaterialTheme.typography.titleMedium.merge(Tabular),
@@ -189,7 +190,7 @@ private fun EntryListRow(e: Entry, byId: Map<String, Category>, onClick: () -> U
 }
 
 @Composable
-private fun CategoryFilterChip(categories: List<Category>, selected: String?, onSelect: (String?) -> Unit) {
+internal fun CategoryFilterChip(categories: List<Category>, selected: String?, onSelect: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = categories.firstOrNull { it.id == selected }
     Box {

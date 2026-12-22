@@ -29,8 +29,6 @@
     <string name="ok">OK</string>
     <string name="back">Retour</string>
     <string name="close">Fermer</string>
-    <string name="delete_title">Supprimer cette entrée?</string>
-    <string name="delete_body">Elle sera retirée de vos mois et de vos totaux.</string>
     <string name="general">Général</string>
     <string name="all_categories">Toutes les catégories</string>
     <plurals name="entries_count">
@@ -104,12 +102,8 @@
     <string name="period_year">Cette année</string>
     <string name="period_all">Tout</string>
     <string name="no_results">Aucune entrée correspondante.</string>
-    <string name="export_csv">Exporter en CSV</string>
-    <string name="export_csv_hint">Toutes les entrées, pour un tableur.</string>
-    <string name="export_done">Export enregistré.</string>
-    <string name="export_failed">Échec de l’export.</string>
     <string name="app_lock">Verrouillage</string>
-    <string name="app_lock_hint_android">Demander l’empreinte, le visage ou le verrouillage d’écran à l’ouverture.</string>
+    <string name="app_lock_hint_android">Demander l’empreinte, le visage ou le verrouillage de l’écran à l’ouverture. Masque aussi l’application dans les applis récentes, et les montants dans le widget et les rappels.</string>
     <string name="app_lock_hint_desktop">Demander Windows Hello à l’ouverture.</string>
     <string name="app_lock_unavailable">Aucun verrouillage d’écran ni biométrie n’est configuré sur cet appareil.</string>
     <string name="unlock">Déverrouiller</string>
@@ -153,4 +147,96 @@
     <string name="cat_other">Autre</string>
     <string name="cat_pay">Paie</string>
     <string name="cat_other_income">Autres revenus</string>
+
+    <!-- Tendances -->
+    <string name="trends">Tendances</string>
+    <string name="months_6">6 mois</string>
+    <string name="months_12">12 mois</string>
+    <string name="spent_in">Dépensé en %1$s</string>
+    <string name="spent_so_far">Dépensé jusqu’ici en %1$s</string>
+    <string name="average_full_months">Moyenne de %1$s, mois complets seulement</string>
+    <string name="what_changed">Ce qui a changé</string>
+    <string name="compared_with">Comparé à %1$s</string>
+    <string name="compared_same_days">Comparé aux mêmes jours en %1$s</string>
+    <string name="amount_before">Avant : %1$s</string>
+    <string name="no_expenses_period">Aucune dépense à comparer.</string>
+    <string-array name="months_short">
+        <item>janv.</item><item>févr.</item><item>mars</item><item>avr.</item>
+        <item>mai</item><item>juin</item><item>juil.</item><item>août</item>
+        <item>sept.</item><item>oct.</item><item>nov.</item><item>déc.</item>
+    </string-array>
+
+    <!-- Rapports -->
+    <string name="reports">Rapports</string>
+    <string name="reports_hint">PDF ou CSV, pour la période de votre choix.</string>
+    <string name="report_month">Mois</string>
+    <string name="report_year">Année</string>
+    <string name="report_custom">Dates</string>
+    <string name="previous">Précédent</string>
+    <string name="next">Suivant</string>
+    <string name="from_date">Du</string>
+    <string name="to_date">Au</string>
+    <string name="list_every_entry">Inclure chaque entrée dans le PDF</string>
+    <string name="save_pdf">Enregistrer en PDF</string>
+    <string name="save_csv">Enregistrer en CSV</string>
+    <string name="report_empty">Aucune entrée pour cette période.</string>
+    <string name="report_saved">Rapport enregistré.</string>
+    <string name="report_failed">Le rapport n’a pas pu être enregistré.</string>
+    <string name="by_month">Par mois</string>
+    <string name="entries">Entrées</string>
+    <string name="page_of">Page %1$s de %2$s</string>
+
+    <!-- Sauvegarde -->
+    <string name="backup">Sauvegarder</string>
+    <string name="backup_never">Aucune sauvegarde. Vos entrées sont seulement sur cet appareil.</string>
+    <string name="backup_last">Dernière sauvegarde : %1$s</string>
+    <string name="backup_done">Sauvegarde enregistrée.</string>
+    <string name="backup_failed">La sauvegarde n’a pas pu être enregistrée.</string>
+    <string name="restore">Restaurer une sauvegarde</string>
+    <string name="restore_hint">À partir d’un fichier créé avec Sauvegarder.</string>
+    <string name="files_not_encrypted">Les sauvegardes et les rapports ne sont pas chiffrés. Gardez-les en lieu sûr.</string>
+    <string name="restore_title">Restaurer cette sauvegarde?</string>
+    <string name="restore_from">Enregistrée le %1$s, avec :</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$s photo de reçu</item>
+        <item quantity="other">%1$s photos de reçus</item>
+    </plurals>
+    <string name="restore_merge">L’ajouter à ce qui est ici</string>
+    <string name="restore_merge_hint">Si une entrée est aux deux endroits, la dernière modification l’emporte.</string>
+    <string name="restore_replace">Tout remplacer</string>
+    <string name="restore_replace_hint">Les entrées ajoutées depuis la sauvegarde sont retirées.</string>
+    <string name="restore_confirm">Restaurer</string>
+    <string name="restore_done">Sauvegarde restaurée.</string>
+    <string name="restore_done_missing">Sauvegarde restaurée, mais il manquait des photos de reçus dans le fichier.</string>
+    <string name="restore_unreadable">Ce n’est pas une sauvegarde d’Expenser, ou elle est endommagée. Rien n’a été modifié.</string>
+    <string name="restore_newer">Cette sauvegarde vient d’une version plus récente d’Expenser. Mettez d’abord l’application à jour.</string>
+    <string name="restore_failed">La sauvegarde n’a pas pu être restaurée. Rien n’a été modifié.</string>
+    <string name="undo">Annuler</string>
+    <string name="undo_restore">Annuler la dernière restauration</string>
+    <string name="undo_restore_hint">Revient à l’état du %1$s.</string>
+    <string name="undo_restore_title">Annuler la dernière restauration?</string>
+    <string name="undo_restore_body">Tout revient à l’état juste avant. Les entrées ajoutées depuis sont retirées.</string>
+    <string name="restore_undone">La restauration a été annulée.</string>
+
+    <!-- Entrées -->
+    <string name="duplicate">Dupliquer</string>
+    <string name="entry_deleted">Entrée supprimée</string>
+    <string name="add_receipt">Ajouter un reçu</string>
+    <string name="take_photo">Prendre une photo</string>
+    <string name="choose_photo">Choisir une photo</string>
+    <string name="receipt">Reçu</string>
+    <string name="remove_photo">Retirer la photo</string>
+    <string name="photo_failed">Impossible d’ouvrir cette photo.</string>
+
+    <!-- Budgets et rappels -->
+    <string name="budget_alert_near">%1$s : %2$s % du budget utilisé</string>
+    <string name="budget_alert_over">%1$s : budget dépassé de %2$s</string>
+    <string name="budget_alert_over_private">%1$s : budget dépassé</string>
+    <string name="reminders_section">Rappels</string>
+    <string name="remind_budgets">Alertes de budget</string>
+    <string name="remind_budgets_hint">Quand un budget est utilisé à 80 % ou dépassé.</string>
+    <string name="remind_recurring">Entrées récurrentes</string>
+    <string name="remind_recurring_hint">La veille de leur ajout.</string>
+    <string name="notifications_blocked">Les notifications d’Expenser sont désactivées dans les réglages du système.</string>
+    <string name="due_tomorrow">Demain : %1$s</string>
 </resources>

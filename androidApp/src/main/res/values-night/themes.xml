@@ -1,5 +1,7 @@
 <resources>
     <style name="Theme.Expenser" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/splash_background</item>
+        <!-- What the recent apps show instead of the app while the lock is on. -->
+        <item name="android:colorBackground">@color/splash_background</item>
     </style>
 </resources>

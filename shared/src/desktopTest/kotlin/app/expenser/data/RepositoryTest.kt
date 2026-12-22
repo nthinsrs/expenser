@@ -4,8 +4,10 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.db.ExpenserDatabase
 import app.expenser.domain.Entry
 import app.expenser.domain.Kind
+import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Recurring
+import app.expenser.domain.Reminder
 import app.expenser.domain.Seed
 import app.expenser.domain.Uuid5
 import kotlinx.coroutines.Dispatchers
@@ -88,5 +90,28 @@ class RepositoryTest {
         }
         assertEquals(listOf("Market", "Costco"), r.descriptionSuggestions(g, ""))
         assertEquals(listOf("Costco"), r.descriptionSuggestions(g, "co"))
+    }
+
+    @Test fun aReminderIsShownOncePerMonthAndLevel() = runBlocking {
+        val r = repo()
+        r.seedIfNeeded()
+        val december = MonthKey(2026, 12)
+        val groceries = r.categories.first().first { it.id == Seed.idFor("groceries") }
+        r.setBudget(groceries, 10000)
+        assertEquals(emptyList(), r.budgetReminders(december))
+
+        r.saveEntry(Entry("e1", 8500, Kind.EXPENSE, groceries.id, "", LocalDate(2026, 12, 3)))
+        val near = r.notYetReminded(r.budgetReminders(december))
+        assertEquals(listOf(false), near.map { (it as Reminder.Budget).exceeded })
+        r.markReminded(near)
+        assertEquals(emptyList(), r.notYetReminded(r.budgetReminders(december)))
+
+        // Going over is news again, once.
+        r.saveEntry(Entry("e2", 2000, Kind.EXPENSE, groceries.id, "", LocalDate(2026, 12, 4)))
+        val over = r.notYetReminded(r.budgetReminders(december))
+        assertEquals(listOf(true), over.map { (it as Reminder.Budget).exceeded })
+        r.markReminded(over)
+        assertEquals(emptyList(), r.notYetReminded(r.budgetReminders(december)))
+        assertEquals(emptyList(), r.budgetReminders(MonthKey(2027, 1)))
     }
 }

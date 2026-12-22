@@ -1,0 +1,104 @@
+package app.expenser.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.FileProvider
+import app.expenser.data.ReceiptImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** Uses the camera app and the system photo picker, so the app needs no camera or storage permission. */
+@Composable
+actual fun rememberPhotoPicker(): PhotoPicker {
+    val context = LocalContext.current.applicationContext
+    val taking = remember { Asking<Uri, Boolean>() }
+    val choosing = remember { Asking<PickVisualMediaRequest, Uri?>() }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taking.answer(it) }
+    val choose = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { choosing.answer(it) }
+    return remember(context, take, choose) {
+        object : PhotoPicker {
+            override val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+
+            override suspend fun takePhoto(): PhotoResult = attempt {
+                // The full-size original lives in the cache only until it has been scaled down.
+                val file = File(context.cacheDir, "camera").apply { mkdirs() }.resolve("photo.jpg")
+                try {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                    if (taking.ask(take, uri)) load(context, Uri.fromFile(file)) else PhotoResult.Cancelled
+                } finally {
+                    file.delete()
+                }
+            }
+
+            override suspend fun choosePhoto(): PhotoResult = attempt {
+                val uri = choosing.ask(choose, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                if (uri == null) PhotoResult.Cancelled else load(context, uri)
+            }
+        }
+    }
+}
+
+private inline fun attempt(block: () -> PhotoResult): PhotoResult = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    // No camera app, a file that is gone or not an image.
+    PhotoResult.Failed
+}
+
+private suspend fun load(context: Context, uri: Uri): PhotoResult = withContext(Dispatchers.IO) {
+    // ImageDecoder also turns the picture upright.
+    val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val (w, h) = ReceiptImage.fit(info.size.width, info.size.height)
+        decoder.setTargetSize(w, h)
+    }
+    // JPEG has no transparency; without this a transparent screenshot would turn black.
+    val opaque = Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888)
+    Canvas(opaque).apply { drawColor(Color.WHITE); drawBitmap(decoded, 0f, 0f, null) }
+    decoded.recycle()
+    val jpeg = ReceiptImage.QUALITIES.firstNotNullOfOrNull { quality ->
+        val out = ByteArrayOutputStream()
+        opaque.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        out.toByteArray().takeIf { it.size <= ReceiptImage.MAX_BYTES }
+    }
+    opaque.recycle()
+    if (jpeg == null) PhotoResult.Failed else PhotoResult.Picked(jpeg)
+}
+
+@Composable
+actual fun rememberNotificationAccess(): NotificationAccess {
+    val context = LocalContext.current.applicationContext
+    val asking = remember { Asking<String, Boolean>() }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asking.answer(it) }
+    return remember(context, launcher) {
+        object : NotificationAccess {
+            override val supported = true
+
+            override suspend fun request(): Boolean {
+                val manager = NotificationManagerCompat.from(context)
+                if (manager.areNotificationsEnabled()) return true
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+                return asking.ask(launcher, Manifest.permission.POST_NOTIFICATIONS) && manager.areNotificationsEnabled()
+            }
+        }
+    }
+}

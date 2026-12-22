@@ -24,8 +24,6 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -40,7 +38,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -83,7 +80,6 @@ import app.expenser.resources.never
 import app.expenser.resources.new_recurring
 import app.expenser.resources.next_on
 import app.expenser.resources.no_recurring
-import app.expenser.resources.ok
 import app.expenser.resources.paused
 import app.expenser.resources.recurring_entries
 import app.expenser.resources.repeats
@@ -95,11 +91,7 @@ import app.expenser.resources.yearly
 import app.expenser.resources.yearly_short
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
-import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 @Composable
 fun ruleLabel(rule: RecurrenceRule): String = when (rule.frequency) {
@@ -324,20 +316,7 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
 
     picking?.let { which ->
         val initial = if (which == "start") start else end ?: start
-        val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds())
-        DatePickerDialog(
-            onDismissRequest = { picking = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let {
-                        val d = Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date
-                        if (which == "start") start = d else end = d
-                    }
-                    picking = null
-                }) { Text(stringResource(Res.string.ok)) }
-            },
-            dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(Res.string.cancel)) } },
-        ) { DatePicker(state) }
+        PickDateDialog(initial, onPick = { if (which == "start") start = it else end = it }) { picking = null }
     }
 
     if (confirmDelete && recurringId != null) {

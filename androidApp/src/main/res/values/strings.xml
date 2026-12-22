@@ -1,3 +1,11 @@
 <resources>
-    <string name="app_name">Expenser</string>
+    <string name="app_name" translatable="false">Expenser</string>
+    <string name="new_expense">New expense</string>
+    <string name="new_income">New income</string>
+    <string name="widget_description">This month’s spending, and a button to add an expense</string>
+    <string name="widget_spent">Spent this month</string>
+    <string name="widget_budget">of %1$s</string>
+    <string name="widget_hidden" translatable="false">••••</string>
+    <string name="widget_empty">$0.00</string>
+    <string name="reminders">Reminders</string>
 </resources>

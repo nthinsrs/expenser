@@ -11,6 +11,8 @@ import app.expenser.domain.Category
 import app.expenser.domain.Entry
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
+import app.expenser.domain.Reminder
+import app.expenser.domain.Reminders
 import app.expenser.domain.Seed
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -42,23 +44,39 @@ class ExpenserRepository(
         q.entryById(id).executeAsOneOrNull()?.takeIf { !it.deleted }?.toDomain()
     }
 
-    suspend fun saveEntry(entry: Entry) = withContext(io) {
-        q.upsertEntry(
-            id = entry.id,
-            amount_cents = entry.amountCents,
-            kind = entry.kind.dbValue,
-            category_id = entry.categoryId,
-            description = entry.description.trim(),
-            date = entry.date.toString(),
-            recurring_id = entry.recurringId,
-            updated_at = now(),
-            deleted = false,
-        )
+    /** Saves an entry together with the photos added to it and removed from it. */
+    suspend fun saveEntry(
+        entry: Entry,
+        addReceipts: List<NewReceipt> = emptyList(),
+        removeReceipts: List<String> = emptyList(),
+    ) = withContext(io) {
+        db.transaction {
+            val t = now()
+            q.upsertEntry(
+                id = entry.id,
+                amount_cents = entry.amountCents,
+                kind = entry.kind.dbValue,
+                category_id = entry.categoryId,
+                description = entry.description.trim(),
+                date = entry.date.toString(),
+                recurring_id = entry.recurringId,
+                updated_at = t,
+                deleted = false,
+            )
+            removeReceipts.forEach { q.softDeleteReceipt(empty = NO_DATA, updatedAt = t, id = it) }
+            // Consecutive times keep the photos in the order they were added.
+            addReceipts.forEachIndexed { i, r -> q.upsertReceipt(r.id, entry.id, r.data, t + i, false) }
+        }
     }
 
     /** Soft delete: keeps a tombstone so a future sync can propagate it. */
     suspend fun deleteEntry(id: String) = withContext(io) {
         q.softDeleteEntry(updatedAt = now(), id = id)
+    }
+
+    /** Undoes [deleteEntry]. */
+    suspend fun restoreEntry(id: String) = withContext(io) {
+        q.undeleteEntry(updatedAt = now(), id = id)
     }
 
     suspend fun descriptionSuggestions(categoryId: String, prefix: String): List<String> = withContext(io) {
@@ -77,7 +95,8 @@ class ExpenserRepository(
         if (done == Seed.VERSION) return@withContext
         db.transaction {
             if (q.countCategories().executeAsOne() == 0L) {
-                val t = now()
+                // Time 0: whatever a person changed elsewhere is newer than an untouched starter category.
+                val t = 0L
                 Seed.categories.forEach { c ->
                     q.upsertCategory(
                         c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(),
@@ -158,11 +177,153 @@ class ExpenserRepository(
     }
 
     suspend fun allEntriesOnce(): List<Entry> = withContext(io) { q.allEntries().executeAsList().map { it.toDomain() } }
+
+    // ---- Reminders ----
+
+    /** Budgets of [month] that are 80% used or more. */
+    suspend fun budgetReminders(month: MonthKey): List<Reminder.Budget> = withContext(io) {
+        Reminders.budgets(
+            categories = q.allCategories().executeAsList().map { it.toDomain() },
+            monthEntries = q.entriesBetween(month.firstDay.toString(), month.lastDay.toString()).executeAsList().map { it.toDomain() },
+            overallCents = q.settingValue(OVERALL_BUDGET_KEY).executeAsOneOrNull()?.toLongOrNull(),
+            month = month,
+        )
+    }
+
+    suspend fun upcomingReminders(today: LocalDate): List<Reminder.Upcoming> = withContext(io) {
+        Reminders.upcoming(q.allRecurring().executeAsList().mapNotNull { it.toDomain() }, today)
+    }
+
+    /** The reminders among [reminders] that were not shown before. */
+    suspend fun notYetReminded(reminders: List<Reminder>): List<Reminder> {
+        val shown = setting(REMINDED_KEY).orEmpty().split(' ').toSet()
+        return reminders.filter { it.key !in shown }
+    }
+
+    suspend fun markReminded(reminders: List<Reminder>) {
+        val shown = setting(REMINDED_KEY).orEmpty().split(' ').filter { it.isNotEmpty() }
+        putSetting(REMINDED_KEY, (shown + reminders.map { it.key }).distinct().takeLast(MAX_REMINDED).joinToString(" "))
+    }
+
+    suspend fun spentIn(month: MonthKey): Long = withContext(io) {
+        q.entriesBetween(month.firstDay.toString(), month.lastDay.toString()).executeAsList()
+            .filter { it.kind == Kind.EXPENSE.dbValue }.sumOf { it.amount_cents }
+    }
+
+    // ---- Receipt photos ----
+
+    /** Ids of the entries that have at least one photo. */
+    val entriesWithReceipts: Flow<Set<String>> =
+        q.entryIdsWithReceipts().asFlow().mapToList(io).map { it.toSet() }
+
+    suspend fun receiptIds(entryId: String): List<String> = withContext(io) { q.receiptIdsForEntry(entryId).executeAsList() }
+
+    suspend fun receiptData(id: String): ByteArray? = withContext(io) { q.receiptData(id).executeAsOneOrNull() }
+
+    /** Frees the space taken by photos of entries that were deleted a month ago or more. */
+    suspend fun dropOldReceipts() = withContext(io) {
+        val t = now()
+        q.dropReceiptsOfDeletedEntries(empty = NO_DATA, updatedAt = t, cutoff = t - KEEP_DELETED_RECEIPTS_MS)
+    }
+
+    // ---- Backup ----
+
+    suspend fun exportLedger(): Ledger = withContext(io) {
+        db.transactionWithResult {
+            Ledger(
+                schemaVersion = Ledger.SCHEMA_VERSION,
+                writtenAt = now(),
+                writtenBy = deviceId(),
+                categories = q.categoryRows().executeAsList().map { it.toRecord() },
+                entries = q.entryRows().executeAsList().map { it.toRecord() },
+                recurring = q.recurringRows().executeAsList().map { it.toRecord() },
+                settings = q.settingRows().executeAsList().filter { it.key in BACKED_UP_SETTINGS && !it.deleted }
+                    .map { SettingRecord(it.key, it.value_, it.updated_at) },
+                receipts = q.receiptRows().executeAsList().map { ReceiptRecord(it.id, it.entry_id, it.updated_at, it.deleted) },
+            )
+        }
+    }
+
+    /**
+     * Restores a ledger in one transaction. [nextReceipt] returns the photos of the backup one at a time,
+     * then null; a photo that is not wanted is skipped.
+     */
+    suspend fun importLedger(
+        ledger: Ledger,
+        mode: RestoreMode,
+        nextReceipt: () -> Pair<String, ByteArray>? = { null },
+    ): RestoreResult = withContext(io) {
+        db.transactionWithResult {
+            if (mode == RestoreMode.REPLACE) {
+                q.clearCategories()
+                q.clearEntries()
+                q.clearRecurring()
+                q.clearReceipts()
+                BACKED_UP_SETTINGS.forEach { key -> q.upsertSetting(newId(), key, "", 0) }
+            }
+            val categoryTimes = q.categoryRows().executeAsList().associate { it.id to it.toRecord().changedAt }
+            ledger.categories.filter { it.changedAt isNewerThan categoryTimes[it.id] }.forEach { c ->
+                q.upsertCategory(
+                    c.id, c.name, c.parentId, c.kind, c.colour, c.icon, c.sortOrder, c.archived, c.monthlyBudgetCents,
+                    c.updatedAt, c.deleted,
+                )
+            }
+            val entryTimes = q.entryRows().executeAsList().associate { it.id to it.updated_at }
+            val entries = ledger.entries.filter { it.updatedAt isNewerThan entryTimes[it.id] }
+            entries.forEach { e ->
+                q.upsertEntry(e.id, e.amountCents, e.kind, e.categoryId, e.description, e.date, e.recurringId, e.updatedAt, e.deleted)
+            }
+            val recurringTimes = q.recurringRows().executeAsList().associate { it.id to it.updated_at }
+            ledger.recurring.filter { it.updatedAt isNewerThan recurringTimes[it.id] }.forEach { r ->
+                q.putRecurring(
+                    r.id, r.amountCents, r.kind, r.categoryId, r.description, r.rule, r.startDate, r.endDate, r.paused,
+                    r.updatedAt, r.deleted,
+                )
+            }
+            val settingTimes = q.settingRows().executeAsList().associate { it.key to it.updated_at }
+            ledger.settings.filter { it.key in BACKED_UP_SETTINGS && it.updatedAt isNewerThan settingTimes[it.key] }
+                .forEach { q.upsertSetting(newId(), it.key, it.value, it.updatedAt) }
+
+            val receiptTimes = q.receiptRows().executeAsList().associate { it.id to it.updated_at }
+            val (gone, wanted) = ledger.receipts.filter { it.updatedAt isNewerThan receiptTimes[it.id] }.partition { it.deleted }
+            gone.forEach { q.upsertReceipt(it.id, it.entryId, NO_DATA, it.updatedAt, true) }
+            val missing = wanted.associateBy { it.id }.toMutableMap()
+            while (missing.isNotEmpty()) {
+                val (id, data) = nextReceipt() ?: break
+                missing.remove(id)?.let { q.upsertReceipt(it.id, it.entryId, data, it.updatedAt, false) }
+            }
+            RestoreResult(
+                entries = entries.count { !it.deleted },
+                receipts = wanted.size - missing.size,
+                missingReceipts = missing.size,
+            )
+        }
+    }
+
+    private infix fun Long.isNewerThan(local: Long?): Boolean = local == null || this > local
+
+    /** A random id for this installation, so a backup says which device wrote it without naming it. */
+    private fun deviceId(): String =
+        q.settingValue(DEVICE_KEY).executeAsOneOrNull() ?: newId().also { q.upsertSetting(newId(), DEVICE_KEY, it, now()) }
+
     companion object {
         const val SEED_KEY = "seed.version"
         const val OVERALL_BUDGET_KEY = "budget.overall_cents"
         const val LOCK_KEY = "lock.enabled"
         const val UPDATE_AUTO_KEY = "update.auto"
+        const val LAST_BACKUP_KEY = "backup.last"
+        const val REMIND_BUDGETS_KEY = "remind.budgets"
+        const val REMIND_RECURRING_KEY = "remind.recurring"
+
+        /** Keys of the reminders already shown, separated by spaces. */
+        private const val REMINDED_KEY = "remind.shown"
+        private const val MAX_REMINDED = 200
+        private val NO_DATA = ByteArray(0)
+        private const val DEVICE_KEY = "device.id"
+
+        /** The other settings belong to one device: a backup must not switch the app lock on, for example. */
+        private val BACKED_UP_SETTINGS = setOf(OVERALL_BUDGET_KEY)
+        private const val KEEP_DELETED_RECEIPTS_MS = 30L * 24 * 60 * 60 * 1000
         fun newId(): String = Uuid.random().toString()
     }
 }
@@ -187,6 +348,18 @@ private fun EntryRow.toDomain() = Entry(
     description = description,
     date = LocalDate.parse(date),
     recurringId = recurring_id,
+)
+
+private fun CategoryRow.toRecord() = CategoryRecord(
+    id, name, parent_id, kind, colour, icon, sort_order, archived, monthly_budget_cents, updated_at, deleted,
+)
+
+private fun EntryRow.toRecord() = EntryRecord(
+    id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted,
+)
+
+private fun RecurringRow.toRecord() = RecurringRecord(
+    id, amount_cents, kind, category_id, description, rule, start_date, end_date, paused, updated_at, deleted,
 )
 
 private fun RecurringRow.toDomain(): Recurring? {

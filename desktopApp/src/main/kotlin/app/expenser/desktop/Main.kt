@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Image
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
@@ -32,8 +33,14 @@ fun main() {
             icon = appIcon,
             state = rememberWindowState(size = DpSize(480.dp, 900.dp)),
             onPreviewKeyEvent = {
-                if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) navigator.back() else false
+                when {
+                    it.type != KeyEventType.KeyDown -> false
+                    it.key == Key.Escape -> navigator.back()
+                    it.key == Key.N && it.isCtrlPressed -> { navigator.newEntry(); true }
+                    else -> false
+                }
             },
+            onKeyEvent = { navigator.keys?.invoke(it) ?: false },
         ) {
             App(repository, navigator, appVersion = System.getProperty("expenser.version").orEmpty())
         }

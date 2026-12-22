@@ -87,6 +87,7 @@ import app.expenser.resources.months
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.number
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -289,4 +290,10 @@ fun pickableCategories(all: List<Category>, kind: app.expenser.domain.Kind): Lis
 fun categoryNameResolver(): (Category) -> String {
     val translated = builtinNames.mapValues { stringResource(it.value) }
     return remember(translated) { { c: Category -> if (c.name.startsWith("@")) translated[c.name.drop(1)] ?: c.name.drop(1) else c.name } }
+}
+
+/** The same outside of any screen, for notifications. */
+suspend fun loadCategoryNames(): (Category) -> String {
+    val translated = builtinNames.mapValues { getString(it.value) }
+    return { c -> if (c.name.startsWith("@")) translated[c.name.drop(1)] ?: c.name.drop(1) else c.name }
 }

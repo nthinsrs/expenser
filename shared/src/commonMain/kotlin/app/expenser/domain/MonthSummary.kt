@@ -69,6 +69,9 @@ data class MonthSummary(
 
 object MonthAggregator {
 
+    /** Stands in for a category that no longer exists. */
+    fun unknownCategory(id: String, kind: Kind) = Category(id, "?", null, kind, 0xFF9E9E9E, "other")
+
     /** The top-level category id an entry rolls up into. */
     fun rootId(categoryId: String, byId: Map<String, Category>): String =
         byId[categoryId]?.parentId?.takeIf { byId.containsKey(it) } ?: categoryId
@@ -104,7 +107,7 @@ object MonthAggregator {
         return ids.map { id ->
             val list = grouped[id].orEmpty()
             val total = list.sumOf { it.amountCents }
-            val category = byId[id] ?: Category(id, "?", null, kind, 0xFF9E9E9E, "other")
+            val category = byId[id] ?: unknownCategory(id, kind)
             val budgetCents = if (kind == Kind.EXPENSE) category.monthlyBudgetCents else null
             CategoryTotal(
                 category = category,

@@ -1,5 +1,6 @@
 package app.expenser.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,13 +11,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,26 +41,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
-import app.expenser.domain.Csv
+import app.expenser.data.UpdateChecker
+import app.expenser.data.UpdateResult
 import app.expenser.domain.Keypad
 import app.expenser.domain.Money
 import app.expenser.domain.UpdateInfo
-import app.expenser.data.UpdateChecker
-import app.expenser.data.UpdateResult
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.ui.platform.LocalUriHandler
-import app.expenser.resources.updates_section
-import app.expenser.resources.check_updates
-import app.expenser.resources.update_checking
-import app.expenser.resources.update_latest
-import app.expenser.resources.update_failed
-import app.expenser.resources.update_available
-import app.expenser.resources.update_auto
-import app.expenser.resources.update_auto_hint
 import app.expenser.resources.Res
 import app.expenser.resources.app_lock
 import app.expenser.resources.app_lock_hint_android
@@ -66,20 +58,29 @@ import app.expenser.resources.app_lock_unavailable
 import app.expenser.resources.budgets_section
 import app.expenser.resources.cancel
 import app.expenser.resources.categories
+import app.expenser.resources.check_updates
 import app.expenser.resources.clear
-import app.expenser.resources.data_section
-import app.expenser.resources.export_csv
-import app.expenser.resources.export_csv_hint
-import app.expenser.resources.export_done
-import app.expenser.resources.export_failed
 import app.expenser.resources.not_set
+import app.expenser.resources.notifications_blocked
 import app.expenser.resources.overall_budget
 import app.expenser.resources.overall_budget_hint
 import app.expenser.resources.recurring_entries
+import app.expenser.resources.remind_budgets
+import app.expenser.resources.remind_budgets_hint
+import app.expenser.resources.remind_recurring
+import app.expenser.resources.remind_recurring_hint
+import app.expenser.resources.reminders_section
 import app.expenser.resources.save
 import app.expenser.resources.security_section
 import app.expenser.resources.settings
 import app.expenser.resources.unlock_title
+import app.expenser.resources.update_auto
+import app.expenser.resources.update_auto_hint
+import app.expenser.resources.update_available
+import app.expenser.resources.update_checking
+import app.expenser.resources.update_failed
+import app.expenser.resources.update_latest
+import app.expenser.resources.updates_section
 import app.expenser.resources.version
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
@@ -92,12 +93,13 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onCategories: () -> Unit,
     onRecurring: () -> Unit,
+    onReports: () -> Unit,
     onUpdateFound: (UpdateInfo) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val exporter = rememberFileExporter()
     val authenticator = rememberAuthenticator()
+    val notifications = rememberNotificationAccess()
     val overall by repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY).collectAsState(initial = null)
     val lockOn by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = null)
     val autoUpdate by repository.settingFlow(ExpenserRepository.UPDATE_AUTO_KEY).collectAsState(initial = null)
@@ -106,11 +108,9 @@ fun SettingsScreen(
     val uriHandler = LocalUriHandler.current
     var editBudget by remember { mutableStateOf(false) }
     var lockAvailable by remember { mutableStateOf<Boolean?>(null) }
-    val categories by repository.categories.collectAsState(initial = emptyList())
     LaunchedEffect(Unit) { lockAvailable = authenticator.isAvailable() }
 
     val unlockTitle = stringResource(Res.string.unlock_title)
-    val nameOf = categoryNameResolver()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -146,25 +146,29 @@ fun SettingsScreen(
                     )
                 }
             }
-            item("data") {
-                SectionCard(Modifier.widthIn(max = 640.dp)) {
-                    SectionLabel(stringResource(Res.string.data_section))
-                    NavRow(
-                        stringResource(Res.string.export_csv),
-                        subtitle = stringResource(Res.string.export_csv_hint),
-                        leading = { SettingIcon(Icons.Rounded.Download) },
-                        onClick = {
+            if (notifications.supported) {
+                item("reminders") {
+                    SectionCard(Modifier.widthIn(max = 640.dp)) {
+                        SectionLabel(stringResource(Res.string.reminders_section))
+                        val turnOn: (String, Boolean) -> Unit = { key, on ->
                             scope.launch {
-                                val csv = Csv.export(repository.allEntriesOnce(), categories, nameOf)
-                                exporter.export("expenser-${today()}.csv", "text/csv", csv) { ok ->
-                                    if (ok == null) return@export
-                                    scope.launch { snackbar.showSnackbar(getString(if (ok) Res.string.export_done else Res.string.export_failed)) }
-                                }
+                                if (!on || notifications.request()) repository.putSetting(key, if (on) "1" else "0")
+                                else snackbar.showSnackbar(getString(Res.string.notifications_blocked))
                             }
-                        },
-                    )
+                        }
+                        ReminderRow(
+                            repository, ExpenserRepository.REMIND_BUDGETS_KEY, Icons.Rounded.Notifications,
+                            stringResource(Res.string.remind_budgets), stringResource(Res.string.remind_budgets_hint), turnOn,
+                        )
+                        Divider()
+                        ReminderRow(
+                            repository, ExpenserRepository.REMIND_RECURRING_KEY, Icons.Rounded.EventRepeat,
+                            stringResource(Res.string.remind_recurring), stringResource(Res.string.remind_recurring_hint), turnOn,
+                        )
+                    }
                 }
             }
+            item("data") { DataSection(repository, snackbar, onReports) }
             item("security") {
                 SectionCard(Modifier.widthIn(max = 640.dp)) {
                     SectionLabel(stringResource(Res.string.security_section))
@@ -270,17 +274,37 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 4.dp))
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+internal fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
 @Composable
-private fun SettingIcon(icon: ImageVector) {
+internal fun SettingIcon(icon: ImageVector) {
     Box(
         Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun ReminderRow(
+    repository: ExpenserRepository,
+    key: String,
+    icon: ImageVector,
+    title: String,
+    hint: String,
+    onChange: (key: String, on: Boolean) -> Unit,
+) {
+    val value by repository.settingFlow(key).collectAsState(initial = null)
+    val on = value == "1"
+    NavRow(
+        title,
+        subtitle = hint,
+        leading = { SettingIcon(icon) },
+        trailing = { Switch(checked = on, onCheckedChange = null) },
+        onClick = { onChange(key, !on) },
+    )
 }

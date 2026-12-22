@@ -99,6 +99,17 @@ object Keypad {
 
     fun backspace(expression: String): String = expression.dropLast(1)
 
+    /** The keypad key for a character typed on a real keyboard, or null when there is none. */
+    fun keyFor(typed: Char): Char? = when (typed) {
+        in '0'..'9', '.' -> typed
+        ',' -> '.'
+        '+' -> Calculator.PLUS
+        '-' -> Calculator.MINUS
+        '*' -> Calculator.TIMES
+        '/' -> Calculator.DIVIDE
+        else -> null
+    }
+
     private fun currentOperand(expression: String): String =
         expression.takeLastWhile { it !in Calculator.operators }
 

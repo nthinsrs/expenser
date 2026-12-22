@@ -65,6 +65,7 @@ fun CategoryScreen(
     val categories by repository.categories.collectAsState(initial = emptyList())
     val entriesFlow = remember(month) { repository.entriesForMonth(month) }
     val monthEntries by entriesFlow.collectAsState(initial = emptyList())
+    val withReceipt by repository.entriesWithReceipts.collectAsState(initial = emptySet())
     val root = categories.firstOrNull { it.id == rootId }
     val entries = remember(categories, monthEntries, rootId) {
         MonthAggregator.entriesForRoot(rootId, categories, monthEntries)
@@ -146,6 +147,7 @@ fun CategoryScreen(
                             e,
                             subName = byId[e.categoryId]?.takeIf { it.id != rootId }?.displayName(),
                             rootName = root?.displayName() ?: "",
+                            hasReceipt = e.id in withReceipt,
                         ) { onOpenEntry(e.id) }
                     }
                 }
@@ -155,7 +157,7 @@ fun CategoryScreen(
 }
 
 @Composable
-private fun EntryRow(entry: Entry, subName: String?, rootName: String, onClick: () -> Unit) {
+private fun EntryRow(entry: Entry, subName: String?, rootName: String, hasReceipt: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -174,6 +176,7 @@ private fun EntryRow(entry: Entry, subName: String?, rootName: String, onClick: 
             )
         }
         Spacer(Modifier.size(12.dp))
+        if (hasReceipt) ReceiptMark()
         val sign = if (entry.kind == Kind.INCOME) "+" else ""
         Text(
             sign + money(entry.amountCents),
