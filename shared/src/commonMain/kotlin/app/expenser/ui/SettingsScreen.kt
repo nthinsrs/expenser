@@ -55,8 +55,7 @@ import app.expenser.domain.Money
 import app.expenser.domain.UpdateInfo
 import app.expenser.resources.Res
 import app.expenser.resources.app_lock
-import app.expenser.resources.app_lock_hint_android
-import app.expenser.resources.app_lock_hint_desktop
+import app.expenser.resources.app_lock_hint
 import app.expenser.resources.app_lock_unavailable
 import app.expenser.resources.budgets_section
 import app.expenser.resources.cancel
@@ -126,8 +125,7 @@ fun SettingsScreen(
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize(),
-            // The reminders come before the data where there are any.
-            state = rememberLazyListState(if (!atData) 0 else if (notifications.supported) 2 else 1),
+            state = rememberLazyListState(if (atData) 2 else 0),
             contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 4.dp, 16.dp, padding.calculateBottomPadding() + 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -155,26 +153,24 @@ fun SettingsScreen(
                     )
                 }
             }
-            if (notifications.supported) {
-                item("reminders") {
-                    SectionCard(Modifier.widthIn(max = 640.dp)) {
-                        SectionLabel(stringResource(Res.string.reminders_section))
-                        val turnOn: (String, Boolean) -> Unit = { key, on ->
-                            scope.launch {
-                                if (!on || notifications.request()) repository.putSetting(key, if (on) "1" else "0")
-                                else snackbar.showSnackbar(getString(Res.string.notifications_blocked))
-                            }
+            item("reminders") {
+                SectionCard(Modifier.widthIn(max = 640.dp)) {
+                    SectionLabel(stringResource(Res.string.reminders_section))
+                    val turnOn: (String, Boolean) -> Unit = { key, on ->
+                        scope.launch {
+                            if (!on || notifications.request()) repository.putSetting(key, if (on) "1" else "0")
+                            else snackbar.showSnackbar(getString(Res.string.notifications_blocked))
                         }
-                        ReminderRow(
-                            repository, ExpenserRepository.REMIND_BUDGETS_KEY, Icons.Rounded.Notifications,
-                            stringResource(Res.string.remind_budgets), stringResource(Res.string.remind_budgets_hint), turnOn,
-                        )
-                        Divider()
-                        ReminderRow(
-                            repository, ExpenserRepository.REMIND_RECURRING_KEY, Icons.Rounded.EventRepeat,
-                            stringResource(Res.string.remind_recurring), stringResource(Res.string.remind_recurring_hint), turnOn,
-                        )
                     }
+                    ReminderRow(
+                        repository, ExpenserRepository.REMIND_BUDGETS_KEY, Icons.Rounded.Notifications,
+                        stringResource(Res.string.remind_budgets), stringResource(Res.string.remind_budgets_hint), turnOn,
+                    )
+                    Divider()
+                    ReminderRow(
+                        repository, ExpenserRepository.REMIND_RECURRING_KEY, Icons.Rounded.EventRepeat,
+                        stringResource(Res.string.remind_recurring), stringResource(Res.string.remind_recurring_hint), turnOn,
+                    )
                 }
             }
             item("data") { DataSection(repository, snackbar, onReports) }
@@ -186,8 +182,7 @@ fun SettingsScreen(
                         stringResource(Res.string.app_lock),
                         subtitle = when {
                             lockAvailable == false && !enabled -> stringResource(Res.string.app_lock_unavailable)
-                            isAndroid -> stringResource(Res.string.app_lock_hint_android)
-                            else -> stringResource(Res.string.app_lock_hint_desktop)
+                            else -> stringResource(Res.string.app_lock_hint)
                         },
                         leading = { SettingIcon(Icons.Rounded.Lock) },
                         trailing = {
@@ -232,7 +227,7 @@ fun SettingsScreen(
                         onClick = {
                             if (checking) return@NavRow
                             if (result is UpdateResult.Available) {
-                                uriHandler.openUri(if (isAndroid) result.info.apkUrl else result.info.msiUrl ?: result.info.apkUrl)
+                                uriHandler.openUri(result.info.apkUrl)
                                 return@NavRow
                             }
                             checking = true

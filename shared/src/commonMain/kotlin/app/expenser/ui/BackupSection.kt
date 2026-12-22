@@ -143,7 +143,7 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
     val autoPlace by repository.settingFlow(ExpenserRepository.AUTO_TARGET_KEY).collectAsState(initial = null)
     val autoFailed by repository.settingFlow(ExpenserRepository.AUTO_FAILED_KEY).collectAsState(initial = null)
     var autoName by remember { mutableStateOf<String?>("") }
-    LaunchedEffect(autoPlace) { autoName = autoPlace?.takeIf { it.isNotEmpty() }?.let { files.automatic?.nameOf(it) } }
+    LaunchedEffect(autoPlace) { autoName = autoPlace?.takeIf { it.isNotEmpty() }?.let { files.automatic.nameOf(it) } }
     val hasPassword = !passwordKey.isNullOrEmpty()
     var editPassword by remember { mutableStateOf(false) }
     var choosePlace by remember { mutableStateOf(false) }
@@ -278,20 +278,18 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
                 }
             },
         )
-        files.automatic?.let {
-            val on = !autoPlace.isNullOrEmpty()
-            Divider()
-            NavRow(
-                stringResource(Res.string.auto_backup),
-                subtitle = when {
-                    !on -> stringResource(Res.string.auto_off)
-                    autoFailed == "1" || autoName == null -> stringResource(Res.string.auto_problem)
-                    else -> stringResource(Res.string.auto_on, autoName.orEmpty())
-                },
-                leading = { SettingIcon(Icons.Rounded.CloudUpload) },
-                onClick = { choosePlace = true },
-            )
-        }
+        val on = !autoPlace.isNullOrEmpty()
+        Divider()
+        NavRow(
+            stringResource(Res.string.auto_backup),
+            subtitle = when {
+                !on -> stringResource(Res.string.auto_off)
+                autoFailed == "1" || autoName == null -> stringResource(Res.string.auto_problem)
+                else -> stringResource(Res.string.auto_on, autoName.orEmpty())
+            },
+            leading = { SettingIcon(Icons.Rounded.CloudUpload) },
+            onClick = { choosePlace = true },
+        )
         Divider()
         NavRow(
             stringResource(Res.string.backup_password),
@@ -340,7 +338,8 @@ fun DataSection(repository: ExpenserRepository, snackbar: SnackbarHostState, onR
             open(file, password)
         }
     }
-    files.automatic?.takeIf { choosePlace }?.let { places ->
+    if (choosePlace) {
+        val places = files.automatic
         PlaceDialog(
             isOn = !autoPlace.isNullOrEmpty(),
             onDismiss = { choosePlace = false },

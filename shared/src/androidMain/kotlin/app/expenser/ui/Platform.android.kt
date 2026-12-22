@@ -1,5 +1,6 @@
 package app.expenser.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -8,9 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.platform.LocalContext
 
-// minSdk is 31, so dynamic colour (Material You) is always available.
+/** Material You, from Android 12. */
 @Composable
 actual fun platformColorScheme(dark: Boolean): ColorScheme? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
     val context = LocalContext.current
     return if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 }

@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
+    alias(libs.plugins.android.lint)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.kotlin.serialization)
@@ -21,6 +22,7 @@ kotlin {
         androidResources { enable = true }
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
+    // Only for the tests, which run on a PC in seconds. The app itself is Android only.
     jvm("desktop") {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
@@ -59,17 +61,12 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.kotlinx.coroutines.android)
         }
-        val desktopMain by getting {
-            dependsOn(jvmSharedMain)
-            dependencies {
-                implementation(libs.sqldelight.jvm)
-                implementation(libs.kotlinx.coroutines.swing)
-            }
-        }
+        val desktopMain by getting { dependsOn(jvmSharedMain) }
         val desktopTest by getting {
             dependencies {
                 implementation(compose.desktop.currentOs) // The native Skia library, for the receipt image test.
                 implementation(libs.sqldelight.jvm)
+                implementation(libs.kotlinx.coroutines.swing) // Dispatchers.Main for the screens.
             }
         }
     }

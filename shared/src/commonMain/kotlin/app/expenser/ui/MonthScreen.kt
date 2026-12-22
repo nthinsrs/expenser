@@ -144,7 +144,7 @@ fun MonthScreen(
             if (update != null) {
                 Banner(
                     stringResource(Res.string.update_banner, update.version), onDismissUpdate, stringResource(Res.string.update_download),
-                ) { uriHandler.openUri(if (isAndroid) update.apkUrl else update.msiUrl ?: update.apkUrl) }
+                ) { uriHandler.openUri(update.apkUrl) }
             } else if (advice != null) {
                 val text = when (advice) {
                     BackupAdvice.AUTO_FAILED -> Res.string.advice_auto_failed

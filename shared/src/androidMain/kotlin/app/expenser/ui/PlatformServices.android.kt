@@ -16,8 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
-actual val isAndroid: Boolean = true
-
 private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -61,7 +59,7 @@ actual fun HideInRecents(hidden: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             activity.setRecentsScreenshotEnabled(!hidden)
         } else if (hidden) {
-            // Android 12 has no switch for the recent-apps picture alone; this one also blocks screenshots.
+            // Before Android 13 there is no switch for the recent-apps picture alone; this one also blocks screenshots.
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

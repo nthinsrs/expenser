@@ -1,5 +1,4 @@
 <resources>
-    <string name="app_name">Expenser</string>
     <string name="spent_this_month">Spent this month</string>
     <string name="income">Income</string>
     <string name="spent">Spent</string>
@@ -40,8 +39,6 @@
     <string name="budget">Budget</string>
     <string name="previous_month">Previous month</string>
     <string name="next_month">Next month</string>
-    <string name="this_month">This month</string>
-    <string name="choose_category">Choose a category</string>
     <string name="sum_preview">= %1$s</string>
 
     <string name="settings">Settings</string>
@@ -104,8 +101,7 @@
     <string name="period_all">All time</string>
     <string name="no_results">No matching entries.</string>
     <string name="app_lock">App lock</string>
-    <string name="app_lock_hint_android">Ask for fingerprint, face or screen lock when opening. Also hides the app in recent apps, and amounts in the widget and reminders.</string>
-    <string name="app_lock_hint_desktop">Ask for Windows Hello when opening.</string>
+    <string name="app_lock_hint">Ask for fingerprint, face or screen lock when opening. Also hides the app in recent apps, and amounts in the widget and reminders.</string>
     <string name="app_lock_unavailable">No screen lock or biometrics are set up on this device.</string>
     <string name="unlock">Unlock</string>
     <string name="unlock_title">Unlock Expenser</string>

@@ -2,18 +2,29 @@ package app.expenser.ui
 
 import app.expenser.data.ReceiptImage
 import app.expenser.domain.Pdf
+import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
-import java.io.File
-import java.nio.file.Files
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertTrue
 
-class DesktopFilesTest {
+class ReceiptPhotoTest {
+    /** The desktop twin of the Android code: the same limits, another image library. */
+    private fun toReceiptPhoto(data: ByteArray): ByteArray {
+        val image = Image.makeFromEncoded(data)
+        return ReceiptImage.compress(image.width, image.height) { w, h, quality ->
+            val surface = Surface.makeRasterN32Premul(w, h)
+            surface.canvas.clear(Color.WHITE)
+            surface.canvas.drawImageRect(image, Rect.makeWH(w.toFloat(), h.toFloat()))
+            surface.makeImageSnapshot().encodeToData(EncodedImageFormat.WEBP, quality)!!.bytes
+        }
+    }
+
     private fun png(width: Int, height: Int, noise: Boolean = false): ByteArray {
         val surface = Surface.makeRasterN32Premul(width, height)
         if (noise) {
@@ -51,18 +62,6 @@ class DesktopFilesTest {
 
     @Test fun aFileThatIsNotAPictureIsRefused() {
         assertFails { toReceiptPhoto("not a picture".encodeToByteArray()) }
-    }
-
-    @Test fun anExistingFileIsNotReplacedWithoutTheUserKnowing() {
-        val folder = Files.createTempDirectory("expenser").toFile()
-        try {
-            val typed = File(folder, "report")
-            assertEquals("report.pdf", freeName(typed, "pdf").name)
-            File(folder, "report.pdf").writeText("old")
-            assertEquals("report (2).pdf", freeName(typed, "pdf").name)
-        } finally {
-            folder.deleteRecursively()
-        }
     }
 
     @Test fun aReportHoldsReceiptPhotosAsJpeg() {

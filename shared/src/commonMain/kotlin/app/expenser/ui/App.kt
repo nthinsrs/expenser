@@ -335,6 +335,6 @@ suspend fun budgetText(reminder: Reminder.Budget, language: String, nameOf: (Cat
     }
 }
 
-/** True while the on-screen text keyboard is shown (always false on desktop). */
+/** True while the on-screen text keyboard is shown. */
 @Composable
 expect fun imeVisible(): Boolean

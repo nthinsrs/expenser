@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.expenser.domain.Tone
 
-/** Brand palette: used on desktop and wherever dynamic colour is unavailable. */
+/** Brand palette: used where the phone has no dynamic colour. */
 private val BrandLight = lightColorScheme(
     primary = Color(0xFF3550DC),
     onPrimary = Color.White,

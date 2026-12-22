@@ -2,8 +2,6 @@
 
 A simple expense and income tracker for Android, built with Kotlin and Compose Multiplatform.
 
-The code also runs on the desktop, which is used for development and tests. Version 0.2.0 was the last Windows release.
-
 ## What it does
 
 - Expenses and income in a few taps, with a calculator keypad, categories and sub-categories, recurring entries and monthly budgets.
@@ -12,7 +10,7 @@ The code also runs on the desktop, which is used for development and tests. Vers
 - Receipt photos on entries.
 - An encrypted database, and an optional password that protects backups and moves the data to a new phone.
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
-- On Android: a home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
+- A home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
 - French and English, light and dark.
 
 ## Modules
@@ -21,7 +19,8 @@ The code also runs on the desktop, which is used for development and tests. Vers
 | --- | --- |
 | `shared` | Domain logic (money math, month aggregation), SQLDelight database, and all Compose UI |
 | `androidApp` | Android entry point (splash screen, edge-to-edge, predictive back), widget and reminders |
-| `desktopApp` | Desktop entry point, for development only |
+
+The `desktop` target of `shared` only exists to run the tests on a PC, screens included, without a phone. Version 0.2.0 was the last Windows release.
 
 ## Data model
 
@@ -66,9 +65,9 @@ Automatic backup runs once a day when something changed, through the system file
 Requires JDK 17+ and the Android SDK (compile SDK 37.2).
 
 ```
-./gradlew :shared:desktopTest          # unit tests
-./gradlew :androidApp:assembleDebug    # debug APK
-./gradlew :desktopApp:run              # run on desktop, without a phone or emulator
+./gradlew :shared:desktopTest                       # unit tests
+./gradlew :shared:lintAndroidMain :androidApp:lintRelease      # includes a check for calls missing on older Android versions
+./gradlew :androidApp:assembleDebug                 # debug APK
 ```
 
 ## Toolchain
@@ -82,7 +81,6 @@ Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · G
 - With a password set, backups are encrypted, and a second copy of the database key is kept encrypted with that password. Without one, backups are plain zip files. Reports are never encrypted. A forgotten password cannot be recovered.
 - Data is excluded from Android's cloud backup. A direct phone-to-phone transfer when setting up a new phone copies the encrypted database, which the new phone can only open with the password. Set one before you change phones, or restore a backup file.
 - The optional app lock (biometrics or screen lock) hides the app's screens, the app in the recent apps, and amounts in the widget and reminders.
-- The desktop build is for development. Its database is not encrypted.
 - Receipt photos are re-encoded when added, which drops their location and other metadata. They come from the camera app or the system photo picker, so the app has no camera or storage permission.
 - Reminders and automatic backup are off until switched on, and run on the phone.
 - The only network access is the optional update check, which downloads a manifest from GitHub and accepts it only if its ECDSA signature matches the public key built into the app. Builds from a fork cannot push updates to existing installs.

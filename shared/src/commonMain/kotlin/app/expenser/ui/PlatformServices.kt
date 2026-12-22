@@ -29,8 +29,7 @@ interface FileAccess {
     /** Keeps a copy of the database key that the owner's password opens, for a new phone. Null removes it. */
     suspend fun setDatabasePassword(key: BackupKey?)
 
-    /** Null where the app cannot run in the background. */
-    val automatic: AutomaticBackupAccess?
+    val automatic: AutomaticBackupAccess
 }
 
 /** Places for automatic backups. A place is remembered as text. */
@@ -85,11 +84,11 @@ object OwnPicker {
     }
 }
 
-/** Keeps the app's content out of the system's recent-apps view while [hidden]. Does nothing on desktop. */
+/** Keeps the app's content out of the system's recent-apps view while [hidden]. */
 @Composable
 expect fun HideInRecents(hidden: Boolean)
 
-/** Device authentication: biometrics or screen lock on Android, Windows Hello on desktop. */
+/** Device authentication: biometrics or screen lock. */
 interface Authenticator {
     /** Whether the device can authenticate at all. May do a quick check the first time. */
     suspend fun isAvailable(): Boolean
@@ -101,10 +100,8 @@ interface Authenticator {
 @Composable
 expect fun rememberAuthenticator(): Authenticator
 
-/** Asks for the permission to show notifications if the system wants that. Desktop has no reminders. */
+/** Asks for the permission to show notifications if the system wants that. */
 interface NotificationAccess {
-    val supported: Boolean
-
     /** True when notifications can be shown, after asking the user if necessary. */
     suspend fun request(): Boolean
 }
@@ -112,10 +109,7 @@ interface NotificationAccess {
 @Composable
 expect fun rememberNotificationAccess(): NotificationAccess
 
-/** True on Android (affects a few labels). */
-expect val isAndroid: Boolean
-
-/** For a dialog that covers the whole window, on Android behind the system bars as well. */
+/** For a dialog that covers the whole window, behind the system bars as well. */
 expect val FullScreenDialog: DialogProperties
 
 /** Reads stored receipt photos for a report. */

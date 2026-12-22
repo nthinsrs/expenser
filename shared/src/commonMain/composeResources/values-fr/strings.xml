@@ -1,5 +1,4 @@
 <resources>
-    <string name="app_name">Expenser</string>
     <string name="spent_this_month">Dépensé ce mois-ci</string>
     <string name="income">Revenus</string>
     <string name="spent">Dépensé</string>
@@ -40,8 +39,6 @@
     <string name="budget">Budget</string>
     <string name="previous_month">Mois précédent</string>
     <string name="next_month">Mois suivant</string>
-    <string name="this_month">Ce mois-ci</string>
-    <string name="choose_category">Choisissez une catégorie</string>
     <string name="sum_preview">= %1$s</string>
 
     <string name="settings">Réglages</string>
@@ -103,8 +100,7 @@
     <string name="period_all">Tout</string>
     <string name="no_results">Aucune entrée correspondante.</string>
     <string name="app_lock">Verrouillage</string>
-    <string name="app_lock_hint_android">Demander l’empreinte, le visage ou le verrouillage de l’écran à l’ouverture. Masque aussi l’application dans les applis récentes, et les montants dans le widget et les rappels.</string>
-    <string name="app_lock_hint_desktop">Demander Windows Hello à l’ouverture.</string>
+    <string name="app_lock_hint">Demander l’empreinte, le visage ou le verrouillage de l’écran à l’ouverture. Masque aussi l’application dans les applis récentes, et les montants dans le widget et les rappels.</string>
     <string name="app_lock_unavailable">Aucun verrouillage d’écran ni biométrie n’est configuré sur cet appareil.</string>
     <string name="unlock">Déverrouiller</string>
     <string name="unlock_title">Déverrouiller Expenser</string>

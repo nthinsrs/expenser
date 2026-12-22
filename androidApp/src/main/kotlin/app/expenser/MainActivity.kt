@@ -2,10 +2,12 @@ package app.expenser
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -56,6 +58,10 @@ class MainActivity : FragmentActivity() {
             ) { App(it.repository, navigator, appVersion = version, encrypted = it.encrypted) }
         }
     }
+
+    /** For tablets, Chromebooks and phones with a real keyboard. Text fields get the keys first. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        navigator.keys?.invoke(ComposeKeyEvent(event)) == true || super.onKeyDown(keyCode, event)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
