@@ -7,8 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -225,7 +222,6 @@ private fun CategoryManageRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryEditScreen(
     repository: ExpenserRepository,
@@ -313,32 +309,28 @@ fun CategoryEditScreen(
                 }
 
                 Text(stringResource(Res.string.colour), style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CategoryPalette.forEach { c ->
-                        val selected = c == colour
-                        Box(
-                            Modifier.size(40.dp).background(Color(c), CircleShape)
-                                .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                                .clickable { colour = c },
-                            contentAlignment = Alignment.Center,
-                        ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White) }
-                    }
+                AdaptiveGrid(CategoryPalette, minCell = 40.dp, gap = 10.dp) { c, cell ->
+                    val selected = c == colour
+                    Box(
+                        cell.background(Color(c), CircleShape)
+                            .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                            .clickable { colour = c },
+                        contentAlignment = Alignment.Center,
+                    ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White) }
                 }
 
                 Text(stringResource(Res.string.icon), style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CategoryIconKeys.forEach { key ->
-                        val selected = key == icon
-                        Surface(
-                            onClick = { icon = key },
-                            shape = MaterialTheme.shapes.small,
-                            color = if (selected) Color(colour).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = if (selected) BorderStroke(2.dp, Color(colour)) else null,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(categoryIcon(key), key, tint = if (selected) Color(colour) else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                AdaptiveGrid(CategoryIconKeys, minCell = 48.dp, gap = 8.dp) { key, cell ->
+                    val selected = key == icon
+                    Surface(
+                        onClick = { icon = key },
+                        shape = MaterialTheme.shapes.small,
+                        color = if (selected) Color(colour).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = if (selected) BorderStroke(2.dp, Color(colour)) else null,
+                        modifier = cell,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(categoryIcon(key), key, tint = if (selected) Color(colour) else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

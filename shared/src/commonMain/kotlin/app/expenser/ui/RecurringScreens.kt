@@ -78,6 +78,7 @@ import app.expenser.resources.expense
 import app.expenser.resources.income_kind
 import app.expenser.resources.interval
 import app.expenser.resources.monthly
+import app.expenser.resources.monthly_short
 import app.expenser.resources.never
 import app.expenser.resources.new_recurring
 import app.expenser.resources.next_on
@@ -89,7 +90,9 @@ import app.expenser.resources.repeats
 import app.expenser.resources.save
 import app.expenser.resources.start_date
 import app.expenser.resources.weekly
+import app.expenser.resources.weekly_short
 import app.expenser.resources.yearly
+import app.expenser.resources.yearly_short
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -105,12 +108,19 @@ fun ruleLabel(rule: RecurrenceRule): String = when (rule.frequency) {
     Frequency.YEARLY -> if (rule.interval == 1) stringResource(Res.string.yearly) else stringResource(Res.string.every_n_years, rule.interval.toString())
 }
 
+/** The next date of a rule as of today, or why there is none. */
+@Composable
+private fun nextLabel(rule: RecurrenceRule, start: LocalDate, end: LocalDate?, paused: Boolean): String {
+    if (paused) return stringResource(Res.string.paused)
+    val next = Recurrence.nextOccurrence(rule, start, end, today()) ?: return stringResource(Res.string.ended)
+    return stringResource(Res.string.next_on, formatDate(next))
+}
+
 @Composable
 fun RecurringListScreen(repository: ExpenserRepository, onBack: () -> Unit, onEdit: (String?) -> Unit) {
     val list by repository.recurring.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
     val byId = categories.associateBy { it.id }
-    val todayDate = today()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -138,17 +148,9 @@ fun RecurringListScreen(repository: ExpenserRepository, onBack: () -> Unit, onEd
                     items.forEachIndexed { i, r ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         val cat = byId[r.categoryId]
-                        val next = Recurrence.nextOccurrence(r, todayDate)
                         NavRow(
                             title = r.description.ifBlank { cat?.displayName() ?: "" },
-                            subtitle = listOf(
-                                ruleLabel(r.rule),
-                                when {
-                                    r.paused -> stringResource(Res.string.paused)
-                                    next == null -> stringResource(Res.string.ended)
-                                    else -> stringResource(Res.string.next_on, formatDate(next))
-                                },
-                            ).joinToString(" · "),
+                            subtitle = ruleLabel(r.rule) + " · " + nextLabel(r.rule, r.startDate, r.endDate, r.paused),
                             leading = { cat?.let { CategoryBadge(it, size = 40.dp) } },
                             trailing = {
                                 Text(
@@ -272,7 +274,7 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
 
                 Text(stringResource(Res.string.repeats), style = MaterialTheme.typography.titleSmall)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(Frequency.WEEKLY to Res.string.weekly, Frequency.MONTHLY to Res.string.monthly, Frequency.YEARLY to Res.string.yearly)
+                    listOf(Frequency.WEEKLY to Res.string.weekly_short, Frequency.MONTHLY to Res.string.monthly_short, Frequency.YEARLY to Res.string.yearly_short)
                         .forEachIndexed { i, (f, label) ->
                             SegmentedButton(selected = frequency == f, onClick = { frequency = f }, shape = SegmentedButtonDefaults.itemShape(i, 3)) {
                                 Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -285,7 +287,12 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
                     Text(interval.toString(), style = MaterialTheme.typography.titleMedium.merge(Tabular))
                     IconButton(onClick = { if (interval < 52) interval++ }) { Icon(Icons.Rounded.Add, null) }
                 }
-                Text(ruleLabel(RecurrenceRule(frequency, interval)), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val rule = RecurrenceRule(frequency, interval)
+                Text(
+                    // At an interval of 1 the selected button already says how often.
+                    listOfNotNull(if (interval > 1) ruleLabel(rule) else null, nextLabel(rule, start, end, paused)).joinToString(" · "),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.start_date), modifier = Modifier.width(72.dp))

@@ -45,6 +45,7 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Category
 import app.expenser.domain.Entry
 import app.expenser.domain.EntryFilter
+import app.expenser.domain.EntryLabel
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import app.expenser.resources.Res
@@ -163,17 +164,21 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
 private fun EntryListRow(e: Entry, byId: Map<String, Category>, onClick: () -> Unit) {
     val cat = byId[e.categoryId]
     val parent = cat?.parentId?.let(byId::get)
+    val label = EntryLabel.of(e.description, cat?.displayName(), parent?.displayName())
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         cat?.let { CategoryBadge(it, size = 36.dp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.description.ifBlank { cat?.displayName() ?: "" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(parent?.displayName(), cat?.displayName()).joinToString(" › "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            Text(label.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            label.subtitle?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Text(
             (if (e.kind == Kind.INCOME) "+" else "") + money(e.amountCents),

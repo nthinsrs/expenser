@@ -82,6 +82,10 @@
     <string name="weekly">Weekly</string>
     <string name="monthly">Monthly</string>
     <string name="yearly">Yearly</string>
+    <!-- Short forms for the narrow frequency buttons -->
+    <string name="weekly_short">Weekly</string>
+    <string name="monthly_short">Monthly</string>
+    <string name="yearly_short">Yearly</string>
     <string name="every_n_weeks">Every %1$s weeks</string>
     <string name="every_n_months">Every %1$s months</string>
     <string name="every_n_years">Every %1$s years</string>

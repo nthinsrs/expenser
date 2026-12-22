@@ -1,10 +1,15 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -44,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.expenser.resources.Res
 import app.expenser.resources.back
@@ -109,6 +115,35 @@ fun NavRow(
             }
         }
         trailing()
+    }
+}
+
+/** How many cells of at least [minCell] fit side by side in [width]. */
+internal fun gridColumns(width: Dp, minCell: Dp, gap: Dp): Int =
+    ((width + gap) / (minCell + gap)).toInt().coerceAtLeast(1)
+
+/** Square cells of at least [minCell], widened so that every full row spans the available width. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> AdaptiveGrid(
+    items: List<T>,
+    minCell: Dp,
+    gap: Dp,
+    modifier: Modifier = Modifier,
+    cell: @Composable (item: T, modifier: Modifier) -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = gridColumns(maxWidth, minCell, gap)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            maxItemsInEachRow = columns,
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            items.forEach { cell(it, Modifier.weight(1f).aspectRatio(1f)) }
+            // Keep the last row aligned to the columns above.
+            repeat((columns - items.size % columns) % columns) { Spacer(Modifier.weight(1f)) }
+        }
     }
 }
 

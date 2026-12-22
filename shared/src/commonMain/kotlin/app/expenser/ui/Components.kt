@@ -177,7 +177,9 @@ fun monthTitle(month: MonthKey): String {
 fun formatDate(date: LocalDate): String {
     val names = stringArrayResource(Res.array.months)
     val m = names.getOrElse(date.month.number - 1) { "" }
-    return if (currentLanguage() == "fr") "${date.day} $m ${date.year}" else "$m ${date.day}, ${date.year}"
+    if (currentLanguage() != "fr") return "$m ${date.day}, ${date.year}"
+    val day = if (date.day == 1) "1er" else date.day.toString()
+    return "$day $m ${date.year}"
 }
 
 /** A large rounded card used for every section. */

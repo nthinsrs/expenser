@@ -82,6 +82,9 @@
     <string name="weekly">Chaque semaine</string>
     <string name="monthly">Chaque mois</string>
     <string name="yearly">Chaque année</string>
+    <string name="weekly_short">Semaine</string>
+    <string name="monthly_short">Mois</string>
+    <string name="yearly_short">Année</string>
     <string name="every_n_weeks">Toutes les %1$s semaines</string>
     <string name="every_n_months">Tous les %1$s mois</string>
     <string name="every_n_years">Tous les %1$s ans</string>
