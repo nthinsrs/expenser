@@ -320,6 +320,11 @@ SELECT data FROM receipt WHERE id = ? AND deleted = 0;
 receiptsInOrder:
 SELECT id, entry_id FROM receipt WHERE deleted = 0 ORDER BY updated_at, id;
 
+-- Deleted ones too.
+hasRows:
+SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM entry LIMIT 1)) + (SELECT COUNT(*) FROM (SELECT 1 FROM recurring LIMIT 1))
+    + (SELECT COUNT(*) FROM (SELECT 1 FROM goal LIMIT 1)) + (SELECT COUNT(*) FROM (SELECT 1 FROM favourite LIMIT 1));
+
 countEntries:
 SELECT COUNT(*) FROM entry WHERE deleted = 0;
 

@@ -55,10 +55,7 @@ object AutoBackup {
 
 /** What the month screen says about backups, at most one thing at a time. */
 enum class BackupAdvice {
-    AUTO_FAILED, OLD, NEVER,
-
-    /** Nothing here yet: maybe there is a backup from another phone. */
-    RESTORE;
+    AUTO_FAILED, OLD, NEVER;
 
     companion object {
         private const val ENTRIES = 10
@@ -68,7 +65,6 @@ enum class BackupAdvice {
             val dismissedOn = date(dismissed)
             if (automatic && autoFailed) return AUTO_FAILED.takeIf { dismissedOn != today }
             if (dismissedOn != null && dismissedOn.daysUntil(today) < DAYS) return null
-            if (entries == 0) return RESTORE
             if (automatic || entries < ENTRIES) return null
             val last = date(lastBackup) ?: return NEVER
             return OLD.takeIf { last.daysUntil(today) > DAYS }

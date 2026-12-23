@@ -73,7 +73,6 @@ import app.expenser.resources.add_entry
 import app.expenser.resources.advice_auto_failed
 import app.expenser.resources.advice_never
 import app.expenser.resources.advice_old
-import app.expenser.resources.advice_restore
 import app.expenser.resources.all_entries
 import app.expenser.resources.budgets
 import app.expenser.resources.by_category
@@ -86,7 +85,6 @@ import app.expenser.resources.no_expenses_title
 import app.expenser.resources.overall_budget
 import app.expenser.resources.percent_of_month
 import app.expenser.resources.previous_month
-import app.expenser.resources.restore_confirm
 import app.expenser.resources.settings
 import app.expenser.resources.spent_this_month
 import app.expenser.resources.trends
@@ -163,10 +161,8 @@ fun MonthScreen(
                     BackupAdvice.AUTO_FAILED -> Res.string.advice_auto_failed
                     BackupAdvice.OLD -> Res.string.advice_old
                     BackupAdvice.NEVER -> Res.string.advice_never
-                    BackupAdvice.RESTORE -> Res.string.advice_restore
                 }
-                val action = if (advice == BackupAdvice.RESTORE) Res.string.restore_confirm else Res.string.settings
-                Banner(stringResource(text), stringResource(Res.string.update_later) to onDismissAdvice, stringResource(action) to onBackups)
+                Banner(stringResource(text), stringResource(Res.string.update_later) to onDismissAdvice, stringResource(Res.string.settings) to onBackups)
             }
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
                 val pageMonth = anchor.plus(page - PAGE_ORIGIN)

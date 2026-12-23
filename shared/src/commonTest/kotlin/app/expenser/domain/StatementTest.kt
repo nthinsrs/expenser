@@ -147,6 +147,9 @@ class StatementTest {
             "COSTCO WHOLESALE W512" to "Costco Wholesale",
             "PAYPAL *SPOTIFY" to "Spotify",
             "APPLE.COM/BILL" to "Apple",
+            "AIR CANADA 0142187654321 WINNIPEG MB" to "Air Canada",
+            "PETRO-CANADA 91234 LAVAL QC" to "Petro-Canada",
+            "BEST BUY CANADA" to "Best Buy",
             "12345" to "12345",
         ).forEach { (text, name) ->
             assertEquals(name, Merchant.name(text), text)

@@ -232,6 +232,11 @@ class ExpenserRepository(
         }
     }
 
+    /** Whether the setup is still to come: nothing was ever entered here, and it was not closed before. */
+    suspend fun isNew(): Boolean = withContext(io) {
+        q.settingValue(SETUP_KEY).executeAsOneOrNull() == null && q.hasRows().executeAsOne() == 0L
+    }
+
     /** Inserts the starter categories once per seed version. */
     suspend fun seedIfNeeded() = withContext(io) {
         val done = q.settingValue(SEED_KEY).executeAsOneOrNull()
@@ -555,6 +560,9 @@ class ExpenserRepository(
 
     companion object {
         const val SEED_KEY = "seed.version"
+
+        /** Set once the setup of a new app was finished or skipped. */
+        const val SETUP_KEY = "setup.done"
         const val OVERALL_BUDGET_KEY = "budget.overall_cents"
 
         /** The month from which what is left of the overall budget is carried over, or empty when it is not. */

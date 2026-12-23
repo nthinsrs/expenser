@@ -249,7 +249,6 @@
     <string name="advice_auto_failed">La sauvegarde automatique ne fonctionne pas.</string>
     <string name="advice_old">Votre dernière sauvegarde a plus d’un mois.</string>
     <string name="advice_never">Vos entrées sont seulement sur ce téléphone. Activez une sauvegarde.</string>
-    <string name="advice_restore">Avez-vous une sauvegarde d’un autre téléphone?</string>
 
     <!-- Encrypted data -->
     <string name="data_encrypted">Vos données sont chiffrées sur ce téléphone.</string>
@@ -456,4 +455,14 @@
     <string name="statement_adds_up">Correspond aux soldes du relevé.</string>
     <string name="statement_off_by">Écart de %1$s avec les soldes du relevé. Vérifiez qu’il ne manque rien.</string>
     <string name="statement_no_balances">Le relevé n’indique aucun solde à comparer. Vérifiez qu’il ne manque rien.</string>
+    <string name="step_of">Étape %1$s de %2$s</string>
+    <string name="skip">Passer</string>
+    <string name="done">Terminé</string>
+    <string name="setup_start">Bienvenue</string>
+    <string name="setup_start_body">Importez ce que vous avez déjà, ou partez de zéro.</string>
+    <string name="setup_budget">Fixez un budget</string>
+    <string name="setup_budget_body">Voyez ce qu’il vous reste chaque mois.</string>
+    <string name="setup_budget_categories">Une limite pour l’épicerie, les cadeaux ou autre chose.</string>
+    <string name="setup_safety">Protégez vos données</string>
+    <string name="setup_safety_body">Verrouillez l’application et gardez une copie au cas où vous perdriez votre téléphone.</string>
 </resources>

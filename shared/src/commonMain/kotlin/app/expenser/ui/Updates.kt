@@ -194,7 +194,7 @@ fun UpdateSection(repository: ExpenserRepository, control: UpdateControl) {
                 stringResource(Res.string.update_browser),
                 subtitle = stringResource(Res.string.update_browser_hint),
                 leading = { SettingIcon(Icons.Rounded.Download) },
-            ) { uriHandler.openUri(found.info.apkUrl) }
+            ) { runCatching { uriHandler.openUri(found.info.apkUrl) } }
         }
         Divider()
         SwitchRow(

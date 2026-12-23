@@ -117,8 +117,7 @@ class AutoBackupTest {
         val today = LocalDate(2026, 12, 22)
         fun advice(entries: Int, last: String? = null, dismissed: String? = null, automatic: Boolean = false, failed: Boolean = false) =
             BackupAdvice.of(entries, last, dismissed, automatic, failed, today)
-        assertEquals(BackupAdvice.RESTORE, advice(0))
-        assertNull(advice(0, dismissed = "2026-12-22"))
+        assertNull(advice(0))
         assertNull(advice(9))
         assertEquals(BackupAdvice.NEVER, advice(10))
         assertNull(advice(10, dismissed = "2026-11-23"))

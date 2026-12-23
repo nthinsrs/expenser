@@ -107,6 +107,8 @@ sealed interface Screen {
     data class GoalDetail(val goalId: String) : Screen
     data class GoalEdit(val goalId: String?) : Screen
     data class Import(val file: ImportFile) : Screen
+    /** Only for a new app. */
+    data class Setup(val step: SetupStep) : Screen
 }
 
 /** A screen that was opened. Its [id] keeps what was scrolled there while other screens cover it, and [kept] what was typed and chosen. */
@@ -162,6 +164,17 @@ class Navigator {
         onClosed(closed)
     }
 
+    /** Puts the first step of the setup in front of the month, but behind what was opened from outside the app. */
+    fun startSetup() {
+        if (stack.none { it.screen is Screen.Setup }) stack.add(1, Place(++opened, Screen.Setup(SetupStep.entries.first())))
+    }
+
+    /** Leaves the setup from any of its steps. */
+    fun endSetup() {
+        forward = true
+        stack.filter { it.screen is Screen.Setup }.forEach { stack.remove(it); onClosed(it) }
+    }
+
     /** Why a file that another app shared cannot be used, until it was said. */
     var refused by mutableStateOf<ImportProblem?>(null)
 
@@ -211,7 +224,11 @@ fun App(
         if (updater != null && repository.setting(ExpenserRepository.UPDATE_AUTO_KEY) != "0") updater.check(fetch = true)
     }
 
+    var started by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
+        if (repository.isNew()) navigator.startSetup()
+        started = true
         repository.seedIfNeeded()
         repository.generateRecurring(today())
         repository.dropOldReceipts()
@@ -246,7 +263,7 @@ fun App(
     HideInRecents(hidden = lockSetting == "1")
 
     ExpenserTheme {
-        when (locked) {
+        when (locked.takeIf { started }) {
             null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {}
             true -> LockScreen(onUnlocked = { locked = false })
             false -> AppContent(repository, navigator, states, appVersion, encrypted, rememberUpdateControl(updater, repository, appVersion))
@@ -318,7 +335,13 @@ private fun AppContent(
         navigator.refused = null
     }
 
-    SideEffect { navigator.onClosed = { states.removeState(it.id) } }
+    SideEffect {
+        navigator.onClosed = {
+            states.removeState(it.id)
+            // Going back from the first step is a way to say no, too.
+            if (it.screen == Screen.Setup(SetupStep.entries.first())) scope.launch { repository.putSetting(ExpenserRepository.SETUP_KEY, "1") }
+        }
+    }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AnimatedContent(
@@ -412,6 +435,14 @@ private fun AppContent(
                 is Screen.GoalDetail -> GoalScreen(repository, screen.goalId, onBack = back) { navigator.push(Screen.GoalEdit(screen.goalId)) }
                 // A deleted goal has no page of its own to go back to.
                 is Screen.GoalEdit -> GoalEditScreen(repository, screen.goalId, onDone = back) { navigator.back(); navigator.back() }
+                is Screen.Setup -> SetupScreen(
+                    repository, screen.step,
+                    onStep = { navigator.push(Screen.Setup(it)) },
+                    onBack = back,
+                    onDone = navigator::endSetup,
+                    onImport = { navigator.push(Screen.Import(it)) },
+                    onBudgets = { navigator.push(Screen.Budgets) },
+                )
                 is Screen.Import -> ImportScreen(repository, screen.file, onDone = back) { count ->
                     scope.launch {
                         snackbar.currentSnackbarData?.dismiss()
@@ -426,7 +457,7 @@ private fun AppContent(
         // Above the round button of the screens that have one.
         val clear = when (navigator.current) {
             Screen.Month -> 120.dp
-            is Screen.CategoryDetail -> 80.dp
+            is Screen.CategoryDetail, is Screen.Setup -> 80.dp
             else -> 0.dp
         }
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = clear), contentAlignment = Alignment.BottomCenter) {

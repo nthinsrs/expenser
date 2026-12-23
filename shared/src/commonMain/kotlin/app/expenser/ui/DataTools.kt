@@ -1,0 +1,437 @@
+package app.expenser.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import app.expenser.data.AutoBackup
+import app.expenser.data.BackupException
+import app.expenser.data.BackupFile
+import app.expenser.data.BackupKey
+import app.expenser.data.BackupProblem
+import app.expenser.data.ExpenserRepository
+import app.expenser.data.Ledger
+import app.expenser.data.ReadableFile
+import app.expenser.data.RestoreMode
+import app.expenser.data.readAll
+import app.expenser.domain.ImportFile
+import app.expenser.domain.ImportProblem
+import app.expenser.domain.ImportReady
+import app.expenser.domain.ImportResult
+import app.expenser.resources.Res
+import app.expenser.resources.auto_done
+import app.expenser.resources.auto_failed_now
+import app.expenser.resources.auto_file
+import app.expenser.resources.auto_file_hint
+import app.expenser.resources.auto_folder
+import app.expenser.resources.auto_folder_hint
+import app.expenser.resources.auto_title
+import app.expenser.resources.auto_turn_off
+import app.expenser.resources.backup
+import app.expenser.resources.backup_done
+import app.expenser.resources.backup_failed
+import app.expenser.resources.backup_locked_title
+import app.expenser.resources.backup_open
+import app.expenser.resources.entries_count
+import app.expenser.resources.password
+import app.expenser.resources.password_body
+import app.expenser.resources.password_change
+import app.expenser.resources.password_mismatch
+import app.expenser.resources.password_remove
+import app.expenser.resources.password_removed
+import app.expenser.resources.password_repeat
+import app.expenser.resources.password_set
+import app.expenser.resources.password_short
+import app.expenser.resources.password_title
+import app.expenser.resources.password_wrong
+import app.expenser.resources.photos_count
+import app.expenser.resources.restore
+import app.expenser.resources.restore_confirm
+import app.expenser.resources.restore_done
+import app.expenser.resources.restore_done_missing
+import app.expenser.resources.restore_failed
+import app.expenser.resources.restore_from
+import app.expenser.resources.restore_merge
+import app.expenser.resources.restore_merge_hint
+import app.expenser.resources.restore_newer
+import app.expenser.resources.restore_replace
+import app.expenser.resources.restore_replace_hint
+import app.expenser.resources.restore_title
+import app.expenser.resources.restore_undone
+import app.expenser.resources.restore_unreadable
+import app.expenser.resources.save
+import app.expenser.resources.undo
+import app.expenser.resources.undo_confirm
+import app.expenser.resources.undo_restore_body
+import app.expenser.resources.undo_restore_title
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import androidx.compose.runtime.Stable
+import kotlinx.coroutines.CoroutineScope
+
+/** A private copy of everything, written just before a restore or an import so that it can be undone. */
+internal const val BEFORE_RESTORE = "before-restore.zip"
+
+// Some file apps give a file no type of its own, so anything can be picked; the content is checked.
+private val BACKUP_TYPES = listOf("application/zip", "application/octet-stream", "*/*")
+private val ANY_TYPE = listOf("*/*")
+
+private class Candidate(val file: ReadableFile, val ledger: Ledger)
+
+/** Reads a file to import, off the main thread. */
+suspend fun ReadableFile.readImport(): ImportResult {
+    // Apart from the threads that everything else runs on: an app that shares a file can keep this waiting.
+    val bytes = withContext(Dispatchers.IO) { runCatching { readAll(ImportFile.MAX_BYTES) }.getOrNull() } ?: return ImportProblem.UNREADABLE
+    return withContext(Dispatchers.Default) { runCatching { ImportFile.read(bytes) }.getOrDefault(ImportProblem.UNREADABLE) }
+}
+
+/** Backing up, restoring and importing: the same in Settings and in the setup of a new app. */
+@Stable
+class DataTools internal constructor(
+    private val repository: ExpenserRepository,
+    private val files: FileAccess,
+    private val snackbar: SnackbarHostState,
+    private val scope: CoroutineScope,
+) {
+    var busy by mutableStateOf(false)
+        private set
+
+    /** The day that the last restore or import can be taken back to. */
+    var undoFrom by mutableStateOf<LocalDate?>(null)
+        private set
+
+    private var candidate by mutableStateOf<Candidate?>(null)
+    private var confirmUndo by mutableStateOf(false)
+    private var editPassword by mutableStateOf(false)
+    private var choosePlace by mutableStateOf(false)
+
+    /** A backup that has to be opened with a password first; the flag says that one was tried. */
+    private var lockedFile by mutableStateOf<Pair<ReadableFile, Boolean>?>(null)
+
+    private suspend fun passwordKey() = BackupKey.decode(repository.setting(ExpenserRepository.PASSWORD_KEY))
+    private suspend fun autoPlace() = repository.setting(ExpenserRepository.AUTO_TARGET_KEY)?.takeIf { it.isNotEmpty() }
+
+    /** Null when the place is gone or may not be used any more. */
+    suspend fun nameOfPlace(place: String): String? = files.automatic.nameOf(place)
+
+    suspend fun refreshUndo() {
+        undoFrom = files.readPrivate(BEFORE_RESTORE)?.let { runCatching { BackupFile.inspect(it) }.getOrNull() }?.let { dateOf(it.writtenAt) }
+    }
+
+    private suspend fun say(message: StringResource) {
+        val text = getString(message)
+        // Two or three lines take longer to read.
+        snackbar.showSnackbar(text, duration = if (text.length > 60) SnackbarDuration.Long else SnackbarDuration.Short)
+    }
+
+    /** Runs one backup or restore at a time and explains what went wrong. */
+    private fun run(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupException) {
+                busy = false
+                say(
+                    when (e.problem) {
+                        BackupProblem.NEWER_VERSION -> Res.string.restore_newer
+                        BackupProblem.WRONG_PASSWORD -> Res.string.password_wrong
+                        BackupProblem.UNREADABLE -> Res.string.restore_unreadable
+                    },
+                )
+            } catch (_: Exception) {
+                busy = false
+                say(Res.string.restore_failed)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun backUp() = run {
+        val key = passwordKey()
+        val name = "expenser-backup-${today()}." + AutoBackup.extension(key != null)
+        val result = files.save(name, if (key == null) "application/zip" else "application/octet-stream") { BackupFile.write(repository, it, key) }
+        busy = false
+        if (result == SaveResult.SAVED) {
+            repository.putSetting(ExpenserRepository.LAST_BACKUP_KEY, today().toString())
+            say(Res.string.backup_done)
+        } else if (result == SaveResult.FAILED) {
+            say(Res.string.backup_failed)
+        }
+    }
+
+    /** Asks for a backup file. What is in it is shown before anything changes. */
+    fun chooseBackup() {
+        if (!busy) scope.launch { files.open(BACKUP_TYPES)?.let { open(it, null) } }
+    }
+
+    /** Asks for a file with entries. [onRead] shows what is in it. */
+    fun chooseImport(onRead: (ImportFile) -> Unit) {
+        if (!busy) scope.launch {
+            val file = files.open(ANY_TYPE) ?: return@launch
+            busy = true
+            val result = try { file.readImport() } finally { busy = false }
+            when (result) {
+                is ImportReady -> onRead(result.file)
+                is ImportProblem -> say(result.message)
+            }
+        }
+    }
+
+    fun changePassword() { editPassword = true }
+    fun chooseAutomatic() { choosePlace = true }
+    fun askUndo() { confirmUndo = true }
+
+    private suspend fun undo() {
+        val file = files.readPrivate(BEFORE_RESTORE) ?: return
+        BackupFile.restore(repository, file, RestoreMode.REPLACE)
+        files.deletePrivate(BEFORE_RESTORE)
+        refreshUndo()
+        busy = false
+        say(Res.string.restore_undone)
+    }
+
+    private fun restore(chosen: Candidate, mode: RestoreMode) = run {
+        files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
+        val result = try {
+            BackupFile.restore(repository, chosen.file, mode)
+        } catch (e: Exception) {
+            // Nothing was changed, so there is nothing to undo.
+            files.deletePrivate(BEFORE_RESTORE)
+            throw e
+        } finally {
+            refreshUndo()
+        }
+        repository.generateRecurring(today())
+        busy = false
+        val message = if (result.missingReceipts > 0) Res.string.restore_done_missing else Res.string.restore_done
+        val answer = snackbar.showSnackbar(getString(message), getString(Res.string.undo), duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) undo()
+    }
+
+    private fun open(file: ReadableFile, password: String?) = run {
+        try {
+            val plain = BackupFile.unlock(file, passwordKey(), password)
+            candidate = Candidate(plain, BackupFile.inspect(plain))
+        } catch (e: BackupException) {
+            if (e.problem != BackupProblem.WRONG_PASSWORD) throw e
+            lockedFile = file to (password != null)
+        }
+    }
+
+    private fun setPassword(password: String?) = run {
+        val key = password?.let { BackupFile.keyFrom(it) }
+        files.setDatabasePassword(key)
+        repository.putSetting(ExpenserRepository.PASSWORD_KEY, key?.encode().orEmpty())
+        busy = false
+        say(if (key != null) Res.string.password_set else Res.string.password_removed)
+    }
+
+    private fun startAutomatic(choose: suspend AutomaticBackupAccess.() -> String?) = run {
+        val places = files.automatic
+        val before = autoPlace()
+        val place = places.choose() ?: return@run
+        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        if (AutoBackup.run(repository, places.target(place), now, always = true) == AutoBackup.Outcome.SAVED) {
+            if (before != null && before != place) places.release(before)
+            repository.putSetting(ExpenserRepository.AUTO_TARGET_KEY, place)
+            busy = false
+            say(Res.string.auto_done)
+        } else {
+            if (place != before) places.release(place)
+            busy = false
+            say(Res.string.auto_failed_now)
+        }
+    }
+
+    private fun stopAutomatic() {
+        scope.launch {
+            autoPlace()?.let(files.automatic::release)
+            repository.putSetting(ExpenserRepository.AUTO_TARGET_KEY, "")
+        }
+    }
+
+    /** What has to be asked along the way. */
+    @Composable
+    internal fun Dialogs() {
+        if (editPassword) {
+            val key by repository.settingFlow(ExpenserRepository.PASSWORD_KEY).collectAsState(initial = null)
+            PasswordDialog(
+                isSet = !key.isNullOrEmpty(),
+                onDismiss = { editPassword = false },
+                onRemove = { editPassword = false; setPassword(null) },
+                onSet = { editPassword = false; setPassword(it) },
+            )
+        }
+        lockedFile?.let { (file, tried) ->
+            UnlockDialog(tried, onDismiss = { lockedFile = null }) { password ->
+                lockedFile = null
+                open(file, password)
+            }
+        }
+        if (choosePlace) {
+            val place by repository.settingFlow(ExpenserRepository.AUTO_TARGET_KEY).collectAsState(initial = null)
+            PlaceDialog(
+                isOn = !place.isNullOrEmpty(),
+                onDismiss = { choosePlace = false },
+                onFolder = { choosePlace = false; startAutomatic { chooseFolder() } },
+                onFile = { choosePlace = false; startAutomatic { chooseFile("expenser-auto.expenser") } },
+                onTurnOff = { choosePlace = false; stopAutomatic() },
+            )
+        }
+        candidate?.let { chosen ->
+            RestoreDialog(chosen.ledger, onDismiss = { candidate = null }) { mode ->
+                candidate = null
+                restore(chosen, mode)
+            }
+        }
+        if (confirmUndo) {
+            ConfirmDialog(
+                stringResource(Res.string.undo_restore_title), stringResource(Res.string.undo_restore_body), stringResource(Res.string.undo_confirm),
+                onDismiss = { confirmUndo = false },
+            ) {
+                confirmUndo = false
+                run { undo() }
+            }
+        }
+    }
+}
+
+/** The tools, with their dialogs over the screen that uses them. */
+@Composable
+fun rememberDataTools(repository: ExpenserRepository, snackbar: SnackbarHostState): DataTools {
+    val files = rememberFileAccess()
+    val scope = rememberCoroutineScope()
+    val tools = remember(repository, files, snackbar) { DataTools(repository, files, snackbar, scope) }
+    tools.Dialogs()
+    return tools
+}
+
+private fun dateOf(epochMs: Long): LocalDate = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(TimeZone.currentSystemDefault()).date
+
+private const val MIN_PASSWORD = 8
+
+@Composable
+private fun PasswordDialog(isSet: Boolean, onDismiss: () -> Unit, onRemove: () -> Unit, onSet: (String) -> Unit) {
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    val ready = first.length >= MIN_PASSWORD && first == second
+    // From the first character that is different, so the message does not show while typing.
+    val differs = !first.startsWith(second)
+    FormDialog(stringResource(if (isSet) Res.string.password_change else Res.string.password_title), stringResource(Res.string.save), onDismiss, canConfirm = ready, onConfirm = { onSet(first) }) {
+        Text(stringResource(Res.string.password_body))
+        Spacer(Modifier.height(16.dp))
+        PasswordField(first, { first = it }, stringResource(Res.string.password), supporting = stringResource(Res.string.password_short))
+        Spacer(Modifier.height(8.dp))
+        PasswordField(
+            second, { second = it }, stringResource(Res.string.password_repeat),
+            error = if (differs) stringResource(Res.string.password_mismatch) else null,
+            onDone = { if (ready) onSet(first) },
+        )
+        if (isSet) TextButton(onClick = onRemove) { Text(stringResource(Res.string.password_remove)) }
+    }
+}
+
+@Composable
+private fun UnlockDialog(tried: Boolean, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
+    var password by remember { mutableStateOf("") }
+    FormDialog(
+        stringResource(Res.string.backup_locked_title), stringResource(Res.string.backup_open), onDismiss,
+        canConfirm = password.isNotEmpty(), onConfirm = { onOpen(password) },
+    ) {
+        PasswordField(
+            password, { password = it }, stringResource(Res.string.password),
+            error = if (tried && password.isEmpty()) stringResource(Res.string.password_wrong) else null,
+            onDone = { if (password.isNotEmpty()) onOpen(password) },
+        )
+    }
+}
+
+@Composable
+private fun PlaceDialog(isOn: Boolean, onDismiss: () -> Unit, onFolder: () -> Unit, onFile: () -> Unit, onTurnOff: () -> Unit) {
+    FormDialog(stringResource(Res.string.auto_title), confirm = if (isOn) stringResource(Res.string.auto_turn_off) else null, onDismiss, onConfirm = onTurnOff) {
+        NavRow(
+            stringResource(Res.string.auto_file), stringResource(Res.string.auto_file_hint),
+            leading = { SettingIcon(Icons.Rounded.CloudUpload) }, onClick = onFile,
+        )
+        NavRow(
+            stringResource(Res.string.auto_folder), stringResource(Res.string.auto_folder_hint),
+            leading = { SettingIcon(Icons.Rounded.Folder) }, onClick = onFolder,
+        )
+    }
+}
+
+@Composable
+private fun RestoreDialog(ledger: Ledger, onDismiss: () -> Unit, onRestore: (RestoreMode) -> Unit) {
+    var mode by remember { mutableStateOf(RestoreMode.MERGE) }
+    FormDialog(stringResource(Res.string.restore_title), stringResource(Res.string.restore_confirm), onDismiss, onConfirm = { onRestore(mode) }) {
+        Text(stringResource(Res.string.restore_from, formatDate(dateOf(ledger.writtenAt))))
+        Text("• " + pluralStringResource(Res.plurals.entries_count, ledger.entryCount, ledger.entryCount.toString()))
+        if (ledger.receiptCount > 0) {
+            Text("• " + pluralStringResource(Res.plurals.photos_count, ledger.receiptCount, ledger.receiptCount.toString()))
+        }
+        Spacer(Modifier.height(16.dp))
+        Column(Modifier.selectableGroup()) {
+            ModeRow(mode == RestoreMode.MERGE, stringResource(Res.string.restore_merge), stringResource(Res.string.restore_merge_hint)) {
+                mode = RestoreMode.MERGE
+            }
+            ModeRow(mode == RestoreMode.REPLACE, stringResource(Res.string.restore_replace), stringResource(Res.string.restore_replace_hint)) {
+                mode = RestoreMode.REPLACE
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeRow(selected: Boolean, title: String, hint: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected, onClick = null, modifier = Modifier.padding(end = 16.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Note(hint)
+        }
+    }
+}

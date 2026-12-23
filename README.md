@@ -19,6 +19,7 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
 - Bank and card statements (PDF, OFX, QFX or CSV): shops are recognised and sorted into categories, and transfers, card payments and likely duplicates are set apart for you to check. CSV files from other apps work too.
 - A home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
+- A short setup the first time, where every step can be skipped: restore or import, budgets, app lock and backup.
 - Updates from inside the app.
 - French and English, light and dark. Android 12 or later.
 

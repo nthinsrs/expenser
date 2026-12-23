@@ -250,7 +250,6 @@
     <string name="advice_auto_failed">Automatic backup isn’t working.</string>
     <string name="advice_old">Your last backup is over a month old.</string>
     <string name="advice_never">Your entries are only on this phone. Set up a backup.</string>
-    <string name="advice_restore">Do you have a backup from another phone?</string>
 
     <!-- Encrypted data -->
     <string name="data_encrypted">Your data is encrypted on this phone.</string>
@@ -457,4 +456,14 @@
     <string name="statement_adds_up">Matches the balances on the statement.</string>
     <string name="statement_off_by">Off by %1$s from the balances on the statement. Check that nothing is missing.</string>
     <string name="statement_no_balances">The statement shows no balances to compare with. Check that nothing is missing.</string>
+    <string name="step_of">Step %1$s of %2$s</string>
+    <string name="skip">Skip</string>
+    <string name="done">Done</string>
+    <string name="setup_start">Welcome</string>
+    <string name="setup_start_body">Bring in what you already have, or start fresh.</string>
+    <string name="setup_budget">Set a budget</string>
+    <string name="setup_budget_body">See how much you have left each month.</string>
+    <string name="setup_budget_categories">A limit for food, gifts or anything else.</string>
+    <string name="setup_safety">Keep it safe</string>
+    <string name="setup_safety_body">Lock the app, and keep a copy in case you lose your phone.</string>
 </resources>

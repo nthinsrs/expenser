@@ -79,7 +79,7 @@ object Merchant {
         if (paid > 0) words = words.drop(paid).dropWhile { isNumber(it) }
         if (paid > 0 && words.size == 1 && CsvFile.plain(words[0]) in LINKS) return ""
         var hasPlace = hasPlace
-        while (words.size > 1 && CsvFile.plain(words.last()) in PROVINCES) { words = words.dropLast(1); hasPlace = true }
+        while (words.size > 1 && CsvFile.plain(words.last()) in PROVINCES && words.joinToString(" ") { CsvFile.plain(it) } !in WITH_COUNTRY) { words = words.dropLast(1); hasPlace = true }
         val named = words.filterIndexed { i, w -> !isNumber(w) && (i == 0 || w.none { it.isDigit() || it == '#' }) }
         hasPlace = hasPlace || named.size < words.size
         words = named.map { it.replace(WEB, "") }.filter { it.isNotEmpty() }
@@ -160,6 +160,7 @@ object Merchant {
     /** Of a company, or of a bill that was paid to it. */
     private val LAST_WORDS = setOf("inc", "ltd", "ltee", "bill", "payment", "pmt", "paiement", "facture")
     private val PROVINCES = setOf("qc", "on", "bc", "ab", "mb", "sk", "ns", "nb", "nl", "pe", "pei", "yt", "nt", "nu", "ca", "can", "canada", "cdn")
+    private val WITH_COUNTRY = setOf("air canada", "parks canada", "parcs canada", "petro canada", "postes canada")
     private val CITIES = setOf(
         "montreal", "quebec", "laval", "gatineau", "longueuil", "sherbrooke", "levis", "trois-rivieres", "terrebonne", "brossard", "repentigny", "saguenay", "drummondville",
         "saint-jerome", "st-jerome", "granby", "blainville", "mirabel", "boucherville", "st-laurent", "saint-laurent", "verdun", "lasalle", "dorval", "pointe-claire",

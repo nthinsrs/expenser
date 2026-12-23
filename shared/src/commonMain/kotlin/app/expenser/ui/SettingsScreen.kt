@@ -72,15 +72,8 @@ fun SettingsScreen(
     encrypted: Boolean? = null,
     atData: Boolean = false,
 ) {
-    val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val authenticator = rememberAuthenticator()
-    val notifications = rememberNotificationAccess()
-    val lockOn by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = null)
-    var lockAvailable by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) { lockAvailable = authenticator.isAvailable() }
-
-    val unlockTitle = stringResource(Res.string.unlock_title)
+    val tools = rememberDataTools(repository, snackbar)
 
     ListScreen(stringResource(Res.string.settings), onBack, snackbar = snackbar, state = rememberLazyListState(if (atData) 3 else 0)) {
         item("budgets") {
@@ -127,40 +120,19 @@ fun SettingsScreen(
         item("reminders") {
             SectionCard {
                 SectionTitle(stringResource(Res.string.reminders_section))
-                val turnOn: (String, Boolean) -> Unit = { key, on ->
-                    scope.launch {
-                        if (!on || notifications.request()) repository.putSetting(key, if (on) "1" else "0")
-                        else snackbar.showSnackbar(getString(Res.string.notifications_blocked))
-                    }
-                }
-                ReminderRow(
-                    repository, ExpenserRepository.REMIND_BUDGETS_KEY, Icons.Rounded.Notifications,
-                    stringResource(Res.string.remind_budgets), stringResource(Res.string.remind_budgets_hint), turnOn,
-                )
+                BudgetAlertsRow(repository, snackbar)
                 Divider()
                 ReminderRow(
-                    repository, ExpenserRepository.REMIND_RECURRING_KEY, Icons.Rounded.EventRepeat,
-                    stringResource(Res.string.remind_recurring), stringResource(Res.string.remind_recurring_hint), turnOn,
+                    repository, snackbar, ExpenserRepository.REMIND_RECURRING_KEY, Icons.Rounded.EventRepeat,
+                    stringResource(Res.string.remind_recurring), stringResource(Res.string.remind_recurring_hint),
                 )
             }
         }
-        item("data") { DataSection(repository, snackbar, onReports, onImport) }
+        item("data") { DataSection(repository, tools, onReports, onImport) }
         item("security") {
             SectionCard {
                 SectionTitle(stringResource(Res.string.security_section))
-                val enabled = lockOn == "1"
-                SwitchRow(
-                    stringResource(Res.string.app_lock),
-                    checked = enabled,
-                    subtitle = stringResource(if (lockAvailable == false && !enabled) Res.string.app_lock_unavailable else Res.string.app_lock_hint),
-                    enabled = enabled || lockAvailable == true,
-                    leading = { SettingIcon(Icons.Rounded.Lock) },
-                ) { on ->
-                    // Turning the lock on or off both require a successful unlock first.
-                    authenticator.authenticate(unlockTitle) { ok ->
-                        if (ok) scope.launch { repository.putSetting(ExpenserRepository.LOCK_KEY, if (on) "1" else "0") }
-                    }
-                }
+                AppLockRow(repository)
                 if (encrypted != null) {
                     Spacer(Modifier.height(4.dp))
                     Note(stringResource(if (encrypted) Res.string.data_encrypted else Res.string.data_not_encrypted))
@@ -175,14 +147,43 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun ReminderRow(
-    repository: ExpenserRepository,
-    key: String,
-    icon: ImageVector,
-    title: String,
-    hint: String,
-    onChange: (key: String, on: Boolean) -> Unit,
-) {
+fun AppLockRow(repository: ExpenserRepository) {
+    val scope = rememberCoroutineScope()
+    val authenticator = rememberAuthenticator()
+    val value by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = null)
+    var available by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { available = authenticator.isAvailable() }
+    val unlockTitle = stringResource(Res.string.unlock_title)
+    val isOn = value == "1"
+    SwitchRow(
+        stringResource(Res.string.app_lock),
+        checked = isOn,
+        subtitle = stringResource(if (available == false && !isOn) Res.string.app_lock_unavailable else Res.string.app_lock_hint),
+        enabled = isOn || available == true,
+        leading = { SettingIcon(Icons.Rounded.Lock) },
+    ) { on ->
+        // Turning the lock on or off both require a successful unlock first.
+        authenticator.authenticate(unlockTitle) { ok ->
+            if (ok) scope.launch { repository.putSetting(ExpenserRepository.LOCK_KEY, if (on) "1" else "0") }
+        }
+    }
+}
+
+@Composable
+fun BudgetAlertsRow(repository: ExpenserRepository, snackbar: SnackbarHostState) = ReminderRow(
+    repository, snackbar, ExpenserRepository.REMIND_BUDGETS_KEY, Icons.Rounded.Notifications,
+    stringResource(Res.string.remind_budgets), stringResource(Res.string.remind_budgets_hint),
+)
+
+@Composable
+private fun ReminderRow(repository: ExpenserRepository, snackbar: SnackbarHostState, key: String, icon: ImageVector, title: String, hint: String) {
+    val scope = rememberCoroutineScope()
+    val notifications = rememberNotificationAccess()
     val value by repository.settingFlow(key).collectAsState(initial = null)
-    SwitchRow(title, checked = value == "1", subtitle = hint, leading = { SettingIcon(icon) }) { onChange(key, it) }
+    SwitchRow(title, checked = value == "1", subtitle = hint, leading = { SettingIcon(icon) }) { on ->
+        scope.launch {
+            if (!on || notifications.request()) repository.putSetting(key, if (on) "1" else "0")
+            else snackbar.showSnackbar(getString(Res.string.notifications_blocked))
+        }
+    }
 }

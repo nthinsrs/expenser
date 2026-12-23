@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -84,7 +87,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,7 +123,9 @@ import app.expenser.resources.expense
 import app.expenser.resources.income_kind
 import app.expenser.resources.receipt
 import app.expenser.resources.save
+import app.expenser.resources.skip
 import app.expenser.resources.split_title
+import app.expenser.resources.step_of
 import app.expenser.resources.tag
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.StringResource
@@ -225,6 +235,69 @@ fun FormScreen(
                     controls(Modifier.contentWidth())
                 }
             }
+        }
+    }
+}
+
+private const val STEP_DOUBLE_TAP_MS = 400L
+
+/** One step of several, with the way on always in reach at the bottom. Nothing in it has to be filled in. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StepScreen(
+    step: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    body: String,
+    nextLabel: String,
+    onNext: () -> Unit,
+    /** Null on the first step. */
+    onBack: (() -> Unit)?,
+    /** Leaves all steps. Null on the last one, where that is the same as going on. */
+    onSkip: (() -> Unit)?,
+    /** False while something runs that leaving would cancel. Going back still works, should it take forever. */
+    canLeave: Boolean,
+    snackbar: SnackbarHostState,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // The button of the next step is in the same place: a double tap must not press that one, too.
+    var isReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val first = withFrameMillis { it }
+        while (withFrameMillis { it } - first < STEP_DOUBLE_TAP_MS) Unit
+        isReady = true
+    }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = screenInsets,
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(Res.string.step_of, (step + 1).toString(), count.toString()), style = MaterialTheme.typography.titleMedium) },
+                navigationIcon = {
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back)) }
+                },
+                actions = { if (onSkip != null) TextButton(onClick = onSkip, enabled = canLeave) { Text(stringResource(Res.string.skip)) } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            )
+        },
+        bottomBar = {
+            Box(Modifier.fillMaxWidth().windowInsetsPadding(screenInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)), Alignment.Center) {
+                PrimaryButton(
+                    nextLabel, { if (isReady) onNext() },
+                    Modifier.contentWidth().padding(horizontal = 16.dp, vertical = 8.dp), enabled = canLeave,
+                )
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Message(icon, title, body)
+            Spacer(Modifier.height(24.dp))
+            SectionCard(content = content)
         }
     }
 }
@@ -609,23 +682,29 @@ fun MessageScreen(icon: ImageVector, title: String, body: String? = null, action
             Arrangement.Center,
             Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(88.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) {
-                Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-            if (body != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    body,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 480.dp),
-                )
-            }
+            Message(icon, title, body)
             Spacer(Modifier.height(32.dp))
             Column(Modifier.widthIn(max = 360.dp), Arrangement.spacedBy(8.dp), content = actions)
         }
+    }
+}
+
+/** A large icon with a title and what it is about, in the middle of a screen. */
+@Composable
+private fun Message(icon: ImageVector, title: String, body: String?) {
+    Box(Modifier.size(88.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) {
+        Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+    Spacer(Modifier.height(24.dp))
+    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+    if (body != null) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 480.dp),
+        )
     }
 }
