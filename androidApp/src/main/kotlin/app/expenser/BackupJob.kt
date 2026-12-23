@@ -6,18 +6,20 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.util.Log
 import androidx.core.net.toUri
 import app.expenser.data.AndroidData
 import app.expenser.data.AutoBackup
 import app.expenser.data.DocumentTarget
 import app.expenser.data.ExpenserRepository
+import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Clock
 
 /** The automatic backup. The system runs it once a day at a good moment, also after a restart. */
 class BackupJob : JobService() {
@@ -25,11 +27,17 @@ class BackupJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         running = CoroutineScope(Dispatchers.Default).launch {
-            val repository = AndroidData.open(this@BackupJob)
-            val place = repository?.setting(ExpenserRepository.AUTO_TARGET_KEY).orEmpty()
-            if (repository != null && place.isNotEmpty()) {
-                val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-                AutoBackup.run(repository, DocumentTarget(this@BackupJob, place.toUri()), now)
+            try {
+                val repository = AndroidData.open(this@BackupJob)
+                val place = repository?.setting(ExpenserRepository.AUTO_TARGET_KEY).orEmpty()
+                if (repository != null && place.isNotEmpty()) {
+                    val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                    AutoBackup.run(repository, DocumentTarget(this@BackupJob, place.toUri()), now)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Expenser", "The automatic backup failed", e)
             }
             jobFinished(params, false)
         }

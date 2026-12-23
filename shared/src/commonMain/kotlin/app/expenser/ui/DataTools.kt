@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,7 @@ import app.expenser.resources.entries_count
 import app.expenser.resources.password
 import app.expenser.resources.password_body
 import app.expenser.resources.password_change
+import app.expenser.resources.password_failed
 import app.expenser.resources.password_mismatch
 import app.expenser.resources.password_remove
 import app.expenser.resources.password_removed
@@ -92,7 +94,9 @@ import app.expenser.resources.undo_restore_title
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -102,8 +106,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.runtime.Stable
-import kotlinx.coroutines.CoroutineScope
 
 /** A private copy of everything, written just before a restore or an import so that it can be undone. */
 internal const val BEFORE_RESTORE = "before-restore.zip"
@@ -161,7 +163,7 @@ class DataTools internal constructor(
     }
 
     /** Runs one backup or restore at a time and explains what went wrong. */
-    private fun run(block: suspend () -> Unit) {
+    private fun run(failed: StringResource = Res.string.restore_failed, block: suspend () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
@@ -180,20 +182,25 @@ class DataTools internal constructor(
                 )
             } catch (_: Exception) {
                 busy = false
-                say(Res.string.restore_failed)
+                say(failed)
             } finally {
                 busy = false
             }
         }
     }
 
-    fun backUp() = run {
+    /** What was chosen is done to the end, also when the screen closes meanwhile. */
+    private suspend fun <T> finish(block: suspend () -> T): T = withContext(NonCancellable) { block() }
+
+    fun backUp() = run(failed = Res.string.backup_failed) {
         val key = passwordKey()
         val name = "expenser-backup-${today()}." + AutoBackup.extension(key != null)
-        val result = files.save(name, if (key == null) "application/zip" else "application/octet-stream") { BackupFile.write(repository, it, key) }
+        val result = files.save(
+            name, if (key == null) "application/zip" else "application/octet-stream",
+            onSaved = { repository.putSetting(ExpenserRepository.LAST_BACKUP_KEY, today().toString()) },
+        ) { BackupFile.write(repository, it, key) }
         busy = false
         if (result == SaveResult.SAVED) {
-            repository.putSetting(ExpenserRepository.LAST_BACKUP_KEY, today().toString())
             say(Res.string.backup_done)
         } else if (result == SaveResult.FAILED) {
             say(Res.string.backup_failed)
@@ -224,25 +231,28 @@ class DataTools internal constructor(
 
     private suspend fun undo() {
         val file = files.readPrivate(BEFORE_RESTORE) ?: return
-        BackupFile.restore(repository, file, RestoreMode.REPLACE)
-        files.deletePrivate(BEFORE_RESTORE)
-        refreshUndo()
+        finish {
+            BackupFile.restore(repository, file, RestoreMode.REPLACE)
+            files.deletePrivate(BEFORE_RESTORE)
+            refreshUndo()
+        }
         busy = false
         say(Res.string.restore_undone)
     }
 
     private fun restore(chosen: Candidate, mode: RestoreMode) = run {
-        files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
-        val result = try {
-            BackupFile.restore(repository, chosen.file, mode)
-        } catch (e: Exception) {
-            // Nothing was changed, so there is nothing to undo.
-            files.deletePrivate(BEFORE_RESTORE)
-            throw e
-        } finally {
-            refreshUndo()
+        val result = finish {
+            files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
+            try {
+                BackupFile.restore(repository, chosen.file, mode)
+            } catch (e: Exception) {
+                // Nothing was changed, so there is nothing to undo.
+                files.deletePrivate(BEFORE_RESTORE)
+                throw e
+            } finally {
+                refreshUndo()
+            }.also { repository.generateRecurring(today()) }
         }
-        repository.generateRecurring(today())
         busy = false
         val message = if (result.missingReceipts > 0) Res.string.restore_done_missing else Res.string.restore_done
         val answer = snackbar.showSnackbar(getString(message), getString(Res.string.undo), duration = SnackbarDuration.Long)
@@ -259,29 +269,29 @@ class DataTools internal constructor(
         }
     }
 
-    private fun setPassword(password: String?) = run {
-        val key = password?.let { BackupFile.keyFrom(it) }
-        files.setDatabasePassword(key)
-        repository.putSetting(ExpenserRepository.PASSWORD_KEY, key?.encode().orEmpty())
+    private fun setPassword(password: String?) = run(failed = Res.string.password_failed) {
+        finish {
+            val key = password?.let { BackupFile.keyFrom(it) }
+            files.setDatabasePassword(key)
+            repository.putSetting(ExpenserRepository.PASSWORD_KEY, key?.encode().orEmpty())
+        }
         busy = false
-        say(if (key != null) Res.string.password_set else Res.string.password_removed)
+        say(if (password != null) Res.string.password_set else Res.string.password_removed)
     }
 
-    private fun startAutomatic(choose: suspend AutomaticBackupAccess.() -> String?) = run {
+    private fun startAutomatic(choose: suspend AutomaticBackupAccess.() -> String?) = run(failed = Res.string.auto_failed_now) {
         val places = files.automatic
         val before = autoPlace()
         val place = places.choose() ?: return@run
         val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-        if (AutoBackup.run(repository, places.target(place), now, always = true) == AutoBackup.Outcome.SAVED) {
-            if (before != null && before != place) places.release(before)
-            repository.putSetting(ExpenserRepository.AUTO_TARGET_KEY, place)
-            busy = false
-            say(Res.string.auto_done)
-        } else {
-            if (place != before) places.release(place)
-            busy = false
-            say(Res.string.auto_failed_now)
+        val worked = finish {
+            val worked = AutoBackup.run(repository, places.target(place), now, always = true) == AutoBackup.Outcome.SAVED
+            if (worked) repository.putSetting(ExpenserRepository.AUTO_TARGET_KEY, place)
+            (if (worked) before else place)?.takeIf { before != place }?.let(places::release)
+            worked
         }
+        busy = false
+        say(if (worked) Res.string.auto_done else Res.string.auto_failed_now)
     }
 
     private fun stopAutomatic() {

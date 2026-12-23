@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,7 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,6 +85,7 @@ import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
 import app.expenser.domain.Keypad
 import app.expenser.domain.Kind
+import app.expenser.domain.Money
 import app.expenser.domain.Reminder
 import app.expenser.resources.Res
 import app.expenser.resources.back
@@ -142,7 +143,7 @@ fun EntryScreen(
     var openParentId by rememberOnScreen("openParentId") { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     var recurringId by rememberOnScreen("recurringId") { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    val saver = rememberSaver()
     // For a split purchase, the id of its main entry, whichever part was opened.
     var mainId by rememberOnScreen("mainId") { mutableStateOf(entryId ?: ExpenserRepository.newId()) }
     val parts = rememberOnScreen("parts") { mutableStateListOf<SplitPart>() }
@@ -155,7 +156,6 @@ fun EntryScreen(
     var recentTags by remember { mutableStateOf(emptyList<String>()) }
     var tagging by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { recentTags = repository.recentTagIds(today().minus(RECENT_TAG_DAYS, DateTimeUnit.DAY)) }
-    val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(entryId, copyOfId) {
         val sourceId = entryId ?: copyOfId ?: return@LaunchedEffect
@@ -188,7 +188,7 @@ fun EntryScreen(
     val amount = Calculator.evaluate(expression)
     // What the main category gets: everything the other parts do not take.
     val rest = amount?.let { it - parts.sumOf { p -> p.cents } }
-    val canSave = loaded && !saving && rest != null && rest > 0 && categoryId != null
+    val canSave = loaded && receipts.coming == 0 && rest != null && rest in 1..Money.MAX_CENTS && categoryId != null
     val isFavourite = favourites.firstOrNull {
         it.kind == kind && it.categoryId == categoryId && it.amountCents == amount?.takeIf { a -> a > 0 } &&
             it.description.equals(description.trim(), ignoreCase = true)
@@ -205,8 +205,7 @@ fun EntryScreen(
         val cents = rest ?: return
         val cat = categoryId ?: return
         if (!canSave) return
-        saving = true
-        scope.launch {
+        saver.save {
             val main = Entry(
                 id = mainId,
                 amountCents = cents,
@@ -251,8 +250,8 @@ fun EntryScreen(
         title = stringResource(if (entryId == null) Res.string.new_entry else Res.string.edit_entry),
         onClose = onDone,
         canSave = canSave,
+        saver = saver,
         onSave = ::save,
-        snackbar = snackbar,
         actions = {
             if (entryId != null) {
                 IconButton(onClick = { onDuplicate(entryId) }) {
@@ -310,7 +309,7 @@ fun EntryScreen(
         DescriptionField(repository, categoryId, description) { description = it }
 
         DateRow(date, onPick = { date = it }, onOpenPicker = { showDatePicker = true })
-        ReceiptStrip(repository, receipts, onFailed = { scope.launch { snackbar.showSnackbar(getString(Res.string.photo_failed)) } }) {
+        ReceiptStrip(repository, receipts, onFailed = { scope.launch { saver.snackbar.showSnackbar(getString(Res.string.photo_failed)) } }) {
             if (parts.isEmpty()) {
                 AssistChip(
                     onClick = { partSheet = PartEdit(null) },
@@ -397,10 +396,13 @@ internal fun CategoryPicker(
     onSelect: (String) -> Unit,
 ) {
     val parent = categories.firstOrNull { it.id == openParentId }
+    // Going back closes a level that was just opened. An entry that was opened with its level is left at once.
+    var tapped by remember { mutableStateOf(false) }
+    PlatformBackHandler(enabled = tapped && parent != null) { tapped = false; onOpenParent(null) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
             if (parent != null) {
-                IconButton(onClick = { onOpenParent(null) }) {
+                IconButton(onClick = { tapped = false; onOpenParent(null) }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back))
                 }
                 FieldLabel(parent.displayName())
@@ -417,8 +419,8 @@ internal fun CategoryPicker(
             val items: List<Pair<Category, String?>> = if (levelParentId == null) {
                 categories.filter { it.parentId == null }.map { it to null }
             } else {
-                val p = categories.first { it.id == levelParentId }
-                listOf(p to stringResource(Res.string.general)) +
+                // Gone while this level fades out, when the kind was changed.
+                listOfNotNull(categories.firstOrNull { it.id == levelParentId }?.let { it to stringResource(Res.string.general) }) +
                     categories.filter { it.parentId == levelParentId }.map { it to null }
             }
             BoxWithConstraints {
@@ -438,7 +440,10 @@ internal fun CategoryPicker(
                                     showMore = hasChildren,
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    if (hasChildren) onOpenParent(c.id) else onSelect(c.id)
+                                    tapped = hasChildren
+                                    if (hasChildren) onOpenParent(c.id)
+                                    // The category itself is enough; its sub-categories are there for who wants them.
+                                    if (!selectedChild) onSelect(c.id)
                                 }
                             }
                             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -544,12 +549,12 @@ private fun DescriptionField(
 private fun DateRow(date: LocalDate, onPick: (LocalDate) -> Unit, onOpenPicker: () -> Unit) {
     val todayDate = today()
     val yesterday = todayDate.minus(1, DateTimeUnit.DAY)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = date == todayDate, onClick = { onPick(todayDate) }, label = { Text(stringResource(Res.string.today)) })
         FilterChip(selected = date == yesterday, onClick = { onPick(yesterday) }, label = { Text(stringResource(Res.string.yesterday)) })
         AssistChip(
             onClick = onOpenPicker,
-            label = { Text(formatDate(date), maxLines = 1) },
+            label = { Text(formatDate(date, withYear = date.year != todayDate.year), maxLines = 1) },
             leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(AssistChipDefaults.IconSize)) },
         )
     }

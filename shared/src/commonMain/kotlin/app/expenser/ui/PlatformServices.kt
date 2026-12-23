@@ -1,7 +1,11 @@
 package app.expenser.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.expenser.data.BackupKey
 import app.expenser.data.BackupTarget
 import app.expenser.data.FileOut
@@ -12,8 +16,8 @@ enum class SaveResult { SAVED, CANCELLED, FAILED }
 
 /** Files outside the app that the user picks, and the app's own private files. */
 interface FileAccess {
-    /** Asks where to save, then runs [write] off the main thread. A failed file is removed again. */
-    suspend fun save(suggestedName: String, mimeType: String, write: suspend (FileOut) -> Unit): SaveResult
+    /** Asks where to save, then runs [write] off the main thread, to the end. A failed file is removed again. */
+    suspend fun save(suggestedName: String, mimeType: String, onSaved: suspend () -> Unit = {}, write: suspend (FileOut) -> Unit): SaveResult
 
     /** Asks for a file to read, preferably of one of these types. Null when the user cancels. */
     suspend fun open(mimeTypes: List<String>): ReadableFile?
@@ -58,8 +62,11 @@ sealed interface PhotoResult {
 
 interface PhotoPicker {
     val hasCamera: Boolean
-    suspend fun takePhoto(): PhotoResult
-    suspend fun choosePhoto(): PhotoResult
+
+
+    /** Both call [onPicked] once there is a photo; making it small enough to store takes a moment. */
+    suspend fun takePhoto(onPicked: () -> Unit): PhotoResult
+    suspend fun choosePhoto(onPicked: () -> Unit): PhotoResult
 }
 
 @Composable
@@ -84,6 +91,9 @@ object OwnPicker {
     }
 }
 
+/** Milliseconds on a clock that also counts while the phone sleeps and that nobody can set. */
+expect fun sinceBootMs(): Long
+
 /** Keeps the app's content out of the system's recent-apps view while [hidden]. */
 @Composable
 expect fun HideInRecents(hidden: Boolean)
@@ -95,6 +105,18 @@ interface Authenticator {
 
     /** Shows the system prompt. [onResult] is true only on success. */
     fun authenticate(title: String, onResult: (Boolean) -> Unit)
+
+    /** Opens the settings of the phone where a screen lock is set. */
+    fun openSettings()
+}
+
+/** Whether the phone can ask for a fingerprint or its code. Looks again when the user comes back from its settings. Null until known. */
+@Composable
+fun Authenticator.availability(): Boolean? {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState<Boolean?>(null, this, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = isAvailable() }
+    }.value
 }
 
 @Composable

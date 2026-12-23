@@ -59,6 +59,9 @@ object Money {
         return whole.toLong() * 100 + frac.padEnd(2, '0').ifEmpty { "00" }.toLong()
     }
 
+    /** More than can be typed as one amount. Without a limit, the keypad could multiply its way to a sum that no longer adds up. */
+    const val MAX_CENTS = 1_000_000_000_000_000L
+
     /** Integer division rounded half away from zero. */
     fun divRound(numerator: Long, denominator: Long): Long {
         require(denominator != 0L)

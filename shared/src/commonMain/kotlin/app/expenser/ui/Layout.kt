@@ -90,9 +90,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -125,13 +127,18 @@ import app.expenser.resources.expense
 import app.expenser.resources.income_kind
 import app.expenser.resources.receipt
 import app.expenser.resources.save
+import app.expenser.resources.save_failed
 import app.expenser.resources.select
 import app.expenser.resources.skip
 import app.expenser.resources.split_title
 import app.expenser.resources.step_of
 import app.expenser.resources.tag
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 // The building blocks of every screen. New screens use these, so that everything looks and behaves the same.
@@ -200,9 +207,9 @@ fun FormScreen(
     title: String,
     onClose: () -> Unit,
     canSave: Boolean,
+    saver: Saver,
     onSave: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
-    snackbar: SnackbarHostState? = null,
     saveLabel: String = stringResource(Res.string.save),
     aboveSave: (@Composable ColumnScope.(beside: Boolean) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -211,22 +218,25 @@ fun FormScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = screenInsets,
         topBar = { BackTopBar(title, onClose, isForm = true, actions = actions) },
-        snackbarHost = { if (snackbar != null) SnackbarHost(snackbar, Modifier.imePadding()) },
     ) { padding ->
         // Measured without the keyboard, so that the form does not jump to another layout when it opens.
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             val beside = aboveSave != null && maxHeight < 480.dp && maxWidth > maxHeight
             val fields: @Composable (Modifier) -> Unit = {
-                Column(
-                    it.contentWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    content = content,
-                )
+                // A message belongs here: the button below is needed to try again.
+                Box(it, contentAlignment = Alignment.BottomCenter) {
+                    Column(
+                        Modifier.fillMaxHeight().contentWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        content = content,
+                    )
+                    SnackbarHost(saver.snackbar)
+                }
             }
             val controls: @Composable (Modifier) -> Unit = {
                 Column(it.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.Bottom) {
                     aboveSave?.invoke(this, beside)
-                    PrimaryButton(saveLabel, onSave, enabled = canSave)
+                    PrimaryButton(saveLabel, onSave, enabled = canSave && !saver.busy)
                 }
             }
             if (beside) {
@@ -242,6 +252,41 @@ fun FormScreen(
             }
         }
     }
+}
+
+/** The button at the bottom of a form, with the space around it. */
+internal val SAVE_HEIGHT = 68.dp
+
+/**
+ * Saves a form. Only once, also while the screen closes: a double tap must not add something twice.
+ * When it fails, the form stays with everything in it and a message says so.
+ */
+@Stable
+class Saver internal constructor(private val scope: CoroutineScope) {
+    val snackbar = SnackbarHostState()
+    var busy by mutableStateOf(false)
+        private set
+
+    fun save(failed: StringResource = Res.string.save_failed, block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                busy = false
+                snackbar.showSnackbar(getString(failed))
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberSaver(): Saver {
+    val scope = rememberCoroutineScope()
+    return remember { Saver(scope) }
 }
 
 private const val STEP_DOUBLE_TAP_MS = 400L
@@ -653,8 +698,11 @@ fun MenuItem(text: String, icon: (@Composable () -> Unit)? = null, onClick: () -
 
 /** Asks before doing something. [danger] is for what cannot be undone. */
 @Composable
-fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, danger: Boolean = false, onConfirm: () -> Unit) =
-    FormDialog(title, confirm, onDismiss, danger = danger, onConfirm = onConfirm) { Text(body) }
+fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, danger: Boolean = false, onConfirm: () -> Unit) {
+    // Some stay while the screen behind them closes: a second tap would close one more.
+    var confirmed by remember { mutableStateOf(false) }
+    FormDialog(title, confirm, onDismiss, canConfirm = !confirmed, danger = danger, onConfirm = { confirmed = true; onConfirm() }) { Text(body) }
+}
 
 /** A dialog with something to fill in, choose or read. [confirm] is null when tapping the content is enough, [dismiss] when there is nothing to cancel. */
 @Composable

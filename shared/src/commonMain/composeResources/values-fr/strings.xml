@@ -7,7 +7,7 @@
     <string name="income_sources">Revenus</string>
     <string name="percent_of_month">%1$s % du mois</string>
     <string name="budget_of">%1$s sur %2$s</string>
-    <string name="budget_over">%1$s de dépassement</string>
+    <string name="budget_over">%1$s de trop</string>
     <string name="budget_left">Reste %1$s</string>
     <string name="no_expenses_title">Aucune dépense pour l’instant</string>
     <string name="no_expenses_body">Touchez + pour ajouter une dépense.</string>
@@ -474,4 +474,10 @@
     <string name="setup_budget_categories">Une limite pour l’épicerie, les cadeaux ou autre chose.</string>
     <string name="setup_safety">Protégez vos données</string>
     <string name="setup_safety_body">Verrouillez l’application et gardez une copie au cas où vous perdriez votre téléphone.</string>
+    <plurals name="past_entries_added">
+        <item quantity="one">%1$s entrée passée sera ajoutée</item>
+        <item quantity="other">%1$s entrées passées seront ajoutées</item>
+    </plurals>
+    <string name="save_failed">Impossible d’enregistrer. Le stockage est-il plein?</string>
+    <string name="password_failed">Impossible d’enregistrer le mot de passe.</string>
 </resources>

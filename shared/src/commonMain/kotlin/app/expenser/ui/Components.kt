@@ -8,10 +8,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -174,12 +175,12 @@ fun monthTitle(month: MonthKey): String {
 }
 
 @Composable
-fun formatDate(date: LocalDate): String {
+fun formatDate(date: LocalDate, withYear: Boolean = true): String {
     val names = stringArrayResource(Res.array.months)
     val m = names.getOrElse(date.month.number - 1) { "" }
-    if (currentLanguage() != "fr") return "$m ${date.day}, ${date.year}"
+    if (currentLanguage() != "fr") return "$m ${date.day}" + if (withYear) ", ${date.year}" else ""
     val day = if (date.day == 1) "1er" else date.day.toString()
-    return "$day $m ${date.year}"
+    return "$day $m" + if (withYear) " ${date.year}" else ""
 }
 
 @Composable
@@ -236,15 +237,16 @@ fun BudgetBar(status: BudgetStatus, modifier: Modifier = Modifier) {
     Column(modifier) {
         ProgressLine(status.fraction, toneColor)
         Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // The second one says whether it is too much, so it may not be cut off. It goes below when there is no room.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 stringResource(Res.string.budget_of, moneyCompact(status.spentCents), moneyCompact(status.budgetCents)),
                 style = MaterialTheme.typography.bodySmall.merge(Tabular),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 8.dp),
             )
-            Spacer(Modifier.width(8.dp))
             val remaining = status.remainingCents
             Text(
                 if (remaining < 0) stringResource(Res.string.budget_over, moneyCompact(-remaining))

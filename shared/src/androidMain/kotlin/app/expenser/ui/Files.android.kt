@@ -23,11 +23,12 @@ import app.expenser.data.DocumentTarget
 import app.expenser.data.FileOut
 import app.expenser.data.ReadableFile
 import app.expenser.data.Sealed
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Turns an activity-result launcher into a suspending call. One request at a time. */
 internal class Asking<I, O> {
@@ -70,12 +71,14 @@ actual fun rememberFileAccess(): FileAccess {
     val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { choosing.answer(it) }
     return remember(context, create, open, choose) {
         object : FileAccess {
-            override suspend fun save(suggestedName: String, mimeType: String, write: suspend (FileOut) -> Unit): SaveResult {
+            override suspend fun save(suggestedName: String, mimeType: String, onSaved: suspend () -> Unit, write: suspend (FileOut) -> Unit): SaveResult {
                 val uri = runCatching { creating.ask(create, NewFile(suggestedName, mimeType)) }
                     .getOrElse { return it.asFailure() } ?: return SaveResult.CANCELLED
-                return withContext(Dispatchers.IO) {
+                // From here on it is finished, also when the screen closes.
+                return withContext(Dispatchers.IO + NonCancellable) {
                     try {
                         (context.contentResolver.openOutputStream(uri, "wt") ?: throw FileNotFoundException()).use { write(it) }
+                        onSaved()
                         SaveResult.SAVED
                     } catch (e: Exception) {
                         runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
@@ -93,7 +96,13 @@ actual fun rememberFileAccess(): FileAccess {
             override suspend fun writePrivate(name: String, write: suspend (FileOut) -> Unit) = withContext(Dispatchers.IO) {
                 val part = File(context.filesDir, "$name.part")
                 val key = AndroidData.fileKey(context)
-                part.outputStream().let { if (key != null) Sealed.writer(it, key) else it }.use { write(it) }
+                try {
+                    part.outputStream().let { if (key != null) Sealed.writer(it, key) else it }.use { write(it) }
+                } catch (e: Throwable) {
+                    // Half a file would take the last of the space.
+                    part.delete()
+                    throw e
+                }
                 check(part.renameTo(File(context.filesDir, name)))
             }
 

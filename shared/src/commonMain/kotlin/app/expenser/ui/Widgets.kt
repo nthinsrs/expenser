@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -167,7 +169,7 @@ fun PickDateDialog(date: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -
             }) { Text(stringResource(Res.string.ok)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
-    ) { DatePicker(state) }
+    ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
 }
 
 /** A labelled date that opens the picker when tapped. Without a date it shows [none]. */

@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +21,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,12 +85,9 @@ import app.expenser.resources.statement_twin
 import app.expenser.resources.statement_unknown
 import app.expenser.resources.statement_unknown_note
 import app.expenser.resources.to_date
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -369,41 +364,28 @@ private fun ImportForm(
     plan: suspend () -> ImportPlan.Result,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
     val files = rememberFileAccess()
-    var busy by remember { mutableStateOf(false) }
+    val saver = rememberSaver()
 
-    fun import() {
-        if (busy) return
-        busy = true
-        scope.launch {
-            try {
-                val result = plan()
-                // With nothing to add, the copy from before the last import is worth keeping.
-                val known = repository.entryIds()
-                val added = if (result.entries.all { it.id in known }) 0 else {
-                    files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
-                    repository.importEntries(result.newCategories, result.entries)
-                }
-                onImported(added)
-                onDone()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                busy = false
-                snackbar.showSnackbar(getString(Res.string.import_failed))
-            }
+    fun import() = saver.save(failed = Res.string.import_failed) {
+        val result = plan()
+        // With nothing to add, the copy from before the last import is worth keeping.
+        val known = repository.entryIds()
+        val added = if (result.entries.all { it.id in known }) 0 else {
+            files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
+            repository.importEntries(result.newCategories, result.entries)
         }
+        onImported(added)
+        onDone()
     }
 
     FormScreen(
         title = stringResource(Res.string.import_title),
         onClose = onDone,
-        canSave = !busy && canImport,
+        canSave = canImport,
+        saver = saver,
         onSave = ::import,
         saveLabel = stringResource(Res.string.import_button),
-        snackbar = snackbar,
         content = content,
     )
 }

@@ -82,6 +82,12 @@ class CsvImportTest {
         assertEquals(ImportProblem.SPREADSHEET, ImportFile.read(byteArrayOf(0x50, 0x4B, 3, 4, 0)))
     }
 
+    @Test fun aVeryLongCellIsNotAnAmount() {
+        val file = "2026-12-01,Shop,1${" ".repeat(40_000)}x\n".encodeToByteArray()
+        val time = kotlin.time.measureTime { assertEquals(ImportProblem.UNREADABLE, ImportFile.read(file)) }
+        assertTrue(time.inWholeMilliseconds < 1000, "$time")
+    }
+
     @Test fun ourOwnExportComesBack() {
         val fuel = Seed.categories.first { it.id == Seed.idFor("fuel") }
         val day = LocalDate(2026, 12, 1)

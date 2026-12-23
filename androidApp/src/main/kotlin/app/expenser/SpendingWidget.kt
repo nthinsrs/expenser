@@ -7,9 +7,9 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
-import kotlinx.coroutines.flow.first
 import app.expenser.data.AndroidData
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Money
@@ -17,6 +17,7 @@ import app.expenser.domain.MonthKey
 import app.expenser.ui.today
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Home-screen widget: what was spent this month, and a button to add an expense. */
@@ -38,6 +39,9 @@ class SpendingWidget : AppWidgetProvider() {
             val spent = repository.spentIn(MonthKey.of(today()))
             val budget = repository.budgets(MonthKey.of(today())).first().overall?.cents
             return RemoteViews(context.packageName, R.layout.spending_widget).apply {
+                // The launcher would take these from the layout in its own language.
+                setTextViewText(R.id.widget_label, context.getString(R.string.widget_spent))
+                setContentDescription(R.id.widget_add, context.getString(R.string.new_expense))
                 setTextViewText(R.id.widget_amount, if (locked) context.getString(R.string.widget_hidden) else Money.format(spent, language))
                 setViewVisibility(R.id.widget_budget, if (budget == null || locked) View.GONE else View.VISIBLE)
                 if (budget != null) setTextViewText(R.id.widget_budget, context.getString(R.string.widget_budget, Money.formatCompact(budget, language)))
@@ -62,6 +66,8 @@ internal fun BroadcastReceiver.runAsync(block: suspend () -> Unit) {
     CoroutineScope(Dispatchers.Default).launch {
         try {
             block()
+        } catch (e: Exception) {
+            Log.e("Expenser", "Work in the background failed", e)
         } finally {
             pending.finish()
         }

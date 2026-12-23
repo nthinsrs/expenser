@@ -95,8 +95,9 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.stringResource
 
-private const val PAGE_COUNT = 1200
-private const val PAGE_ORIGIN = 600
+/** The month of the first page, and how many there are: up to the year 2099. */
+private val FIRST_MONTH = MonthKey(1970, 1)
+private const val PAGE_COUNT = 130 * 12
 
 @Composable
 fun MonthScreen(
@@ -117,13 +118,18 @@ fun MonthScreen(
     advice: BackupAdvice? = null,
     onDismissAdvice: () -> Unit = {},
 ) {
-    val anchor = remember { MonthKey.of(today()) }
-    val pager = rememberPagerState(initialPage = PAGE_ORIGIN + anchor.monthsUntil(month)) { PAGE_COUNT }
+    val current = MonthKey.of(LocalDay.current)
+    val pager = rememberPagerState(initialPage = FIRST_MONTH.monthsUntil(month)) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) {
-        snapshotFlow { pager.currentPage }.collect { onMonthChange(anchor.plus(it - PAGE_ORIGIN)) }
+        snapshotFlow { pager.currentPage }.collect { onMonthChange(FIRST_MONTH.plus(it)) }
     }
-    val shown = anchor.plus(pager.currentPage - PAGE_ORIGIN)
+    // The month is changed from outside when a new one begins while the last one was on screen.
+    LaunchedEffect(month) {
+        val page = FIRST_MONTH.monthsUntil(month)
+        if (page != pager.currentPage && !pager.isScrollInProgress) pager.scrollToPage(page)
+    }
+    val shown = FIRST_MONTH.plus(pager.currentPage)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -148,10 +154,10 @@ fun MonthScreen(
         ) {
             MonthSwitcher(
                 month = shown,
-                isCurrent = shown == anchor,
+                isCurrent = shown == current,
                 onPrevious = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
                 onNext = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                onToday = { scope.launch { pager.animateScrollToPage(PAGE_ORIGIN) } },
+                onToday = { scope.launch { pager.animateScrollToPage(FIRST_MONTH.monthsUntil(current)) } },
                 onSearch = onSearch,
                 onSettings = onSettings,
             )
@@ -166,9 +172,9 @@ fun MonthScreen(
                 Banner(stringResource(text), stringResource(Res.string.update_later) to onDismissAdvice, stringResource(Res.string.settings) to onBackups)
             }
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-                val pageMonth = anchor.plus(page - PAGE_ORIGIN)
+                val pageMonth = FIRST_MONTH.plus(page)
                 MonthPage(
-                    repository, pageMonth, pageMonth == anchor, padding.calculateBottomPadding(),
+                    repository, pageMonth, pageMonth == current, padding.calculateBottomPadding(),
                     onAddFavourite, onChangeFavourite, onOpenCategory, onOpenGoal, onTrends, onBudgets,
                 )
             }
@@ -220,11 +226,12 @@ private fun MonthPage(
     onBudgets: () -> Unit,
 ) {
     val categories by repository.categories.collectAsState(initial = emptyList())
-    val budgets by remember(month) { repository.budgets(month) }.collectAsState(initial = null)
     val entriesFlow = remember(month) { repository.entriesForMonth(month) }
     val entries by entriesFlow.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
-    val day = today()
+    val day = LocalDay.current
+    // What is carried over depends on which month it is now.
+    val budgets by remember(month, MonthKey.of(day)) { repository.budgets(month) }.collectAsState(initial = null)
     val forecast by remember(isCurrent, day) { if (isCurrent) repository.forecast(day) else flowOf(null) }.collectAsState(initial = null)
     val favourites by remember(isCurrent) { if (isCurrent) repository.favourites else flowOf(emptyList()) }.collectAsState(initial = null)
     val goals by remember(isCurrent) { if (isCurrent) repository.goals else flowOf(emptyList()) }.collectAsState(initial = null)

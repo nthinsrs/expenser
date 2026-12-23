@@ -10,11 +10,13 @@ import android.os.LocaleList
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import app.expenser.data.AndroidData
 import app.expenser.data.AndroidUpdates
@@ -27,22 +29,28 @@ import app.expenser.ui.DataGate
 import app.expenser.ui.DataState
 import app.expenser.ui.Navigator
 import app.expenser.ui.readImport
+import java.io.FileNotFoundException
+import java.io.InputStream
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.io.FileNotFoundException
-import java.io.InputStream
+
+/** The open screens and what was typed there. Android makes the window again for a new wallpaper colour, for example. */
+class OpenScreens : ViewModel() {
+    val navigator = Navigator()
+}
 
 // FragmentActivity (a ComponentActivity) is required by BiometricPrompt for the app lock.
 class MainActivity : FragmentActivity() {
-    private val navigator = Navigator()
+    private val navigator get() = screens.navigator
+    private val screens by viewModels<OpenScreens>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
-        useLanguageOf(resources.configuration)
+        useOwnLanguage()
         super.onCreate(savedInstanceState)
         // A recreated activity gets its first intent again, which has been dealt with already.
         if (savedInstanceState == null) open(intent)
@@ -78,12 +86,17 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        useLanguageOf(newConfig)
         super.onConfigurationChanged(newConfig)
+        useOwnLanguage()
+        // The language can be new.
+        lifecycleScope.launch { SpendingWidget.refresh(this@MainActivity) }
     }
 
-    /** The texts follow the language of the process, which can change a moment later than that of the activity. */
-    private fun useLanguageOf(config: Configuration) = LocaleList.setDefault(config.locales)
+    /**
+     * The texts follow the language of the process, which can change a moment later than that of the activity. Only the
+     * activity's own list starts with the language that the app has; [Configuration] in a change is the plain list of the phone.
+     */
+    private fun useOwnLanguage() = LocaleList.setDefault(resources.configuration.locales)
 
     override fun onResume() {
         super.onResume()

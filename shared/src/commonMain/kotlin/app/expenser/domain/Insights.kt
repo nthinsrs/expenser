@@ -80,8 +80,7 @@ object Insights {
         // Paid before the recurring entry was made, so they do not say that they belong to it.
         val renamed = series.filter { active.any(it::isSame) }.flatMapTo(HashSet()) { s -> s.entries.map { it.id } }
         val amounts = active.groupBy({ shops.keyOf(it.description) }, { it.amountCents }) - ""
-        // Parts of a split recurring entry belong to it, too.
-        val splits = expenses.mapNotNullTo(HashSet()) { e -> e.splitId?.takeIf { e.recurringId != null } }
+        val splits = Recurrence.splitPurchases(expenses)
         val variable = expenses.filter { e ->
             e.recurringId == null && e.splitId !in splits && e.id !in renamed && amounts[shops.keyOf(e.description)].orEmpty().none { isNear(e.amountCents, it) }
         }

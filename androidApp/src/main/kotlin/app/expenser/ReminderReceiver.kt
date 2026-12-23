@@ -30,7 +30,15 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             // Alarms do not survive a restart or an update of the app.
-            Intent.ACTION_BOOT_COMPLETED -> schedule(context)
+            Intent.ACTION_BOOT_COMPLETED -> {
+                schedule(context)
+                // The phone was off or still locked at nine. What was already shown is not shown again.
+                if (LocalTime.now() >= TIME) runAsync {
+                    remind(context)
+                    SpendingWidget.refresh(context)
+                }
+            }
+            Intent.ACTION_LOCALE_CHANGED -> runAsync { SpendingWidget.refresh(context) }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 schedule(context)
                 // The system closed the app to update it and does not let it open again by itself.

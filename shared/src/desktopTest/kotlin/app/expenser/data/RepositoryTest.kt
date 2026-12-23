@@ -18,22 +18,23 @@ import app.expenser.domain.Reminder
 import app.expenser.domain.Seed
 import app.expenser.domain.Tag
 import app.expenser.domain.Uuid5
+import java.util.Properties
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
-import java.util.Properties
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class RepositoryTest {
     private fun repo(clock: () -> Long = { 100 }): ExpenserRepository {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), ExpenserDatabase.Schema)
-        return ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined, clock)
+        return ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined, now = clock)
     }
 
     private val housing = Seed.idFor("housing")
@@ -66,8 +67,101 @@ class RepositoryTest {
         assertNull(r.entry(nov))
 
         // Paused rules stop generating.
-        r.saveRecurring(rent.copy(paused = true), LocalDate(2027, 3, 5))
+        r.saveRecurring(rent.copy(paused = true), LocalDate(2026, 12, 5))
+        r.generateRecurring(LocalDate(2027, 3, 5))
         assertEquals(2, r.allEntriesOnce().size)
+    }
+
+    /** The days that have an entry of the rule. */
+    private suspend fun ExpenserRepository.days() = allEntriesOnce().map { it.date.toString() }.sorted()
+
+    @Test fun goingOnAfterAPauseAddsNothingToThePast() = runBlocking {
+        val r = repo()
+        r.saveRecurring(rent, LocalDate(2026, 10, 20))
+        r.saveRecurring(rent.copy(paused = true), LocalDate(2026, 10, 25))
+        r.generateRecurring(LocalDate(2026, 12, 20))
+        r.saveRecurring(rent, LocalDate(2026, 12, 20))
+        assertEquals(listOf("2026-10-01"), r.days())
+        r.generateRecurring(LocalDate(2027, 1, 2))
+        assertEquals(listOf("2026-10-01", "2027-01-01"), r.days())
+    }
+
+    @Test fun aChangedRuleLeavesThePastAlone() = runBlocking {
+        val r = repo()
+        r.saveRecurring(rent, LocalDate(2026, 12, 20))
+        val before = listOf("2026-10-01", "2026-11-01", "2026-12-01")
+        assertEquals(before, r.days(), "a new one fills in the past")
+        // Another day of the month, later and earlier, and another rhythm.
+        r.saveRecurring(rent.copy(startDate = LocalDate(2026, 10, 5)), LocalDate(2026, 12, 20))
+        r.saveRecurring(rent.copy(startDate = LocalDate(2026, 9, 28)), LocalDate(2026, 12, 20))
+        r.saveRecurring(rent.copy(startDate = LocalDate(2026, 9, 24), rule = RecurrenceRule(RecurrenceRule.Frequency.WEEKLY, 2)), LocalDate(2026, 12, 20))
+        assertEquals(before, r.days())
+        r.generateRecurring(LocalDate(2027, 1, 2))
+        assertEquals(before + "2026-12-31", r.days(), "from today on, the new rhythm counts")
+    }
+
+    @Test fun nothingIsAddedOnAFullPhone() = runBlocking {
+        var room = true
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), ExpenserDatabase.Schema)
+        val r = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined, hasRoom = { room }) { 100 }
+        r.saveRecurring(rent, LocalDate(2026, 10, 1))
+        room = false
+        assertFailsWith<StorageFullException> { r.generateRecurring(LocalDate(2026, 12, 20)) }
+        // Deleting still works, and makes room.
+        r.deleteEntry(Uuid5.forOccurrence(rent.id, "2026-10-01"))
+        room = true
+        r.generateRecurring(LocalDate(2026, 11, 2))
+        assertEquals(listOf("2026-11-01"), r.days())
+    }
+
+    @Test fun anEarlierStartFillsInTheTimeBefore() = runBlocking {
+        val r = repo()
+        r.saveRecurring(rent, LocalDate(2026, 12, 20))
+        r.saveRecurring(rent.copy(startDate = LocalDate(2026, 8, 5)), LocalDate(2026, 12, 20))
+        assertEquals(listOf("2026-08-05", "2026-09-05", "2026-10-01", "2026-11-01", "2026-12-01"), r.days())
+    }
+
+    @Test fun whatWasDueUnderTheOldRuleIsAddedBeforeTheChange() = runBlocking {
+        val r = repo()
+        r.saveRecurring(rent, LocalDate(2026, 10, 20))
+        r.saveRecurring(rent.copy(startDate = LocalDate(2026, 10, 15), amountCents = 150000), LocalDate(2026, 12, 15))
+        assertEquals(
+            listOf("2026-10-01" to 145000L, "2026-11-01" to 145000L, "2026-12-01" to 145000L, "2026-12-15" to 150000L),
+            r.allEntriesOnce().map { it.date.toString() to it.amountCents }.sortedBy { it.first },
+        )
+    }
+
+    @Test fun aCorrectedOccurrenceWinsWhenTwoPhonesAreMerged() = runBlocking {
+        var time = 1_000L
+        val old = repo { time }
+        old.saveRecurring(rent, LocalDate(2026, 10, 20))
+        val copy = old.exportLedger()
+        old.generateRecurring(LocalDate(2026, 12, 2))
+        val november = Uuid5.forOccurrence(rent.id, "2026-11-01")
+        val december = Uuid5.forOccurrence(rent.id, "2026-12-01")
+        time = 2_000
+        old.saveEntry(old.entry(november)!!.copy(amountCents = 99))
+        old.deleteEntry(december)
+        // The new phone adds the same days later, by itself.
+        time = 3_000
+        val new = repo { time }
+        new.importLedger(copy, RestoreMode.MERGE)
+        new.generateRecurring(LocalDate(2026, 12, 20))
+        val fromNew = new.exportLedger()
+        new.importLedger(old.exportLedger(), RestoreMode.MERGE)
+        old.importLedger(fromNew, RestoreMode.MERGE)
+        listOf(old, new).forEach {
+            assertEquals(99L, it.entry(november)?.amountCents)
+            assertNull(it.entry(december))
+        }
+    }
+
+    @Test fun aNewCategoryHadNoBudgetBefore() = runBlocking {
+        val r = repo { LocalDate(2026, 12, 23).atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds() }
+        r.seedIfNeeded()
+        r.saveCategory(r.categories.first().first { it.id == housing }.copy(id = Uuid5.from(rent.id, "pets"), name = "Pets", monthlyBudgetCents = 10000))
+        assertEquals(setOf(10000L), r.budgets(MonthKey(2026, 12)).first().byCategory.values.map { it.cents }.toSet())
+        assertTrue(r.budgets(MonthKey(2026, 11)).first().byCategory.isEmpty())
     }
 
     @Test fun reorderAndBudgetsPersist() = runBlocking {

@@ -391,6 +391,14 @@ class PdfFileTest {
         assertEquals("60.00 CAFÉ (ÉRABLE), 200.00 PAYMENT THANK YOU, 15.00 BOOKSHOP", assertIs<ImportReady>(ImportFile.read(file)).file.rows().joinToString { "${it.cents / 100}.00 ${it.description}" })
     }
 
+    /** Looking for the end of a picture that has none, over and over, would take minutes. */
+    @Test
+    fun picturesWithoutAnEnd() {
+        val file = TestPdf.build(objects("ID ".repeat(100_000)))
+        val time = kotlin.time.measureTime { assertIs<ImportProblem>(ImportFile.read(file)) }
+        assertTrue(time.inWholeMilliseconds < 1000, "$time")
+    }
+
     // Pages
 
     @Test

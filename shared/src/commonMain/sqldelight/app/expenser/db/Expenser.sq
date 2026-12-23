@@ -182,8 +182,9 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.upd
 
 -- Milestone 2
 
+-- Only what moved counts as changed.
 setCategorySortOrder:
-UPDATE category SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id;
+UPDATE category SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id AND sort_order != :sortOrder;
 
 allEntries:
 SELECT * FROM entry WHERE deleted = 0 ORDER BY date DESC, updated_at DESC, rowid;
@@ -191,7 +192,7 @@ SELECT * FROM entry WHERE deleted = 0 ORDER BY date DESC, updated_at DESC, rowid
 -- Keeps tombstones: a generated occurrence the user deleted is never brought back.
 insertEntryIfAbsent:
 INSERT OR IGNORE INTO entry (id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 allRecurring:
 SELECT * FROM recurring WHERE deleted = 0 ORDER BY paused, description;
@@ -363,19 +364,19 @@ SELECT * FROM setting;
 receiptRows:
 SELECT id, entry_id, updated_at, deleted FROM receipt;
 
--- When anything that goes into a backup was last changed.
-lastChange:
-SELECT MAX(t) FROM (
-    SELECT MAX(updated_at) AS t FROM category
-    UNION ALL SELECT MAX(updated_at) AS t FROM entry
-    UNION ALL SELECT MAX(updated_at) AS t FROM recurring
-    UNION ALL SELECT MAX(updated_at) AS t FROM receipt
-    UNION ALL SELECT MAX(updated_at) AS t FROM favourite
-    UNION ALL SELECT MAX(updated_at) AS t FROM tag
-    UNION ALL SELECT MAX(updated_at) AS t FROM goal
-    UNION ALL SELECT MAX(updated_at) AS t FROM goal_deposit
-    UNION ALL SELECT MAX(updated_at) AS t FROM past_budget
-    UNION ALL SELECT MAX(updated_at) AS t FROM setting WHERE key IN :settings
+-- Different after every change to what goes into a backup. The latest time alone would miss rows that come from an older backup.
+backupMark:
+SELECT COUNT(*) AS row_count, COALESCE(SUM(t), 0) AS times FROM (
+    SELECT updated_at AS t FROM category
+    UNION ALL SELECT updated_at AS t FROM entry
+    UNION ALL SELECT updated_at AS t FROM recurring
+    UNION ALL SELECT updated_at AS t FROM receipt
+    UNION ALL SELECT updated_at AS t FROM favourite
+    UNION ALL SELECT updated_at AS t FROM tag
+    UNION ALL SELECT updated_at AS t FROM goal
+    UNION ALL SELECT updated_at AS t FROM goal_deposit
+    UNION ALL SELECT updated_at AS t FROM past_budget
+    UNION ALL SELECT updated_at AS t FROM setting WHERE key IN :settings
 );
 
 putRecurring:

@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,7 @@ import app.expenser.resources.new_recurring
 import app.expenser.resources.next_on
 import app.expenser.resources.no_end_date
 import app.expenser.resources.no_recurring
+import app.expenser.resources.past_entries_added
 import app.expenser.resources.paused
 import app.expenser.resources.per_month
 import app.expenser.resources.per_year
@@ -75,6 +77,7 @@ import app.expenser.resources.yearly
 import app.expenser.resources.yearly_short
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -160,6 +163,7 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
     var start by rememberOnScreen("start") { mutableStateOf(today()) }
     var end by rememberOnScreen("end") { mutableStateOf<LocalDate?>(null) }
     var paused by rememberOnScreen("paused") { mutableStateOf(false) }
+    var savedStart by rememberOnScreen<MutableState<LocalDate?>>("savedStart") { mutableStateOf(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(recurringId) {
@@ -174,6 +178,7 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
                 start = r.startDate
                 end = r.endDate
                 paused = r.paused
+                if (recurringId != null) savedStart = r.startDate
             }
             loaded = true
         }
@@ -185,15 +190,18 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
     val cents = Money.parseCents(amount)
     val canSave = loaded && cents != null && cents > 0 && categoryId != null && (end == null || end!! >= start)
 
-    fun save() = scope.launch {
+    val rule = RecurrenceRule(frequency, interval)
+
+    val saver = rememberSaver()
+    fun save() = saver.save {
         repository.saveRecurring(
             Recurring(
                 id = recurringId ?: ExpenserRepository.newId(),
-                amountCents = cents ?: return@launch,
+                amountCents = cents ?: return@save,
                 kind = kind,
-                categoryId = categoryId ?: return@launch,
+                categoryId = categoryId ?: return@save,
                 description = description,
-                rule = RecurrenceRule(frequency, interval),
+                rule = rule,
                 startDate = start,
                 endDate = end,
                 paused = paused,
@@ -209,7 +217,8 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
         title = stringResource(if (recurringId == null) Res.string.new_recurring else Res.string.edit_recurring),
         onClose = onDone,
         canSave = canSave,
-        onSave = { save() },
+        saver = saver,
+        onSave = ::save,
         actions = {
             if (recurringId != null) {
                 IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
@@ -245,10 +254,14 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
             Text(interval.toString(), style = MaterialTheme.typography.titleMedium.merge(Tabular))
             IconButton(onClick = { if (interval < 52) interval++ }) { Icon(Icons.Rounded.Add, stringResource(Res.string.more)) }
         }
-        val rule = RecurrenceRule(frequency, interval)
+        val past = if (paused) 0 else Recurrence.pastDates(rule, start, end, savedStart, today()).size
         Note(
-            // At an interval of 1 the selected button already says how often.
-            listOfNotNull(if (interval > 1) ruleLabel(rule) else null, nextLabel(rule, start, end, paused)).joinToString(" · "),
+            listOfNotNull(
+                // At an interval of 1 the selected button already says how often.
+                if (interval > 1) ruleLabel(rule) else null,
+                nextLabel(rule, start, end, paused),
+                if (past > 0) pluralStringResource(Res.plurals.past_entries_added, past, past.toString()) else null,
+            ).joinToString(" · "),
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

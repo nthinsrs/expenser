@@ -3,6 +3,7 @@ package app.expenser.domain
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
@@ -13,6 +14,14 @@ data class RecurrenceRule(val frequency: Frequency, val interval: Int = 1) {
     init {
         require(interval in 1..52)
     }
+
+    /** The usual number of days from one entry to the next. */
+    val days: Int
+        get() = interval * when (frequency) {
+            Frequency.WEEKLY -> 7
+            Frequency.MONTHLY -> 30
+            Frequency.YEARLY -> 365
+        }
 
     fun encode(): String = "FREQ=${frequency.name};INTERVAL=$interval"
 
@@ -90,6 +99,19 @@ object Recurrence {
             )
         }
     }
+
+    /**
+     * The days before [today] that saving a rule adds entries for. A new one fills in the past from its start. One that was
+     * saved before, with [savedStart], leaves the past alone, whatever changed: only an earlier start fills in the time before
+     * the old one. The last half interval of that is left out, or a start corrected by a few days would add a second entry.
+     */
+    fun pastDates(rule: RecurrenceRule, start: LocalDate, end: LocalDate?, savedStart: LocalDate?, today: LocalDate): List<LocalDate> {
+        val until = savedStart?.let { minOf(it.minus(rule.days / 2, DateTimeUnit.DAY), today) } ?: today
+        return occurrences(rule, start, end, until.minus(1, DateTimeUnit.DAY))
+    }
+
+    /** The split purchases that began as a recurring entry. All their parts belong to it, but only the first one says so. */
+    fun splitPurchases(entries: List<Entry>): Set<String> = entries.mapNotNullTo(HashSet()) { e -> e.splitId?.takeIf { e.recurringId != null } }
 
     /** Next occurrence on or after [from], or null if the rule has ended. */
     fun nextOccurrence(r: Recurring, from: LocalDate): LocalDate? = nextOccurrence(r.rule, r.startDate, r.endDate, from)

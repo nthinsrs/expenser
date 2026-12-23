@@ -31,6 +31,9 @@ object AndroidData {
     /** The unencrypted database of versions before 0.4.0. */
     private const val PLAIN = "expenser.db"
 
+    /** Enough for a few photos or thousands of entries. */
+    private const val ROOM = 4L * 1024 * 1024
+
     private val mutex = Mutex()
     private val current = MutableStateFlow<DataState>(DataState.Opening)
     private var fileKey: BackupKey? = null
@@ -99,6 +102,7 @@ object AndroidData {
 
     private fun openNow(context: Context, keys: DatabaseKey): DataState.Ready {
         System.loadLibrary("sqlcipher")
+        dropLeftovers(context)
         val encrypted = context.getDatabasePath(ENCRYPTED)
         val plain = context.getDatabasePath(PLAIN)
 
@@ -131,7 +135,10 @@ object AndroidData {
     }
 
     private fun ready(helper: SQLiteOpenHelper, encrypted: Boolean) =
-        DataState.Ready(ExpenserRepository(ExpenserDatabase(AndroidSqliteDriver(helper))), encrypted)
+        DataState.Ready(
+            ExpenserRepository(ExpenserDatabase(AndroidSqliteDriver(helper)), hasRoom = { File(helper.writableDatabase.path!!).usableSpace > ROOM }),
+            encrypted,
+        )
 
     private fun open(context: Context, name: String, password: ByteArray): SQLiteOpenHelper {
         val helper = OpenHelper(context, name, password)
@@ -175,6 +182,12 @@ object AndroidData {
             db.execSQL("DETACH DATABASE copy")
         }
         check(part.renameTo(encrypted))
+    }
+
+    /** What was being written, and the photo being taken, when the app was stopped. */
+    private fun dropLeftovers(context: Context) {
+        context.filesDir.listFiles { file -> file.extension == "part" }.orEmpty().forEach { it.delete() }
+        File(context.cacheDir, "camera").listFiles().orEmpty().forEach { it.delete() }
     }
 
     /** Private copies written by versions before 0.4.0 were not encrypted. */

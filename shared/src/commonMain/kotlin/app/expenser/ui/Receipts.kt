@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -73,6 +75,9 @@ class ReceiptDraft {
     private val gone = mutableStateListOf<String>()
     var viewing by mutableStateOf<String?>(null)
 
+    /** Photos that were taken but are not ready to be stored yet. Saving waits for them. */
+    var coming by mutableIntStateOf(0)
+
     val ids: List<String> get() = saved + new.map { it.id }
     val added: List<NewReceipt> get() = new.toList()
     val removed: List<String> get() = gone.toList()
@@ -100,13 +105,18 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
 
-    fun add(pick: suspend () -> PhotoResult) {
+    fun add(pick: suspend (onPicked: () -> Unit) -> PhotoResult) {
         menu = false
         scope.launch {
-            when (val result = pick()) {
-                is PhotoResult.Picked -> draft.add(result.photo)
-                PhotoResult.Failed -> onFailed()
-                PhotoResult.Cancelled -> Unit
+            var picked = false
+            try {
+                when (val result = pick { picked = true; draft.coming++ }) {
+                    is PhotoResult.Picked -> draft.add(result.photo)
+                    PhotoResult.Failed -> onFailed()
+                    PhotoResult.Cancelled -> Unit
+                }
+            } finally {
+                if (picked) draft.coming--
             }
         }
     }
@@ -127,15 +137,20 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
                 }
             }
         }
+        repeat(draft.coming) {
+            Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small), Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        }
         Box {
             AssistChip(
-                onClick = { if (picker.hasCamera) menu = true else add { picker.choosePhoto() } },
+                onClick = { if (picker.hasCamera) menu = true else add(picker::choosePhoto) },
                 label = { Text(stringResource(Res.string.add_receipt)) },
                 leadingIcon = { Icon(Icons.Rounded.AddAPhoto, null, Modifier.size(AssistChipDefaults.IconSize)) },
             )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                MenuItem(stringResource(Res.string.take_photo), { Icon(Icons.Rounded.PhotoCamera, null) }) { add { picker.takePhoto() } }
-                MenuItem(stringResource(Res.string.choose_photo), { Icon(Icons.Rounded.PhotoLibrary, null) }) { add { picker.choosePhoto() } }
+                MenuItem(stringResource(Res.string.take_photo), { Icon(Icons.Rounded.PhotoCamera, null) }) { add(picker::takePhoto) }
+                MenuItem(stringResource(Res.string.choose_photo), { Icon(Icons.Rounded.PhotoLibrary, null) }) { add(picker::choosePhoto) }
             }
         }
         more()

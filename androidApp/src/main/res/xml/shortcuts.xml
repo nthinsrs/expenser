@@ -7,7 +7,7 @@
         android:shortcutShortLabel="@string/new_expense">
         <intent
             android:action="app.expenser.action.NEW_EXPENSE"
-            android:targetClass="app.expenser.MainActivity"
+            android:targetClass="app.expenser.ShortcutActivity"
             android:targetPackage="app.expenser" />
     </shortcut>
     <shortcut
@@ -17,7 +17,7 @@
         android:shortcutShortLabel="@string/new_income">
         <intent
             android:action="app.expenser.action.NEW_INCOME"
-            android:targetClass="app.expenser.MainActivity"
+            android:targetClass="app.expenser.ShortcutActivity"
             android:targetPackage="app.expenser" />
     </shortcut>
 </shortcuts>

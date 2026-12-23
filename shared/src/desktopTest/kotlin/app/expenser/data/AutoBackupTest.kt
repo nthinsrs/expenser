@@ -71,6 +71,21 @@ class AutoBackupTest {
         assertEquals(AutoBackup.Outcome.UNCHANGED, AutoBackup.run(repo, folder, at(9)), "settings of this phone do not")
     }
 
+    @Test fun olderEntriesFromABackupAreSavedToo() = runBlocking {
+        val other = repo().apply { add(1) }.exportLedger()
+        clock = 5_000
+        val repo = repo().apply { add(2) }
+        val folder = Folder()
+        assertEquals(AutoBackup.Outcome.SAVED, AutoBackup.run(repo, folder, at(1)))
+        repo.importLedger(other, RestoreMode.MERGE)
+        assertEquals(AutoBackup.Outcome.SAVED, AutoBackup.run(repo, folder, at(2)), "their times are older than the last change")
+        assertEquals(AutoBackup.Outcome.UNCHANGED, AutoBackup.run(repo, folder, at(3)))
+        // The clock of the phone was put back.
+        clock = 10
+        repo.add(3)
+        assertEquals(AutoBackup.Outcome.SAVED, AutoBackup.run(repo, folder, at(4)))
+    }
+
     @Test fun aPasswordProtectsTheNextBackup() = runBlocking {
         val repo = repo().apply { add(1) }
         val folder = Folder()

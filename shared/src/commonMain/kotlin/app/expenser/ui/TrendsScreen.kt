@@ -115,12 +115,13 @@ fun TrendsScreen(
     // Months back from the current one, so it can be saved as a plain number.
     var monthsBack by rememberSaveable { mutableStateOf(0) }
 
-    val today = today()
+    val today = LocalDay.current
     val thisMonth = MonthKey.of(today)
     val selected = thisMonth.plus(-monthsBack)
-    val entries = remember(all, categories, rootId) {
+    val entries = remember(all, categories, rootId, today) {
         val byId = categories.associateBy { it.id }
-        all?.filter { it.kind == Kind.EXPENSE && (rootId == null || MonthAggregator.rootId(it.categoryId, byId) == rootId) }
+        // Not what is planned for later this month.
+        all?.filter { it.kind == Kind.EXPENSE && it.date <= today && (rootId == null || MonthAggregator.rootId(it.categoryId, byId) == rootId) }
     }
     val months = remember(entries, count, thisMonth) { Trends.months(entries.orEmpty(), thisMonth, count) }
     val average = remember(months, all) { Trends.averageSpent(months, all?.minOfOrNull { it.date }, today) }

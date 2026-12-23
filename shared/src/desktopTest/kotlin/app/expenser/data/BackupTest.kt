@@ -119,6 +119,20 @@ class BackupTest {
         assertEquals(mapOf(id(1) to 111L, id(3) to 300L, id(4) to 400L), a.allEntriesOnce().associate { it.id to it.amountCents })
     }
 
+    @Test fun aRemovedBudgetStaysRemoved() = runBlocking {
+        var time = 1_000L
+        val repo = ExpenserRepository(ExpenserDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), ExpenserDatabase.Schema)), Dispatchers.Unconfined) { time }
+        repo.seedIfNeeded()
+        suspend fun groceries() = repo.categories.first().first { it.id == Seed.idFor("groceries") }
+        time = 2_000
+        repo.setBudget(groceries(), 30000, carry = false)
+        val october = repo.exportLedger()
+        time = 3_000
+        repo.setBudget(groceries(), null, carry = false)
+        repo.importLedger(october, RestoreMode.MERGE)
+        assertNull(groceries().monthlyBudgetCents)
+    }
+
     @Test fun replaceGoesBackToTheBackup() = runBlocking {
         val a = repo()
         clock = 10; a.saveEntry(entry(1, 100), addReceipts = listOf(NewReceipt(id(50), photo))); a.saveEntry(entry(2, 200))
@@ -155,6 +169,12 @@ class BackupTest {
             good.copy(entries = good.entries.map { it.copy(tags = listOf("a b")) }),
             good.copy(goals = listOf(GoalRecord(id(1), "g", 0, null, 1, false))),
             good.copy(pastBudgets = listOf(PastBudgetRecord(id(1), "overall", "2026", 1, 1, false))),
+            // Adding these up, or counting on from that day, would fail on every start.
+            good.copy(entries = good.entries.map { it.copy(amountCents = Long.MAX_VALUE) }),
+            good.copy(entries = good.entries.map { it.copy(date = "+999999999-12-31") }),
+            good.copy(deposits = listOf(DepositRecord(id(1), id(2), Long.MIN_VALUE, "2026-12-01", 1, false))),
+            good.copy(tags = listOf(TagRecord(id(1), "t", Long.MAX_VALUE, false))),
+            good.copy(settings = good.settings + SettingRecord("budget.carry_from", "-100000000-01", 1)),
         ).forEach { assertEquals(BackupProblem.UNREADABLE, problemOf(zipOf("ledger.json" to it.encode().toByteArray()))) }
 
         // The ledger is fine but a photo is not: the whole restore is rolled back, even a replace.

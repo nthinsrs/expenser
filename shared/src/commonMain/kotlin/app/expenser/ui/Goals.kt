@@ -230,12 +230,14 @@ fun GoalEditScreen(repository: ExpenserRepository, goalId: String?, onDone: () -
         loaded = true
     }
     val cents = Money.parseCents(target) ?: 0
+    val saver = rememberSaver()
 
     FormScreen(
         title = stringResource(if (goalId == null) Res.string.goal_new else Res.string.goal_edit),
         onClose = onDone,
         canSave = loaded && name.isNotBlank() && cents > 0,
-        onSave = { scope.launch { repository.saveGoal(Goal(goalId ?: ExpenserRepository.newId(), name, cents, date)); onDone() } },
+        saver = saver,
+        onSave = { saver.save { repository.saveGoal(Goal(goalId ?: ExpenserRepository.newId(), name, cents, date)); onDone() } },
         actions = {
             if (goalId != null) IconButton(onClick = { deleting = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
         },

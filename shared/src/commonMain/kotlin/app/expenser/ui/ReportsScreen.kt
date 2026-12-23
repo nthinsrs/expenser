@@ -155,7 +155,7 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
         busy = true
         scope.launch {
             val result = try {
-                files.save("$fileName.$extension", mimeType, write)
+                files.save("$fileName.$extension", mimeType, write = write)
             } finally {
                 busy = false
             }

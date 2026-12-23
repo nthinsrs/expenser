@@ -28,7 +28,8 @@ class TrendsTest {
     @Test fun averageSkipsTheCurrentMonthAndTheTimeBeforeTheFirstEntry() {
         val list = listOf(e("2026-10-15", 100), e("2026-11-15", 201), e("2026-12-15", 9999))
         val months = Trends.months(list, MonthKey(2026, 12), 6)
-        assertEquals(151, Trends.averageSpent(months, LocalDate(2026, 10, 15), today))
+        assertEquals(151, Trends.averageSpent(months, LocalDate(2026, 10, 5), today))
+        assertEquals(201, Trends.averageSpent(months, LocalDate(2026, 10, 15), today), "October was not recorded from the start")
         // A month without spending after the start does count.
         assertEquals(100, Trends.averageSpent(months, LocalDate(2026, 9, 1), today))
         assertNull(Trends.averageSpent(months, LocalDate(2026, 12, 1), today))

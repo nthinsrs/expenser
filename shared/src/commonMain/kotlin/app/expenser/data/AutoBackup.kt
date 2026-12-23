@@ -41,7 +41,8 @@ object AutoBackup {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            repository.putSetting(ExpenserRepository.AUTO_FAILED_KEY, "1")
+            // This fails, too, when the phone is full.
+            runCatching { repository.putSetting(ExpenserRepository.AUTO_FAILED_KEY, "1") }
             return Outcome.FAILED
         }
         repository.putSetting(ExpenserRepository.AUTO_STATE_KEY, state)

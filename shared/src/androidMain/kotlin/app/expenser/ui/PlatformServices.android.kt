@@ -1,9 +1,11 @@
 package app.expenser.ui
 
-import androidx.compose.ui.window.DialogProperties
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
@@ -48,9 +51,15 @@ actual fun rememberAuthenticator(): Authenticator {
                     .build()
                 prompt.authenticate(info)
             }
+
+            override fun openSettings() {
+                runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+            }
         }
     }
 }
+
+actual fun sinceBootMs(): Long = SystemClock.elapsedRealtime()
 
 @Composable
 actual fun HideInRecents(hidden: Boolean) {

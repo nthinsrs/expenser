@@ -44,20 +44,20 @@ actual fun rememberPhotoPicker(): PhotoPicker {
         object : PhotoPicker {
             override val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
 
-            override suspend fun takePhoto(): PhotoResult = attempt {
+            override suspend fun takePhoto(onPicked: () -> Unit): PhotoResult = attempt {
                 // The full-size original lives in the cache only until it has been scaled down.
                 val file = File(context.cacheDir, "camera").apply { mkdirs() }.resolve("photo.jpg")
                 try {
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                    if (taking.ask(take, uri)) load(context, Uri.fromFile(file)) else PhotoResult.Cancelled
+                    if (taking.ask(take, uri)) load(context, Uri.fromFile(file), onPicked) else PhotoResult.Cancelled
                 } finally {
                     file.delete()
                 }
             }
 
-            override suspend fun choosePhoto(): PhotoResult = attempt {
+            override suspend fun choosePhoto(onPicked: () -> Unit): PhotoResult = attempt {
                 val uri = choosing.ask(choose, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                if (uri == null) PhotoResult.Cancelled else load(context, uri)
+                if (uri == null) PhotoResult.Cancelled else load(context, uri, onPicked)
             }
         }
     }
@@ -80,8 +80,12 @@ private fun decode(context: Context, uri: Uri): Bitmap =
         decoder.setTargetSize(w, h)
     }
 
-private suspend fun load(context: Context, uri: Uri): PhotoResult = withContext(Dispatchers.IO) {
-    val decoded = decode(context, uri)
+private suspend fun load(context: Context, uri: Uri, onPicked: () -> Unit): PhotoResult {
+    onPicked()
+    return withContext(Dispatchers.IO) { shrink(decode(context, uri)) }
+}
+
+private fun shrink(decoded: Bitmap): PhotoResult {
     // Transparent parts of a screenshot would be unreadable on a dark background.
     val opaque = createBitmap(decoded.width, decoded.height)
     Canvas(opaque).apply { drawColor(Color.WHITE); drawBitmap(decoded, 0f, 0f, null) }
@@ -91,7 +95,7 @@ private suspend fun load(context: Context, uri: Uri): PhotoResult = withContext(
         ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, it) }.toByteArray()
     }
     opaque.recycle()
-    PhotoResult.Picked(photo)
+    return PhotoResult.Picked(photo)
 }
 
 @Composable

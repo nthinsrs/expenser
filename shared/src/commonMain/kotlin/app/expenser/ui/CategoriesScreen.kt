@@ -200,7 +200,8 @@ fun CategoryEditScreen(
     val budgetValid = !hasBudget || budget.isBlank() || (budgetCents != null && budgetCents > 0)
     val canSave = loaded && name.isNotBlank() && budgetValid
 
-    fun save() = scope.launch {
+    val saver = rememberSaver()
+    fun save() = saver.save {
         val siblings = all.filter { it.kind == kind && it.parentId == parentId }
         val storedName = if (builtinName != null && name.trim() == builtinName) existing.name else name.trim()
         val c = Category(
@@ -223,7 +224,8 @@ fun CategoryEditScreen(
         title = stringResource(if (categoryId == null) Res.string.new_category else Res.string.edit_category),
         onClose = onDone,
         canSave = canSave,
-        onSave = { save() },
+        saver = saver,
+        onSave = ::save,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CategoryBadge(Category("preview", name, null, kind, colour, icon), size = 56.dp, selected = true)

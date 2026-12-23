@@ -36,11 +36,12 @@ object Trends {
 
     /**
      * Average spending per month. Leaves out the current month, which is not over yet, and the months
-     * before the [firstEntry] ever recorded. Null when that leaves no month at all.
+     * that were not recorded from the start. Null when that leaves no month at all.
      */
     fun averageSpent(months: List<MonthTotal>, firstEntry: LocalDate?, today: LocalDate): Long? {
         if (firstEntry == null) return null
-        val full = months.filter { it.month >= MonthKey.of(firstEntry) && it.month < MonthKey.of(today) }
+        val first = MonthKey.of(firstEntry).plus(if (firstEntry.day > 5) 1 else 0)
+        val full = months.filter { it.month >= first && it.month < MonthKey.of(today) }
         return if (full.isEmpty()) null else Money.divRound(full.sumOf { it.spentCents }, full.size.toLong())
     }
 

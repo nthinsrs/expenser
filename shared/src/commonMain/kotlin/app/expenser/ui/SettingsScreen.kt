@@ -14,10 +14,8 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -50,7 +48,6 @@ import app.expenser.resources.security_section
 import app.expenser.resources.settings
 import app.expenser.resources.tags
 import app.expenser.resources.tags_hint
-import app.expenser.resources.unlock_title
 import app.expenser.resources.version
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
@@ -151,19 +148,18 @@ fun AppLockRow(repository: ExpenserRepository) {
     val scope = rememberCoroutineScope()
     val authenticator = rememberAuthenticator()
     val value by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = null)
-    var available by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) { available = authenticator.isAvailable() }
-    val unlockTitle = stringResource(Res.string.unlock_title)
+    val available = authenticator.availability()
+    val title = stringResource(Res.string.app_lock)
     val isOn = value == "1"
     SwitchRow(
-        stringResource(Res.string.app_lock),
+        title,
         checked = isOn,
         subtitle = stringResource(if (available == false && !isOn) Res.string.app_lock_unavailable else Res.string.app_lock_hint),
         enabled = isOn || available == true,
         leading = { SettingIcon(Icons.Rounded.Lock) },
     ) { on ->
         // Turning the lock on or off both require a successful unlock first.
-        authenticator.authenticate(unlockTitle) { ok ->
+        authenticator.authenticate(title) { ok ->
             if (ok) scope.launch { repository.putSetting(ExpenserRepository.LOCK_KEY, if (on) "1" else "0") }
         }
     }

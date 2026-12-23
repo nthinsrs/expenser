@@ -178,6 +178,7 @@ class CsvFile private constructor(table: List<List<String>>, private val columns
             "aug" to 8, "aou" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12,
         )
         private val AMOUNT_ONLY = Regex("^[(+−-]?\\s*\\$?\\s*[+−-]?\\d[\\d\\s\u00A0\u202F,.]*\\$?\\s*\\)?-?$")
+        private const val MAX_AMOUNT_LENGTH = 40
         private val WITH_CENTS = Regex("[.,]\\d{2}\\D*$")
         private val NOT_DONE = Regex("declin|refus|pending|en attente|cancel|annul|failed|echou")
         /** Our own export puts an apostrophe before what a spreadsheet would take for a formula. */
@@ -215,7 +216,7 @@ class CsvFile private constructor(table: List<List<String>>, private val columns
             val date = cells.indexOfFirst { column -> column.count(::isDate) >= column.size * 0.9 }.takeIf { it >= 0 } ?: return null
             val money = cells.indices.filter { i ->
                 val filled = cells[i].filter { it.isNotEmpty() }
-                i != date && filled.isNotEmpty() && filled.all(AMOUNT_ONLY::matches) && filled.any(WITH_CENTS::containsMatchIn)
+                i != date && filled.isNotEmpty() && filled.all { it.length <= MAX_AMOUNT_LENGTH && AMOUNT_ONLY.matches(it) } && filled.any(WITH_CENTS::containsMatchIn)
             }
             if (money.isEmpty()) return null
             // The balance is the last amount, and it is on every line, next to another amount.

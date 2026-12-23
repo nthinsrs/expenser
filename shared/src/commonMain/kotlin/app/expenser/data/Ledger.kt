@@ -2,15 +2,16 @@ package app.expenser.data
 
 import app.expenser.domain.Budgets
 import app.expenser.domain.Kind
+import app.expenser.domain.Money
 import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Seed
+import kotlin.uuid.Uuid
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlin.uuid.Uuid
 
 /** Everything a backup holds except the photos themselves. Deleted rows are included as tombstones. */
 @Serializable
@@ -37,6 +38,8 @@ data class Ledger(
     companion object {
         const val SCHEMA_VERSION = 1
 
+        private val YEARS = 1900..2200
+        private val LAST_TIME = LocalDate(2200, 12, 31).toEpochDays() * 86_400_000L
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
 
         @Serializable
@@ -58,26 +61,42 @@ data class Ledger(
 
     private fun isValid(): Boolean =
         categories.all {
-            isId(it.id) && isKind(it.kind) && (it.parentId == null || isId(it.parentId)) && (it.carryFrom == null || MonthKey.parse(it.carryFrom) != null)
+            isId(it.id) && isKind(it.kind) && isAmount(it.monthlyBudgetCents ?: 0) && (it.parentId == null || isId(it.parentId)) && (it.carryFrom == null || isMonth(it.carryFrom))
         } &&
             entries.all {
-                isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isDate(it.date) &&
+                isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isAmount(it.amountCents) && isDate(it.date) &&
                     (it.splitId == null || isId(it.splitId)) && it.tags.all(::isId)
             } &&
             recurring.all {
-                isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isDate(it.startDate) &&
+                isId(it.id) && isKind(it.kind) && isId(it.categoryId) && it.amountCents > 0 && isAmount(it.amountCents) && isDate(it.startDate) &&
                     (it.endDate == null || isDate(it.endDate)) && RecurrenceRule.parse(it.rule) != null
             } &&
             receipts.all { isId(it.id) && isId(it.entryId) } &&
-            favourites.all { isId(it.id) && isKind(it.kind) && isId(it.categoryId) && (it.amountCents == null || it.amountCents > 0) } &&
+            favourites.all { isId(it.id) && isKind(it.kind) && isId(it.categoryId) && (it.amountCents == null || it.amountCents > 0 && isAmount(it.amountCents)) } &&
             tags.all { isId(it.id) } &&
-            goals.all { isId(it.id) && it.targetCents > 0 && (it.targetDate == null || isDate(it.targetDate)) } &&
-            deposits.all { isId(it.id) && isId(it.goalId) && isDate(it.date) } &&
-            pastBudgets.all { isId(it.id) && (it.categoryId == Budgets.OVERALL || isId(it.categoryId)) && MonthKey.parse(it.untilMonth) != null }
+            goals.all { isId(it.id) && it.targetCents > 0 && isAmount(it.targetCents) && (it.targetDate == null || isDate(it.targetDate)) } &&
+            deposits.all { isId(it.id) && isId(it.goalId) && isAmount(it.amountCents) && isDate(it.date) } &&
+            pastBudgets.all { isId(it.id) && isAmount(it.amountCents ?: 0) && (it.categoryId == Budgets.OVERALL || isId(it.categoryId)) && isMonth(it.untilMonth) } &&
+            settings.all {
+                when (it.key) {
+                    ExpenserRepository.BUDGET_CARRY_KEY -> it.value.isEmpty() || isMonth(it.value)
+                    ExpenserRepository.OVERALL_BUDGET_KEY -> isAmount(it.value.toLongOrNull() ?: 0)
+                    else -> true
+                }
+            } &&
+            listOf(
+                categories.map { it.updatedAt }, entries.map { it.updatedAt }, recurring.map { it.updatedAt }, settings.map { it.updatedAt },
+                receipts.map { it.updatedAt }, favourites.map { it.updatedAt }, tags.map { it.updatedAt }, goals.map { it.updatedAt },
+                deposits.map { it.updatedAt }, pastBudgets.map { it.updatedAt },
+            ).all { times -> times.all(::isTime) }
 
     private fun isId(text: String) = Uuid.parseOrNull(text) != null
     private fun isKind(text: String) = Kind.entries.any { it.dbValue == text }
-    private fun isDate(text: String) = LocalDate.Formats.ISO.parseOrNull(text) != null
+    private fun isDate(text: String) = LocalDate.Formats.ISO.parseOrNull(text)?.let { it.year in YEARS } == true
+    private fun isMonth(text: String) = MonthKey.parse(text)?.let { it.year in YEARS } == true
+    /** Much larger ones could no longer be added up. */
+    private fun isAmount(cents: Long) = cents in -Money.MAX_CENTS..Money.MAX_CENTS
+    private fun isTime(ms: Long) = ms in 0..LAST_TIME
 }
 
 @Serializable
@@ -95,17 +114,23 @@ data class CategoryRecord(
     val deleted: Boolean,
     @SerialName("carry_from") val carryFrom: String? = null,
 ) {
-    /**
-     * When the row was last changed by a person. A starter category nobody touched counts as the oldest
-     * possible, so a fresh install never overrules the renamed or budgeted ones in a backup.
-     */
-    val changedAt: Long
+    /** Whether a starter category is as it was in the beginning. */
+    internal val isOriginal: Boolean
         get() {
-            val seed = Seed.categories.firstOrNull { it.id == id } ?: return updatedAt
-            val untouched = !deleted && !archived && monthlyBudgetCents == null && name == seed.name && colour == seed.colour &&
+            val seed = Seed.categories.firstOrNull { it.id == id } ?: return false
+            return !deleted && !archived && monthlyBudgetCents == null && name == seed.name && colour == seed.colour &&
                 icon == seed.icon && parentId == seed.parentId && sortOrder == seed.sortOrder.toLong()
-            return if (untouched) 0 else updatedAt
         }
+}
+
+/**
+ * When each category was last changed by a person. A starter category that nobody touched counts as the oldest possible,
+ * so a fresh install never overrules the renamed or budgeted ones in a backup. All of them were added at one time, the
+ * earliest there is; a later time means that somebody put the category back to what it was.
+ */
+internal fun changeTimes(categories: List<CategoryRecord>): Map<String, Long> {
+    val added = categories.filter { c -> Seed.categories.any { it.id == c.id } }.minOfOrNull { it.updatedAt }
+    return categories.associate { it.id to if (it.updatedAt == added && it.isOriginal) 0 else it.updatedAt }
 }
 
 @Serializable

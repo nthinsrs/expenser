@@ -166,6 +166,7 @@ internal object PdfText {
                 }
                 at++
             }
+            file.budget.spend(at - from)
             return from
         }
 

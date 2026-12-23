@@ -74,7 +74,8 @@ data class Forecast(
 
         /** Everyday spending is everything that does not repeat by itself. */
         private fun usualPerDay(month: MonthKey, today: LocalDate, entries: List<Entry>, firstEntry: LocalDate?): Double? {
-            val everyday = entries.filter { it.kind == Kind.EXPENSE && it.recurringId == null }
+            val splits = Recurrence.splitPurchases(entries)
+            val everyday = entries.filter { it.kind == Kind.EXPENSE && it.recurringId == null && it.splitId !in splits }
             // The same days of earlier months: many people spend more at the start or the end of a month.
             val earlier = (1..MONTHS_BACK).mapNotNull { back ->
                 val m = month.plus(-back)

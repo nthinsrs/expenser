@@ -4,10 +4,11 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
-import app.expenser.domain.Recurrence
-import app.expenser.domain.RecurrenceRule
-import app.expenser.domain.Recurring
+import app.expenser.db.Category as CategoryRow
+import app.expenser.db.Entry as EntryRow
 import app.expenser.db.ExpenserDatabase
+import app.expenser.db.Favourite as FavouriteRow
+import app.expenser.db.Recurring as RecurringRow
 import app.expenser.domain.Budgets
 import app.expenser.domain.Category
 import app.expenser.domain.Deposit
@@ -19,41 +20,51 @@ import app.expenser.domain.Kind
 import app.expenser.domain.MonthBudgets
 import app.expenser.domain.MonthKey
 import app.expenser.domain.PastBudget
+import app.expenser.domain.Recurrence
+import app.expenser.domain.RecurrenceRule
+import app.expenser.domain.Recurring
 import app.expenser.domain.Reminder
 import app.expenser.domain.Reminders
 import app.expenser.domain.Seed
 import app.expenser.domain.Tag
 import app.expenser.domain.Uuid5
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
-import kotlin.time.Instant
-import kotlin.uuid.Uuid
-import app.expenser.db.Category as CategoryRow
-import app.expenser.db.Entry as EntryRow
-import app.expenser.db.Favourite as FavouriteRow
-import app.expenser.db.Recurring as RecurringRow
+
+class StorageFullException : Exception()
 
 class ExpenserRepository(
     private val db: ExpenserDatabase,
     private val io: CoroutineDispatcher = Dispatchers.Default,
+    private val hasRoom: () -> Boolean = { true },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val q get() = db.expenserQueries
+
+    /** For what makes the database larger. SQLDelight does not get over a commit that fails, so a full phone is noticed before. */
+    private fun <T> add(block: () -> T): T {
+        if (!hasRoom()) throw StorageFullException()
+        return db.transactionWithResult { block() }
+    }
 
     val categories: Flow<List<Category>> =
         q.allCategories().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
@@ -92,7 +103,7 @@ class ExpenserRepository(
         removeReceipts: List<String> = emptyList(),
         parts: List<Entry> = emptyList(),
     ) = withContext(io) {
-        db.transaction {
+        add {
             val t = now()
             q.softDeleteSplit(updatedAt = t, splitId = entry.id)
             val splitId = entry.id.takeIf { parts.isNotEmpty() }
@@ -222,7 +233,7 @@ class ExpenserRepository(
 
     /** Adds what is not there yet and returns how many entries that were. Entries deleted since an earlier import stay deleted. */
     suspend fun importEntries(newCategories: List<Category>, entries: List<Entry>): Int = withContext(io) {
-        db.transactionWithResult {
+        add {
             val t = now()
             val known = q.entryRows().executeAsList().mapTo(HashSet()) { it.id }
             val added = entries.filter { it.id !in known }
@@ -233,7 +244,7 @@ class ExpenserRepository(
             newCategories.filter { it.id in used && it.id !in present }.forEach { c ->
                 putCategory(c, t)
             }
-            added.forEach { e -> q.insertEntryIfAbsent(e.id, e.amountCents, e.kind.dbValue, e.categoryId, e.description.trim(), e.date.toString(), null, t) }
+            added.forEach { e -> q.insertEntryIfAbsent(e.id, e.amountCents, e.kind.dbValue, e.categoryId, e.description.trim(), e.date.toString(), null, t, false) }
             added.size
         }
     }
@@ -267,7 +278,7 @@ class ExpenserRepository(
     suspend fun seedIfNeeded() = withContext(io) {
         val done = q.settingValue(SEED_KEY).executeAsOneOrNull()
         if (done == Seed.VERSION) return@withContext
-        db.transaction {
+        add {
             if (q.countCategories().executeAsOne() == 0L) {
                 // Time 0: whatever a person changed elsewhere is newer than an untouched starter category.
                 val t = 0L
@@ -281,7 +292,7 @@ class ExpenserRepository(
 
     /** Sets the budget for all spending, or removes it. With [carry], what is left of it is added to the next month's. */
     suspend fun setOverallBudget(cents: Long?, carry: Boolean) = withContext(io) {
-        db.transaction {
+        add {
             rememberBudget(Budgets.OVERALL, q.settingValue(OVERALL_BUDGET_KEY).executeAsOneOrNull()?.toLongOrNull(), cents)
             val before = q.settingValue(BUDGET_CARRY_KEY).executeAsOneOrNull()?.let(MonthKey::parse)
             q.upsertSetting(newId(), OVERALL_BUDGET_KEY, cents?.toString().orEmpty(), now())
@@ -336,8 +347,8 @@ class ExpenserRepository(
 
     /** Creates or updates a category (also used to archive and to set its budget). */
     suspend fun saveCategory(c: Category) = withContext(io) {
-        db.transaction {
-            q.categoryById(c.id).executeAsOneOrNull()?.let { rememberBudget(c.id, it.monthly_budget_cents, c.monthlyBudgetCents) }
+        add {
+            rememberBudget(c.id, q.categoryById(c.id).executeAsOneOrNull()?.monthly_budget_cents, c.monthlyBudgetCents)
             putCategory(c, now())
         }
     }
@@ -353,12 +364,24 @@ class ExpenserRepository(
         db.transaction { idsInOrder.forEachIndexed { i, id -> q.setCategorySortOrder(i.toLong(), t, id) } }
     }
 
+    /**
+     * A new recurring entry also fills in the past from its start date. A change to one, or going on after a pause, counts
+     * from [today] on (see [Recurrence.pastDates]): other days that would be new are put down as deleted, so they never appear.
+     */
     suspend fun saveRecurring(r: Recurring, today: LocalDate) = withContext(io) {
-        q.upsertRecurring(
-            r.id, r.amountCents, r.kind.dbValue, r.categoryId, r.description.trim(), r.rule.encode(),
-            r.startDate.toString(), r.endDate?.toString(), r.paused, now(),
-        )
-        generateRecurring(today)
+        add {
+            q.recurringById(r.id).executeAsOneOrNull()?.let { before ->
+                addDue(today)
+                val added = Recurrence.pastDates(r.rule, r.startDate, r.endDate, LocalDate.parse(before.start_date), today).toSet()
+                Recurrence.dueEntries(r.copy(paused = false), today.minus(1, DateTimeUnit.DAY)).filter { it.date !in added }
+                    .forEach { putOccurrence(it, SKIPPED_AT, deleted = true) }
+            }
+            q.upsertRecurring(
+                r.id, r.amountCents, r.kind.dbValue, r.categoryId, r.description.trim(), r.rule.encode(),
+                r.startDate.toString(), r.endDate?.toString(), r.paused, now(),
+            )
+            addDue(today)
+        }
     }
 
     suspend fun deleteRecurring(id: String) = withContext(io) { q.softDeleteRecurring(updatedAt = now(), id = id) }
@@ -367,22 +390,13 @@ class ExpenserRepository(
      * Creates any occurrences that are due up to [today]. Ids are UUID v5 of recurring id + date,
      * so running this again (or on another device) never duplicates, and deleted occurrences stay deleted.
      */
-    suspend fun generateRecurring(today: LocalDate): Int = withContext(io) {
-        val rules = q.allRecurring().executeAsList().mapNotNull { it.toDomain() }
-        var created = 0
-        db.transaction {
-            val t = now()
-            rules.forEach { r ->
-                Recurrence.dueEntries(r, today).forEach { e ->
-                    q.insertEntryIfAbsent(
-                        e.id, e.amountCents, e.kind.dbValue, e.categoryId, e.description, e.date.toString(), e.recurringId, t,
-                    )
-                    created++
-                }
-            }
-        }
-        created
-    }
+    suspend fun generateRecurring(today: LocalDate) = withContext(io) { add { addDue(today) } }
+
+    private fun addDue(today: LocalDate) = q.allRecurring().executeAsList().mapNotNull { it.toDomain() }
+        .flatMap { Recurrence.dueEntries(it, today) }.forEach { putOccurrence(it, GENERATED_AT, deleted = false) }
+
+    private fun putOccurrence(e: Entry, at: Long, deleted: Boolean) =
+        q.insertEntryIfAbsent(e.id, e.amountCents, e.kind.dbValue, e.categoryId, e.description, e.date.toString(), e.recurringId, at, deleted)
 
     suspend fun allEntriesOnce(): List<Entry> = withContext(io) { q.allEntries().executeAsList().map { it.toDomain() } }
 
@@ -473,8 +487,8 @@ class ExpenserRepository(
     /** Changes whenever a new backup would differ from the last one, or would be protected differently. */
     suspend fun backupState(): String = withContext(io) {
         val key = BackupKey.decode(q.settingValue(PASSWORD_KEY).executeAsOneOrNull())
-        val changed = q.lastChange(BACKED_UP_SETTINGS).executeAsOneOrNull()?.MAX ?: 0
-        "$changed ${key?.salt?.toHexString().orEmpty()}"
+        val mark = q.backupMark(BACKED_UP_SETTINGS).executeAsOne()
+        "${mark.row_count} ${mark.times} ${key?.salt?.toHexString().orEmpty()}"
     }
 
     suspend fun exportLedger(): Ledger = withContext(io) {
@@ -508,7 +522,7 @@ class ExpenserRepository(
         mode: RestoreMode,
         nextReceipt: () -> Pair<String, ByteArray>? = { null },
     ): RestoreResult = withContext(io) {
-        db.transactionWithResult {
+        add {
             if (mode == RestoreMode.REPLACE) {
                 q.clearCategories()
                 q.clearEntries()
@@ -521,8 +535,9 @@ class ExpenserRepository(
                 q.clearPastBudgets()
                 BACKED_UP_SETTINGS.forEach { key -> q.upsertSetting(newId(), key, "", 0) }
             }
-            val categoryTimes = q.categoryRows().executeAsList().associate { it.id to it.toRecord().changedAt }
-            ledger.categories.filter { it.changedAt isNewerThan categoryTimes[it.id] }.forEach { c ->
+            val categoryTimes = changeTimes(q.categoryRows().executeAsList().map { it.toRecord() })
+            val newCategoryTimes = changeTimes(ledger.categories)
+            ledger.categories.filter { newCategoryTimes.getValue(it.id) isNewerThan categoryTimes[it.id] }.forEach { c ->
                 q.upsertCategory(
                     c.id, c.name, c.parentId, c.kind, c.colour, c.icon, c.sortOrder, c.archived, c.monthlyBudgetCents,
                     c.updatedAt, c.deleted, c.carryFrom,
@@ -617,6 +632,10 @@ class ExpenserRepository(
         private const val REMINDED_KEY = "remind.shown"
         private const val MAX_REMINDED = 200
         private val NO_DATA = ByteArray(0)
+
+        // Times that are older than anything a person did, so that a correction wins when two phones are merged.
+        private const val GENERATED_AT = 0L
+        private const val SKIPPED_AT = 1L
         private const val DEVICE_KEY = "device.id"
 
         /** The other settings belong to one device: a backup must not switch the app lock on, for example. */

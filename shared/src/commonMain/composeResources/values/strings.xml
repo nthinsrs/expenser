@@ -475,4 +475,10 @@
     <string name="setup_budget_categories">A limit for food, gifts or anything else.</string>
     <string name="setup_safety">Keep it safe</string>
     <string name="setup_safety_body">Lock the app, and keep a copy in case you lose your phone.</string>
+    <plurals name="past_entries_added">
+        <item quantity="one">%1$s past entry will be added</item>
+        <item quantity="other">%1$s past entries will be added</item>
+    </plurals>
+    <string name="save_failed">Couldn’t save. Is the storage full?</string>
+    <string name="password_failed">Couldn’t save the password.</string>
 </resources>

@@ -27,6 +27,8 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = Unit
 @Composable
 actual fun imeVisible(): Boolean = false
 
+actual fun sinceBootMs(): Long = System.nanoTime() / 1_000_000
+
 @Composable
 actual fun HideInRecents(hidden: Boolean) = Unit
 
@@ -36,6 +38,7 @@ actual val FullScreenDialog = DialogProperties(usePlatformDefaultWidth = false)
 actual fun rememberAuthenticator(): Authenticator = object : Authenticator {
     override suspend fun isAvailable() = false
     override fun authenticate(title: String, onResult: (Boolean) -> Unit) = onResult(false)
+    override fun openSettings() = Unit
 }
 
 @Composable
@@ -52,13 +55,13 @@ actual fun rememberNotificationAccess() = object : NotificationAccess {
 @Composable
 actual fun rememberPhotoPicker(): PhotoPicker = object : PhotoPicker {
     override val hasCamera = false
-    override suspend fun takePhoto(): PhotoResult = PhotoResult.Cancelled
-    override suspend fun choosePhoto(): PhotoResult = PhotoResult.Cancelled
+    override suspend fun takePhoto(onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
+    override suspend fun choosePhoto(onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
 }
 
 @Composable
 actual fun rememberFileAccess(): FileAccess = object : FileAccess {
-    override suspend fun save(suggestedName: String, mimeType: String, write: suspend (FileOut) -> Unit) = SaveResult.CANCELLED
+    override suspend fun save(suggestedName: String, mimeType: String, onSaved: suspend () -> Unit, write: suspend (FileOut) -> Unit) = SaveResult.CANCELLED
     override suspend fun open(mimeTypes: List<String>): ReadableFile? = null
     override suspend fun writePrivate(name: String, write: suspend (FileOut) -> Unit) = Unit
     override suspend fun readPrivate(name: String): ReadableFile? = null

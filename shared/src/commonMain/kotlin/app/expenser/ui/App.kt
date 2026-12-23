@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -32,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.expenser.data.ExpenserRepository
+import app.expenser.data.StorageFullException
 import app.expenser.data.Updater
 import app.expenser.domain.Budgets
 import app.expenser.domain.Category
@@ -61,18 +65,24 @@ import app.expenser.resources.budget_alert_near
 import app.expenser.resources.budget_alert_over
 import app.expenser.resources.budget_alert_over_private
 import app.expenser.resources.due_tomorrow
-import app.expenser.resources.entries_imported
-import app.expenser.resources.entry_added
 import app.expenser.resources.entries_changed
 import app.expenser.resources.entries_deleted
+import app.expenser.resources.entries_imported
+import app.expenser.resources.entry_added
 import app.expenser.resources.import_nothing
 import app.expenser.resources.overall_budget
 import app.expenser.resources.undo
+import kotlin.random.Random
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
@@ -112,6 +122,10 @@ sealed interface Screen {
     data class Setup(val step: SetupStep) : Screen
 }
 
+/** Has a button to save at the bottom. */
+private val Screen.isForm: Boolean
+    get() = this is Screen.Edit || this is Screen.RecurringEdit || this is Screen.CategoryEdit || this is Screen.GoalEdit || this is Screen.Import
+
 /** A screen that was opened. Its [id] keeps what was scrolled there while other screens cover it, and [kept] what was typed and chosen. */
 class Place(val id: Int, val screen: Screen) {
     internal val kept = HashMap<String, Any>()
@@ -127,13 +141,26 @@ fun <T : Any> rememberOnScreen(key: String, init: () -> T): T {
     return remember(place) { (if (place == null) init() else place.kept.getOrPut(key, init)) as T }
 }
 
-/** A tiny back stack. The month being viewed is kept here so it survives navigation. */
+/** A tiny back stack, with what has to outlive the window: the month being viewed and whether the app is locked. */
 class Navigator {
-    private var opened = 0
-    private val stack = mutableStateListOf(Place(0, Screen.Month))
+    // Not from zero: the system gives back what was scrolled on screens of an app that it ended, and those are gone.
+    private var opened = Random.nextInt(1_000_000_000)
+    private val stack = mutableStateListOf(Place(opened, Screen.Month))
     var forward by mutableStateOf(true)
         private set
     var month by mutableStateOf(MonthKey.of(today()))
+    private var currentMonth = month
+
+    /** Null until it is known whether the app starts locked. */
+    internal var locked by mutableStateOf<Boolean?>(null)
+    internal var leftAt: Long? = null
+
+    /** Goes along to a new month when the one that was current is on screen. */
+    fun startDay(day: LocalDate) {
+        val now = MonthKey.of(day)
+        if (month == currentMonth) month = now
+        currentMonth = now
+    }
 
     val place: Place get() = stack.last()
     val current: Screen get() = place.screen
@@ -194,6 +221,25 @@ class Navigator {
 
 fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
 
+/** The current day. When it changes, everything on screen is drawn again. */
+val LocalDay = staticCompositionLocalOf { today() }
+
+/** Also right after midnight, and when the app was in memory for days. */
+@Composable
+private fun currentDay(lifecycle: Lifecycle): State<LocalDate> {
+    val day = remember { mutableStateOf(today()) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                day.value = today()
+                val zone = TimeZone.currentSystemDefault()
+                delay(day.value.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone) - Clock.System.now() + 1.seconds)
+            }
+        }
+    }
+    return day
+}
+
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 
@@ -216,9 +262,8 @@ fun App(
     updater: Updater? = null,
 ) {
     val lockSetting by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = LOADING)
-    var locked by remember { mutableStateOf<Boolean?>(null) }
-    var stoppedAt by remember { mutableStateOf<Long?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val day by currentDay(lifecycle)
 
     // Optional, once per app start. The only thing the app uses the network for.
     LaunchedEffect(updater) {
@@ -230,32 +275,36 @@ fun App(
     LaunchedEffect(Unit) {
         if (repository.isNew()) navigator.startSetup()
         started = true
-        repository.seedIfNeeded()
-        repository.generateRecurring(today())
-        repository.dropOldReceipts()
+        // On a full phone nothing can be added. What there is can still be looked at, and the next start tries again.
+        unlessFull {
+            repository.seedIfNeeded()
+            repository.dropOldReceipts()
+        }
+        snapshotFlow { day }.collect { unlessFull { repository.generateRecurring(it) } }
     }
+    LaunchedEffect(day) { navigator.startDay(day) }
     // The first known value of the setting decides whether we start locked.
     LaunchedEffect(lockSetting) {
-        if (locked == null && lockSetting != LOADING) locked = lockSetting == "1"
+        if (navigator.locked == null && lockSetting != LOADING) navigator.locked = lockSetting == "1"
     }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> stoppedAt = nowMs()
+                Lifecycle.Event.ON_STOP -> navigator.leftAt = sinceBootMs()
                 Lifecycle.Event.ON_START -> {
-                    val since = stoppedAt?.let { nowMs() - it }
+                    val since = navigator.leftAt?.let { sinceBootMs() - it }
                     val allowed = if (OwnPicker.isOpen) RELOCK_AFTER_PICKER_MS else RELOCK_AFTER_MS
-                    if (lockSetting == "1" && since != null && since > allowed) locked = true
-                    stoppedAt = null
+                    if (since != null && since > allowed) {
+                        // The setting is not known yet when Android made the window again; the first value decides then.
+                        if (lockSetting == "1") navigator.locked = true else if (lockSetting == LOADING) navigator.locked = null
+                    }
+                    navigator.leftAt = null
                 }
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(lifecycle) {
-        lifecycle.currentStateFlow.collect { if (it == Lifecycle.State.RESUMED) repository.generateRecurring(today()) }
     }
 
     // Kept here, so that the app lock leaves every screen as it was.
@@ -264,17 +313,21 @@ fun App(
     HideInRecents(hidden = lockSetting == "1")
 
     ExpenserTheme {
-        when (locked.takeIf { started }) {
+        when (navigator.locked.takeIf { started }) {
             null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {}
-            true -> LockScreen(onUnlocked = { locked = false })
-            false -> AppContent(repository, navigator, states, appVersion, encrypted, rememberUpdateControl(updater, repository, appVersion))
+            true -> LockScreen(onUnlocked = { navigator.locked = false })
+            false -> CompositionLocalProvider(LocalDay provides day) {
+                AppContent(repository, navigator, states, appVersion, encrypted, rememberUpdateControl(updater, repository, appVersion))
+            }
         }
     }
 }
 
 private const val LOADING = "\u0000loading"
 
-private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
+private suspend fun unlessFull(block: suspend () -> Unit) {
+    try { block() } catch (_: StorageFullException) {}
+}
 
 @Composable
 private fun AppContent(
@@ -291,7 +344,8 @@ private fun AppContent(
     val scope = rememberCoroutineScope()
     val nameOf = categoryNameResolver()
     val language = currentLanguage()
-    val advice by remember(repository) { repository.backupAdvice(today()) }.collectAsState(initial = null)
+    val day = LocalDay.current
+    val advice by remember(repository, day) { repository.backupAdvice(day) }.collectAsState(initial = null)
 
     suspend fun offerUndo(message: String, undo: suspend () -> Unit) {
         snackbar.currentSnackbarData?.dismiss()
@@ -317,7 +371,7 @@ private fun AppContent(
     fun addFavourite(f: Favourite) {
         val cents = f.amountCents ?: return navigator.push(Screen.Edit(favourite = f))
         // A double tap is not two purchases.
-        val time = nowMs()
+        val time = sinceBootMs()
         if (time - lastAdded < DOUBLE_TAP_MS) return
         lastAdded = time
         scope.launch {
@@ -373,7 +427,7 @@ private fun AppContent(
                     onBackups = { navigator.push(Screen.Settings(atData = true)) },
                     updates = updates,
                     advice = advice,
-                    onDismissAdvice = { scope.launch { repository.putSetting(ExpenserRepository.BACKUP_ADVICE_KEY, today().toString()) } },
+                    onDismissAdvice = { scope.launch { repository.putSetting(ExpenserRepository.BACKUP_ADVICE_KEY, day.toString()) } },
                 )
                 is Screen.Edit -> EntryScreen(
                     repository, screen.entryId, screen.presetCategoryId,
@@ -467,10 +521,13 @@ private fun AppContent(
             } } }
         }
         // Above the round button of the screens that have one.
+        val isForm = navigator.current.isForm
+        // A message about something else would lie over the keypad.
+        LaunchedEffect(navigator.place) { if (isForm) snackbar.currentSnackbarData?.dismiss() }
         val clear = when (navigator.current) {
             Screen.Month -> 120.dp
-            is Screen.CategoryDetail, is Screen.Setup -> 80.dp
-            else -> 0.dp
+            is Screen.CategoryDetail, is Screen.Setup, Screen.Budgets, Screen.Goals, Screen.Tags, Screen.Categories, Screen.RecurringList -> 80.dp
+            else -> if (isForm) SAVE_HEIGHT else 0.dp
         }
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = clear), contentAlignment = Alignment.BottomCenter) {
             SnackbarHost(snackbar, Modifier.widthIn(max = 640.dp))
