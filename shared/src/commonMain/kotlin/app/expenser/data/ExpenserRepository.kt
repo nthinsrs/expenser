@@ -117,22 +117,48 @@ class ExpenserRepository(
         }
     }
 
-    /** Soft delete: keeps a tombstone so a future sync can propagate it. A split purchase goes as a whole. */
-    suspend fun deleteEntry(id: String) {
-        val all = purchase(id)
-        withContext(io) {
-            val t = now()
-            if (all.size > 1) q.softDeleteSplit(updatedAt = t, splitId = all.first().id) else q.softDeleteEntry(updatedAt = t, id = id)
+    /** Gives entries the category and the tags they have in [entries]. Nothing else about them changes. */
+    suspend fun changeEntries(entries: List<Entry>) = withContext(io) {
+        val t = now()
+        db.transaction {
+            entries.forEach { q.setEntryCategoryAndTags(categoryId = it.categoryId, tagIds = it.tagIds.joinToString(" "), updatedAt = t, id = it.id) }
         }
     }
 
-    /** Undoes [deleteEntry]. */
-    suspend fun restoreEntry(id: String) = withContext(io) {
+    suspend fun deleteEntry(id: String) {
+        deleteEntries(listOf(id))
+    }
+
+    /**
+     * Soft delete: keeps a tombstone so a future sync can propagate it. A split purchase goes as a whole.
+     * Returns all that was deleted, for [restoreEntries].
+     */
+    suspend fun deleteEntries(ids: List<String>): List<String> = withContext(io) {
+        val t = now()
+        db.transactionWithResult {
+            ids.flatMap { id ->
+                val row = q.entryById(id).executeAsOneOrNull()?.takeIf { !it.deleted } ?: return@flatMap emptyList()
+                val purchase = row.split_id?.let { q.entriesOfSplit(it).executeAsList() }.orEmpty().map { it.id }
+                if (row.split_id != null && row.split_id in purchase) {
+                    q.softDeleteSplit(updatedAt = t, splitId = row.split_id)
+                    purchase
+                } else {
+                    q.softDeleteEntry(updatedAt = t, id = id)
+                    listOf(id)
+                }
+            }
+        }
+    }
+
+    /** Undoes [deleteEntries]. One entry of a split purchase brings back all that was deleted with it. */
+    suspend fun restoreEntries(ids: List<String>) = withContext(io) {
+        val t = now()
         db.transaction {
-            val row = q.entryById(id).executeAsOneOrNull() ?: return@transaction
-            val t = now()
-            q.undeleteEntry(updatedAt = t, id = id)
-            if (row.split_id != null) q.undeleteSplit(updatedAt = t, splitId = row.split_id, deletedAt = row.updated_at)
+            ids.forEach { id ->
+                val row = q.entryById(id).executeAsOneOrNull()?.takeIf { it.deleted } ?: return@forEach
+                q.undeleteEntry(updatedAt = t, id = id)
+                if (row.split_id != null) q.undeleteSplit(updatedAt = t, splitId = row.split_id, deletedAt = row.updated_at)
+            }
         }
     }
 

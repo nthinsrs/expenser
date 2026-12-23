@@ -267,7 +267,16 @@
 
     <!-- Entries -->
     <string name="duplicate">Duplicate</string>
-    <string name="entry_deleted">Entry deleted</string>
+    <string name="select">Select</string>
+    <string name="change_category">Change category</string>
+    <plurals name="entries_deleted">
+        <item quantity="one">Entry deleted</item>
+        <item quantity="other">%1$s entries deleted</item>
+    </plurals>
+    <plurals name="entries_changed">
+        <item quantity="one">Entry changed</item>
+        <item quantity="other">%1$s entries changed</item>
+    </plurals>
     <string name="add_receipt">Add a receipt</string>
     <string name="take_photo">Take a photo</string>
     <string name="choose_photo">Choose a photo</string>
@@ -415,7 +424,7 @@
     <string name="statement_transfers">Transfers and card payments</string>
     <string name="statement_refunds">Refunds</string>
     <string name="statement_twin">Matches %1$s, %2$s</string>
-    <string name="statement_all">Select all</string>
+    <string name="select_all">Select all</string>
     <string name="statement_unknown">Not recognised</string>
     <string name="statement_unknown_note">Added to %1$s unless you pick a category. Your choices will be saved.</string>
     <string name="statement_recognised">Recognised</string>

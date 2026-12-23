@@ -143,7 +143,7 @@ class RepositoryTest {
         assertEquals(listOf(7000L, 2000L), r.purchase(id(3)).map { it.amountCents })
         r.deleteEntry(id(3))
         assertEquals(emptyList(), r.allEntriesOnce())
-        r.restoreEntry(id(3))
+        r.restoreEntries(listOf(id(3)))
         assertEquals(setOf(id(1), id(3)), r.allEntriesOnce().map { it.id }.toSet(), "the part removed earlier stays removed")
 
         val filter = EntryFilter()
@@ -152,6 +152,30 @@ class RepositoryTest {
 
         r.saveEntry(entry(1, 9000))
         assertEquals(listOf(entry(1, 9000)), r.allEntriesOnce())
+    }
+
+    @Test fun severalEntriesAreChangedAndDeletedTogether() = runBlocking {
+        var clock = 1L
+        val r = repo { clock++ }
+        r.saveEntry(entry(1, 5000), parts = listOf(entry(2, 3000, "health"), entry(3, 2000, "shopping")))
+        r.saveEntry(entry(4, 400))
+        r.saveEntry(entry(5, 500))
+        val before = r.allEntriesOnce()
+        val moved = before.filter { it.id in setOf(id(2), id(4)) }
+        r.changeEntries(moved.map { it.copy(categoryId = Seed.idFor("other"), tagIds = listOf("a", "b"), amountCents = 1) })
+        val after = r.allEntriesOnce()
+        assertEquals(before.map { if (it in moved) it.copy(categoryId = Seed.idFor("other"), tagIds = listOf("a", "b")) else it }.toSet(), after.toSet())
+        r.changeEntries(moved)
+        assertEquals(before.toSet(), r.allEntriesOnce().toSet())
+
+        // Two parts of one purchase take all of it along, once.
+        val deleted = r.deleteEntries(listOf(id(3), id(4), id(2), id(9)))
+        assertEquals(listOf(id(1), id(2), id(3), id(4)), deleted.sorted())
+        assertEquals(listOf(id(5)), r.allEntriesOnce().map { it.id })
+        r.changeEntries(moved)
+        assertEquals(listOf(id(5)), r.allEntriesOnce().map { it.id }, "what is deleted stays deleted")
+        r.restoreEntries(deleted)
+        assertEquals(before.toSet(), r.allEntriesOnce().toSet())
     }
 
     @Test fun aPartWithoutItsMainEntryIsANormalEntry() = runBlocking {
@@ -163,7 +187,7 @@ class RepositoryTest {
         assertEquals(listOf(id(2)), other.purchase(id(2)).map { it.id })
         other.deleteEntry(id(2))
         assertEquals(emptyList(), other.allEntriesOnce())
-        other.restoreEntry(id(2))
+        other.restoreEntries(listOf(id(2)))
         assertEquals(1, other.allEntriesOnce().size)
     }
 

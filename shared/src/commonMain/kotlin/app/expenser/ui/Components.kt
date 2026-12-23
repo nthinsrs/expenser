@@ -38,6 +38,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +81,8 @@ import app.expenser.resources.cat_transit
 import app.expenser.resources.cat_transport
 import app.expenser.resources.cat_utilities
 import app.expenser.resources.months
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.number
 import org.jetbrains.compose.resources.StringResource
@@ -261,6 +265,11 @@ fun pickableCategories(all: List<Category>, kind: Kind): List<Category> {
         c.kind == kind && !c.archived && (c.parentId == null || byId[c.parentId]?.archived == false)
     }
 }
+
+/** What [work] comes to, done away from the screen because it goes through every entry. Null at first, then the last result until there is a new one. */
+@Composable
+fun <T> computed(vararg keys: Any?, work: () -> T?): State<T?> =
+    produceState<T?>(null, *keys) { value = withContext(Dispatchers.Default) { work() } }
 
 /** Resolves category names outside composition (CSV export, search), translating built-in names. */
 @Composable

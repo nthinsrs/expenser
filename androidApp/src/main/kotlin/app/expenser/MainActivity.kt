@@ -3,8 +3,10 @@ package app.expenser
 import android.app.NotificationManager
 import android.content.ContentResolver
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.LocaleList
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +42,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
+        useLanguageOf(resources.configuration)
         super.onCreate(savedInstanceState)
         // A recreated activity gets its first intent again, which has been dealt with already.
         if (savedInstanceState == null) open(intent)
@@ -73,6 +76,14 @@ class MainActivity : FragmentActivity() {
             ) { App(it.repository, navigator, appVersion = version, encrypted = it.encrypted, updater = updater) }
         }
     }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        useLanguageOf(newConfig)
+        super.onConfigurationChanged(newConfig)
+    }
+
+    /** The texts follow the language of the process, which can change a moment later than that of the activity. */
+    private fun useLanguageOf(config: Configuration) = LocaleList.setDefault(config.locales)
 
     override fun onResume() {
         super.onResume()

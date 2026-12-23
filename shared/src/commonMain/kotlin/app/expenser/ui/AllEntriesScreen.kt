@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Category
+import app.expenser.domain.Entry
 import app.expenser.domain.EntryFilter
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
@@ -47,6 +49,7 @@ import app.expenser.resources.period_all
 import app.expenser.resources.period_month
 import app.expenser.resources.period_year
 import app.expenser.resources.search_entries
+import app.expenser.resources.select
 import app.expenser.resources.total_expenses
 import app.expenser.resources.total_income
 import kotlinx.datetime.LocalDate
@@ -65,8 +68,21 @@ private enum class Period(val label: StringResource) {
     }
 }
 
+/** The entries that a search or a filter leaves. */
+private class ShownEntries(val entries: List<Entry>) {
+    val days = entries.groupBy { it.date }.toList()
+    val spent = entries.filter { it.kind == Kind.EXPENSE }.sumOf { it.amountCents }
+    val earned = entries.filter { it.kind == Kind.INCOME }.sumOf { it.amountCents }
+}
+
 @Composable
-fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenEntry: (String) -> Unit) {
+fun AllEntriesScreen(
+    repository: ExpenserRepository,
+    onBack: () -> Unit,
+    onOpenEntry: (String) -> Unit,
+    onChange: (before: List<Entry>, after: List<Entry>) -> Unit,
+    onDelete: (ids: List<String>) -> Unit,
+) {
     val entries by repository.allEntries.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
     val withReceipt by repository.entriesWithReceipts.collectAsState(initial = emptySet())
@@ -77,15 +93,35 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
     var tagId by rememberSaveable { mutableStateOf<String?>(null) }
     val tags by repository.tags.collectAsState(initial = emptyList())
     val nameOf = categoryNameResolver()
-    val byId = categories.associateBy { it.id }
-
-    val filtered = remember(entries, categories, tags, query, kind, period, rootId, tagId) {
-        EntryFilter(query, kind, rootId, period.from(today()), null, tagId).apply(entries.orEmpty(), categories, tags, nameOf)
+    val byId = remember(categories) { categories.associateBy { it.id } }
+    val filter = EntryFilter(query, kind, rootId, period.from(today()), null, tagId)
+    val result by computed(entries, categories, tags, filter, nameOf) {
+        entries?.takeIf { categories.isNotEmpty() }?.let { ShownEntries(filter.apply(it, categories, tags, nameOf)) }
     }
-    val grouped = remember(filtered) { filtered.groupBy { it.date }.toList() }
+    val found = result
+    val selection = remember { EntrySelection() }
+    // Only what is on the list, so nothing out of sight is changed.
+    val chosen = remember(found, selection.ids) { selection.ids?.let { ids -> found?.entries.orEmpty().filter { it.id in ids } } }
+    PlatformBackHandler(enabled = chosen != null) { selection.end() }
 
-    ListScreen(stringResource(Res.string.all_entries), onBack) {
-        if (entries == null || categories.isEmpty()) return@ListScreen
+    ListScreen(
+        title = when {
+            chosen == null -> stringResource(Res.string.all_entries)
+            chosen.isEmpty() -> stringResource(Res.string.select)
+            else -> chosen.size.toString()
+        },
+        onBack = { if (chosen == null) onBack() else selection.end() },
+        subtitle = chosen?.takeIf { list -> list.distinctBy { it.kind }.size == 1 }?.let { list -> money(list.sumOf { it.amountCents }) },
+        actions = {
+            if (chosen != null) {
+                SelectionActions(repository, selection, chosen, found?.entries.orEmpty(), entries.orEmpty(), categories, tags, onChange, onDelete)
+            } else if (!found?.entries.isNullOrEmpty()) {
+                IconButton(onClick = { selection.start() }) { Icon(Icons.Rounded.Checklist, stringResource(Res.string.select)) }
+            }
+        },
+        closes = chosen != null,
+    ) {
+        if (found == null) return@ListScreen
         item("search") {
             Column(Modifier.contentWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -112,13 +148,11 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
                         FilterChip(selected = period == p, onClick = { period = p }, label = { Text(stringResource(p.label)) })
                     }
                 }
-                val spent = filtered.filter { it.kind == Kind.EXPENSE }.sumOf { it.amountCents }
-                val earned = filtered.filter { it.kind == Kind.INCOME }.sumOf { it.amountCents }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(stringResource(Res.string.total_expenses, money(spent)), style = MaterialTheme.typography.labelLarge.merge(Tabular))
-                    if (earned > 0) {
+                    Text(stringResource(Res.string.total_expenses, money(found.spent)), style = MaterialTheme.typography.labelLarge.merge(Tabular))
+                    if (found.earned > 0) {
                         Text(
-                            stringResource(Res.string.total_income, money(earned)),
+                            stringResource(Res.string.total_income, money(found.earned)),
                             style = MaterialTheme.typography.labelLarge.merge(Tabular),
                             color = LocalStatusColors.current.positive,
                         )
@@ -126,12 +160,12 @@ fun AllEntriesScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpenE
                 }
             }
         }
-        if (entries != null && filtered.isEmpty()) {
+        if (found.entries.isEmpty()) {
             item("empty") {
                 EmptyText(stringResource(Res.string.no_results))
             }
         }
-        items(grouped, key = { it.first.toString() }) { (date, list) -> DayCard(date, list, byId, withReceipt, onOpenEntry) }
+        items(found.days, key = { it.first.toString() }) { (date, list) -> DayCard(date, list, byId, withReceipt, onOpenEntry, selection) }
     }
 }
 

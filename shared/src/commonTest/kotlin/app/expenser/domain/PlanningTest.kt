@@ -37,6 +37,7 @@ class PlanningTest {
         val entries = listOf(Entry("1", 100, Kind.EXPENSE, "c", "a", day, tagIds = listOf("t", "gone")), Entry("2", 100, Kind.EXPENSE, "c", "b", day))
         fun ids(f: EntryFilter) = f.apply(entries, listOf(cat), listOf(tag)) { it.name }.map { it.id }
         assertEquals(listOf("1"), ids(EntryFilter(query = "québec")))
+        assertEquals(listOf("1"), ids(EntryFilter(query = "QUEBEC")))
         assertEquals(listOf("1"), ids(EntryFilter(tagId = "t")))
         assertEquals("2026-12-22,expense,1.00,Food,,a,Québec; 2026", Csv.export(entries, listOf(cat), listOf(tag)) { it.name }.lines()[1])
     }

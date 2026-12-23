@@ -158,6 +158,9 @@ UPDATE entry SET deleted = 1, updated_at = :updatedAt WHERE split_id = :splitId 
 undeleteSplit:
 UPDATE entry SET deleted = 0, updated_at = :updatedAt WHERE split_id = :splitId AND deleted = 1 AND updated_at = :deletedAt;
 
+setEntryCategoryAndTags:
+UPDATE entry SET category_id = :categoryId, tag_ids = :tagIds, updated_at = :updatedAt WHERE id = :id AND deleted = 0;
+
 softDeleteEntry:
 UPDATE entry SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
 

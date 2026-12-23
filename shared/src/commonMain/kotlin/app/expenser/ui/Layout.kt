@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -90,9 +92,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,6 +125,7 @@ import app.expenser.resources.expense
 import app.expenser.resources.income_kind
 import app.expenser.resources.receipt
 import app.expenser.resources.save
+import app.expenser.resources.select
 import app.expenser.resources.skip
 import app.expenser.resources.split_title
 import app.expenser.resources.step_of
@@ -154,12 +157,14 @@ fun ListScreen(
     onAdd: (() -> Unit)? = null,
     snackbar: SnackbarHostState? = null,
     state: LazyListState = rememberLazyListState(),
+    /** While something is being selected, the cross ends that. */
+    closes: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = screenInsets,
-        topBar = { BackTopBar(title, onBack, subtitle, actions = actions) },
+        topBar = { BackTopBar(title, onBack, subtitle, closes, actions) },
         floatingActionButton = { if (onAdd != null) AddButton(addLabel, onAdd) },
         snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
     ) { padding ->
@@ -479,12 +484,25 @@ fun AmountText(cents: Long, kind: Kind) {
 
 /** One entry in a list, with small icons before the amount for a tag, a split purchase and a receipt. */
 @Composable
-fun EntryRow(entry: Entry, category: Category?, title: String, subtitle: String?, hasReceipt: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (category != null) {
-            CategoryBadge(category)
-            Spacer(Modifier.width(16.dp))
-        }
+fun EntryRow(
+    entry: Entry,
+    category: Category?,
+    title: String,
+    subtitle: String?,
+    hasReceipt: Boolean,
+    /** Null while nothing is being selected. */
+    selected: Boolean? = null,
+    onHold: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val tap = when {
+        selected != null -> Modifier.toggleable(selected, role = Role.Checkbox) { onClick() }
+        onHold != null -> Modifier.combinedClickable(onLongClickLabel = stringResource(Res.string.select), onLongClick = onHold, onClick = onClick)
+        else -> Modifier.clickable(onClick = onClick)
+    }
+    Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (selected == true) SelectedBadge() else if (category != null) CategoryBadge(category)
+        if (selected == true || category != null) Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Note(subtitle)
@@ -497,16 +515,33 @@ fun EntryRow(entry: Entry, category: Category?, title: String, subtitle: String?
     }
 }
 
-/** The entries of one day in a list. */
 @Composable
-fun DayCard(date: LocalDate, entries: List<Entry>, byId: Map<String, Category>, withReceipt: Set<String>, onOpenEntry: (String) -> Unit) {
+private fun SelectedBadge() = Box(Modifier.size(RowIcon).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) {
+    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary)
+}
+
+/** The entries of one day in a list. With a [selection], holding one selects it. */
+@Composable
+fun DayCard(
+    date: LocalDate,
+    entries: List<Entry>,
+    byId: Map<String, Category>,
+    withReceipt: Set<String>,
+    onOpenEntry: (String) -> Unit,
+    selection: EntrySelection? = null,
+) {
+    val selected = selection?.ids
     SectionCard {
         SectionTitle(formatDate(date))
         entries.forEachIndexed { i, e ->
             if (i > 0) Divider()
             val category = byId[e.categoryId]
             val label = EntryLabel.of(e.description, category?.displayName(), category?.parentId?.let(byId::get)?.displayName())
-            EntryRow(e, category, label.title, label.subtitle, hasReceipt = e.id in withReceipt) { onOpenEntry(e.id) }
+            EntryRow(
+                e, category, label.title, label.subtitle, hasReceipt = e.id in withReceipt,
+                selected = selected?.contains(e.id),
+                onHold = selection?.let { { it.start(e.id) } },
+            ) { if (selected != null) selection.toggle(e.id) else onOpenEntry(e.id) }
         }
     }
 }

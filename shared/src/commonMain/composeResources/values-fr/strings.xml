@@ -266,7 +266,16 @@
 
     <!-- Entrées -->
     <string name="duplicate">Dupliquer</string>
-    <string name="entry_deleted">Entrée supprimée</string>
+    <string name="select">Sélection</string>
+    <string name="change_category">Changer la catégorie</string>
+    <plurals name="entries_deleted">
+        <item quantity="one">Entrée supprimée</item>
+        <item quantity="other">%1$s entrées supprimées</item>
+    </plurals>
+    <plurals name="entries_changed">
+        <item quantity="one">Entrée modifiée</item>
+        <item quantity="other">%1$s entrées modifiées</item>
+    </plurals>
     <string name="add_receipt">Ajouter un reçu</string>
     <string name="take_photo">Prendre une photo</string>
     <string name="choose_photo">Choisir une photo</string>
@@ -414,7 +423,7 @@
     <string name="statement_transfers">Virements et paiements de carte</string>
     <string name="statement_refunds">Remboursements</string>
     <string name="statement_twin">Correspond à %1$s, %2$s</string>
-    <string name="statement_all">Tout sélectionner</string>
+    <string name="select_all">Tout sélectionner</string>
     <string name="statement_unknown">Non reconnues</string>
     <string name="statement_unknown_note">Ajoutées à %1$s si vous ne choisissez pas de catégorie. Vos choix seront enregistrés.</string>
     <string name="statement_recognised">Reconnues</string>

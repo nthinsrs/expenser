@@ -60,7 +60,8 @@ fun BudgetsScreen(repository: ExpenserRepository, onBack: () -> Unit, onNewCateg
     val summary = remember(all, budgets, categories, month) {
         all?.let { entries -> budgets?.let { MonthAggregator.summarize(categories, entries.filter { e -> month.contains(e.date) }, it) } }
     }
-    val usual = remember(all, categories, today) { Budgets.usual(categories, all.orEmpty(), today) }
+    val usually by computed(all, categories, today) { Budgets.usual(categories, all.orEmpty(), today) }
+    val usual = usually.orEmpty()
     var editing by remember { mutableStateOf<BudgetOf?>(null) }
 
     ListScreen(

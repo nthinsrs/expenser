@@ -63,7 +63,8 @@ import app.expenser.resources.budget_alert_over_private
 import app.expenser.resources.due_tomorrow
 import app.expenser.resources.entries_imported
 import app.expenser.resources.entry_added
-import app.expenser.resources.entry_deleted
+import app.expenser.resources.entries_changed
+import app.expenser.resources.entries_deleted
 import app.expenser.resources.import_nothing
 import app.expenser.resources.overall_budget
 import app.expenser.resources.undo
@@ -292,11 +293,14 @@ private fun AppContent(
     val language = currentLanguage()
     val advice by remember(repository) { repository.backupAdvice(today()) }.collectAsState(initial = null)
 
-    fun offerUndo(entryId: String) = scope.launch {
+    suspend fun offerUndo(message: String, undo: suspend () -> Unit) {
         snackbar.currentSnackbarData?.dismiss()
-        val answer = snackbar.showSnackbar(getString(Res.string.entry_deleted), getString(Res.string.undo), duration = SnackbarDuration.Long)
-        if (answer == SnackbarResult.ActionPerformed) repository.restoreEntry(entryId)
+        val answer = snackbar.showSnackbar(message, getString(Res.string.undo), duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) undo()
     }
+
+    suspend fun offerUndoOfDelete(ids: List<String>) =
+        offerUndo(getPluralString(Res.plurals.entries_deleted, ids.size, ids.size.toString())) { repository.restoreEntries(ids) }
 
     fun showBudgets(crossed: List<Reminder.Budget>) {
         if (crossed.isEmpty()) return
@@ -322,9 +326,7 @@ private fun AppContent(
             if (crossed.isNotEmpty()) repository.markReminded(crossed)
             val name = f.description.ifBlank { repository.categories.first().firstOrNull { it.id == f.categoryId }?.let(nameOf).orEmpty() }
             val lines = listOf(getString(Res.string.entry_added, name, Money.format(cents, language))) + crossed.map { budgetText(it, language, nameOf) }
-            snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(lines.joinToString("\n"), getString(Res.string.undo), duration = SnackbarDuration.Long)
-            if (answer == SnackbarResult.ActionPerformed) repository.deleteEntry(entry.id)
+            offerUndo(lines.joinToString("\n")) { repository.deleteEntry(entry.id) }
         }
     }
 
@@ -380,7 +382,7 @@ private fun AppContent(
                     copyOfId = screen.copyOfId,
                     favourite = screen.favourite,
                     onDuplicate = { navigator.replace(Screen.Edit(copyOfId = it)) },
-                    onDeleted = { offerUndo(it) },
+                    onDeleted = { scope.launch { offerUndoOfDelete(listOf(it)) } },
                     onBudgetsCrossed = ::showBudgets,
                     onKeys = { navigator.keys = it },
                 )
@@ -424,7 +426,17 @@ private fun AppContent(
                 Screen.RecurringList -> RecurringListScreen(repository, onBack = back) { navigator.push(Screen.RecurringEdit(it)) }
                 is Screen.RecurringEdit -> RecurringEditScreen(repository, screen.recurringId, onDone = back, suggestion = screen.suggestion)
                 is Screen.Entries -> EntriesScreen(repository, screen.title, screen.ids, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
-                Screen.AllEntries -> AllEntriesScreen(repository, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
+                Screen.AllEntries -> AllEntriesScreen(
+                    repository, onBack = back,
+                    onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
+                    onChange = { before, after ->
+                        scope.launch {
+                            repository.changeEntries(after)
+                            offerUndo(getPluralString(Res.plurals.entries_changed, after.size, after.size.toString())) { repository.changeEntries(before) }
+                        }
+                    },
+                    onDelete = { ids -> scope.launch { offerUndoOfDelete(repository.deleteEntries(ids)) } },
+                )
                 Screen.Tags -> TagsScreen(repository, onBack = back) { navigator.push(Screen.TagDetail(it)) }
                 is Screen.TagDetail -> TagScreen(
                     repository, screen.tagId, onBack = back,

@@ -181,7 +181,7 @@ class BackupTest {
         assertEquals(listOf(id(50)), a.receiptIds(id(1)))
 
         // Deleting and undoing keeps the photo; a month later it is gone for good.
-        a.deleteEntry(id(1)); a.dropOldReceipts(); a.restoreEntry(id(1))
+        a.deleteEntry(id(1)); a.dropOldReceipts(); a.restoreEntries(listOf(id(1)))
         assertContentEquals(photo, a.receiptData(id(50)))
         a.deleteEntry(id(1))
         clock += 31L * 24 * 60 * 60 * 1000

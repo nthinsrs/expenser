@@ -10,6 +10,7 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - What is left per day and what the month will probably come to, from what is planned and what you usually spend.
 - What your subscriptions and other recurring expenses cost per month and per year.
 - Tags for a trip or a project, with their own totals and report.
+- Search through all entries, and change the category or tags of several at once, or delete them.
 - Savings goals, with what to put aside each month to get there.
 - Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
 - Highlights from your own history: regular payments you could add as recurring, price changes, bills that are due again, and months that stand out.

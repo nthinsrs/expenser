@@ -279,7 +279,7 @@ class CsvFile private constructor(table: List<List<String>>, private val columns
         /** Lower case and without accents, to compare names. */
         fun plain(text: String): String = buildString {
             text.trim().trim('\uFEFF').lowercase().forEach { c ->
-                val i = ACCENTED.indexOf(c)
+                val i = if (c < '\u0080') -1 else ACCENTED.indexOf(c)
                 append(if (i >= 0) PLAIN[i] else if (c == '\u00A0') ' ' else c)
             }
         }

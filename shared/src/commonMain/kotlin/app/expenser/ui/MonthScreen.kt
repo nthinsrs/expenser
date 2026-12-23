@@ -50,6 +50,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -288,11 +289,14 @@ private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () ->
                 slices = slices,
                 modifier = Modifier.fillMaxWidth().height(248.dp).padding(vertical = 8.dp),
             ) {
-                Column(Modifier.widthIn(max = 168.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Large text takes two lines, which moves the amount to where the ring is narrower.
+                val room = if (LocalDensity.current.fontScale > 1.3f) 148.dp else 168.dp
+                Column(Modifier.widthIn(max = room), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         stringResource(Res.string.spent_this_month),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(4.dp))
                     AnimatedAmount(summary.spentCents, MaterialTheme.typography.headlineLarge.merge(Tabular).copy(fontWeight = FontWeight.SemiBold))

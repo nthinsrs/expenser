@@ -67,7 +67,7 @@ import app.expenser.resources.ok
 import app.expenser.resources.show_all
 import app.expenser.resources.show_more
 import app.expenser.resources.statement_adds_up
-import app.expenser.resources.statement_all
+import app.expenser.resources.select_all
 import app.expenser.resources.statement_already_here
 import app.expenser.resources.statement_currency
 import app.expenser.resources.statement_known
@@ -327,7 +327,7 @@ private fun LinesDialog(
         LazyColumn {
             if (lines.size > 1) {
                 item {
-                    CheckRow(stringResource(Res.string.statement_all), lines.all(isTaken)) { on -> lines.forEach { onTick(it, on) } }
+                    CheckRow(stringResource(Res.string.select_all), lines.all(isTaken)) { on -> lines.forEach { onTick(it, on) } }
                     Divider()
                 }
             }

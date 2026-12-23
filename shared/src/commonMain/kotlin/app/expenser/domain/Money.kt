@@ -75,8 +75,9 @@ object Money {
         if (total <= 0L) 0 else divRound(part * 100, total).toInt()
 }
 
-/** True when [query] looks like an amount and matches [cents] ("12.5", "12,50", "12"). */
-fun Money.plainMatch(cents: Long, query: String): Boolean {
-    val parsed = parseCents(query) ?: return false
-    return parsed == cents || (!query.contains('.') && !query.contains(',') && parsed / 100 == cents / 100)
+/** Finds the amounts that [query] stands for: "12.5" and "12,50" just that one, "12" all from 12.00 to 12.99. None when it is no amount. */
+fun Money.matcher(query: String): (Long) -> Boolean {
+    val parsed = parseCents(query) ?: return { false }
+    val whole = '.' !in query && ',' !in query
+    return { cents -> parsed == cents || (whole && parsed / 100 == cents / 100) }
 }

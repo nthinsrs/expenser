@@ -126,6 +126,16 @@ class EntryFilterTest {
         assertEquals(listOf("2"), ids(EntryFilter(query = "transport")))
         assertEquals(listOf("2"), ids(EntryFilter(query = "38")))
         assertEquals(listOf("1"), ids(EntryFilter(query = "42.50")))
+        assertEquals(emptyList(), ids(EntryFilter(query = "42.5.1")))
+    }
+
+    @Test fun accentsMakeNoDifference() {
+        val entries = listOf(Entry("1", 100, Kind.EXPENSE, "g", "Épicerie du Marché", LocalDate(2026, 12, 1)), Entry("2", 100, Kind.EXPENSE, "f", "Cafe", LocalDate(2026, 12, 1)))
+        fun ids(query: String) = EntryFilter(query).apply(entries, listOf(groceries, transport, fuel.copy(name = "Déplacements"))) { it.name }.map { it.id }
+        assertEquals(listOf("1"), ids("epicerie"))
+        assertEquals(listOf("1"), ids("MARCHÉ"))
+        assertEquals(listOf("2"), ids("café"))
+        assertEquals(listOf("2"), ids("deplacements"))
     }
 
     @Test fun filtersCombine() {

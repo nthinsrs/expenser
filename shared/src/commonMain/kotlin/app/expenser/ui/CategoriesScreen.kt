@@ -12,14 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,8 +53,6 @@ import app.expenser.resources.categories
 import app.expenser.resources.colour
 import app.expenser.resources.edit_category
 import app.expenser.resources.icon
-import app.expenser.resources.move_down
-import app.expenser.resources.move_up
 import app.expenser.resources.name
 import app.expenser.resources.new_category
 import app.expenser.resources.none_top_level
@@ -79,48 +76,41 @@ fun CategoriesScreen(
     val activeTops = tops.filter { !it.archived }
     val archivedTops = tops.filter { it.archived }
 
-    fun move(siblings: List<Category>, index: Int, delta: Int) {
-        val target = index + delta
-        if (target !in siblings.indices) return
-        val ids = siblings.map { it.id }.toMutableList()
-        ids.add(target, ids.removeAt(index))
-        scope.launch { repository.reorderCategories(ids) }
-    }
+    val list = rememberLazyListState()
+    val reorder: (List<String>) -> Unit = { scope.launch { repository.reorderCategories(it) } }
 
     ListScreen(
         stringResource(Res.string.categories), onBack,
-        addLabel = stringResource(Res.string.new_category), onAdd = { onEdit(null, kind, null) },
+        addLabel = stringResource(Res.string.new_category), onAdd = { onEdit(null, kind, null) }, state = list,
     ) {
         if (all.isEmpty()) return@ListScreen
         item("kind") { KindChoice(kind) { kind = it } }
         item("active") {
             SectionCard {
-                activeTops.forEachIndexed { i, top ->
-                    if (i > 0) Divider()
+                ReorderableRows(activeTops, { it.id }, list, reorder) { top, first, actions, handle ->
                     val subs = ofKind.filter { it.parentId == top.id }.sortedBy { it.sortOrder }
-                    CategoryManageRow(
-                        category = top,
-                        subtitle = listOfNotNull(
-                            top.monthlyBudgetCents?.let { stringResource(Res.string.budget_value, moneyCompact(it)) },
-                            subs.size.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.sub_count, it, it.toString()) },
-                        ).joinToString(" · ").ifEmpty { null },
-                        canUp = i > 0,
-                        canDown = i < activeTops.lastIndex,
-                        onUp = { move(activeTops, i, -1) },
-                        onDown = { move(activeTops, i, +1) },
-                        onClick = { onEdit(top.id, kind, null) },
-                    )
-                    subs.forEachIndexed { j, sub ->
+                    Column {
+                        if (!first) Divider()
                         CategoryManageRow(
-                            category = sub,
-                            subtitle = if (sub.archived) stringResource(Res.string.archived) else null,
-                            indent = true,
-                            canUp = j > 0,
-                            canDown = j < subs.lastIndex,
-                            onUp = { move(subs, j, -1) },
-                            onDown = { move(subs, j, +1) },
-                            onClick = { onEdit(sub.id, kind, top.id) },
+                            category = top,
+                            subtitle = listOfNotNull(
+                                top.monthlyBudgetCents?.let { stringResource(Res.string.budget_value, moneyCompact(it)) },
+                                subs.size.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.sub_count, it, it.toString()) },
+                            ).joinToString(" · ").ifEmpty { null },
+                            modifier = actions,
+                            handle = handle,
+                            onClick = { onEdit(top.id, kind, null) },
                         )
+                        ReorderableRows(subs, { it.id }, list, reorder) { sub, _, subActions, subHandle ->
+                            CategoryManageRow(
+                                category = sub,
+                                subtitle = if (sub.archived) stringResource(Res.string.archived) else null,
+                                indent = true,
+                                modifier = subActions,
+                                handle = subHandle,
+                                onClick = { onEdit(sub.id, kind, top.id) },
+                            )
+                        }
                     }
                 }
             }
@@ -130,7 +120,7 @@ fun CategoriesScreen(
                 SectionCard {
                     SectionTitle(stringResource(Res.string.archived))
                     archivedTops.forEach { top ->
-                        CategoryManageRow(top, null, canUp = false, canDown = false, onUp = {}, onDown = {}, onClick = { onEdit(top.id, kind, null) })
+                        CategoryManageRow(top, null) { onEdit(top.id, kind, null) }
                     }
                 }
             }
@@ -142,15 +132,13 @@ fun CategoriesScreen(
 private fun CategoryManageRow(
     category: Category,
     subtitle: String?,
+    modifier: Modifier = Modifier,
     indent: Boolean = false,
-    canUp: Boolean,
-    canDown: Boolean,
-    onUp: () -> Unit,
-    onDown: () -> Unit,
+    handle: @Composable () -> Unit = {},
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = if (indent) 40.dp else 0.dp, top = 8.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = if (indent) 40.dp else 0.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CategoryBadge(category, size = if (indent) 32.dp else RowIcon)
@@ -165,10 +153,7 @@ private fun CategoryManageRow(
             )
             if (subtitle != null) Note(subtitle)
         }
-        if (canUp || canDown) {
-            IconButton(onClick = onUp, enabled = canUp) { Icon(Icons.Rounded.KeyboardArrowUp, stringResource(Res.string.move_up)) }
-            IconButton(onClick = onDown, enabled = canDown) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(Res.string.move_down)) }
-        }
+        handle()
     }
 }
 
