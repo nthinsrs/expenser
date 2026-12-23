@@ -15,6 +15,8 @@ data class ImportRow(
     val bankId: String? = null,
     /** Why this line of a statement is probably not something to add. */
     val doubt: Doubt? = null,
+    /** When it reached the account, for a statement that gives both dates. */
+    val posted: LocalDate? = null,
 )
 
 /** Lines of a statement that are left out unless the user ticks them. */
@@ -45,6 +47,12 @@ interface ImportFile {
     /** The currency that the file names, if it is not the Canadian dollar. */
     val otherCurrency: String?
 
+    /** Whether it was read from the pages of a document, where a line could be missed. */
+    val isDocument: Boolean get() = false
+
+    /** Of a document: what is missing between the balances that it shows, or null when it shows none. Zero when everything adds up. */
+    val offBy: Long? get() = null
+
     /**
      * [dayFirst] is only looked at when [isDateUnclear]. [swap] turns expenses into income and the other way around.
      * Lines without a usable date or amount are left out, and so is what the bank has not completed.
@@ -54,11 +62,23 @@ interface ImportFile {
     companion object {
         const val MAX_BYTES = 20 * 1024 * 1024
 
+        /** Some have other text in front. */
+        private fun isPdf(bytes: ByteArray) = "%PDF-" in CharArray(minOf(bytes.size, 1024)) { (bytes[it].toInt() and 0xFF).toChar() }.concatToString()
+
+        private fun readPdf(bytes: ByteArray): ImportResult = try {
+            val pages = PdfText.read(bytes)
+            if (pages.isNotEmpty() && pages.all { it.glyphs.isEmpty() }) ImportProblem.PICTURE else PdfStatement.read(pages)?.let(::ImportReady) ?: ImportProblem.PDF
+        } catch (_: PdfLockedException) {
+            ImportProblem.LOCKED
+        } catch (_: Exception) {
+            ImportProblem.UNREADABLE
+        }
+
         /** Goes by what is in the file: names and types of downloaded files are often wrong. */
         fun read(bytes: ByteArray): ImportResult {
             fun starts(vararg b: Int) = bytes.size >= b.size && b.indices.all { bytes[it].toInt() and 0xFF == b[it] }
             return when {
-                starts(0x25, 0x50, 0x44, 0x46) -> ImportProblem.PDF
+                isPdf(bytes) -> readPdf(bytes)
                 starts(0x50, 0x4B, 3, 4) || starts(0xD0, 0xCF, 0x11, 0xE0) -> ImportProblem.SPREADSHEET
                 bytes.size > MAX_BYTES -> ImportProblem.UNREADABLE
                 else -> {
@@ -74,7 +94,7 @@ sealed interface ImportResult
 
 class ImportReady(val file: ImportFile) : ImportResult
 
-enum class ImportProblem : ImportResult { PDF, SPREADSHEET, UNREADABLE }
+enum class ImportProblem : ImportResult { PDF, PICTURE, LOCKED, SPREADSHEET, UNREADABLE }
 
 /** UTF-8 or UTF-16 by its mark, UTF-8 when it is valid, or else the usual encoding of Windows. */
 internal fun decodeText(bytes: ByteArray): String {
@@ -92,9 +112,9 @@ internal fun decodeText(bytes: ByteArray): String {
     } catch (_: CharacterCodingException) {
         CharArray(bytes.size) { i ->
             val b = bytes[i].toInt() and 0xFF
-            if (b in 0x80..0x9F) WINDOWS[b - 0x80] else b.toChar()
+            if (b in 0x80..0x9F) WINDOWS_LETTERS[b - 0x80] else b.toChar()
         }.concatToString()
     }
 }
 
-private const val WINDOWS = "€\uFFFD‚ƒ„…†‡ˆ‰Š‹Œ\uFFFDŽ\uFFFD\uFFFD‘’“”•–—˜™š›œ\uFFFDžŸ"
+internal const val WINDOWS_LETTERS = "€\uFFFD‚ƒ„…†‡ˆ‰Š‹Œ\uFFFDŽ\uFFFD\uFFFD‘’“”•–—˜™š›œ\uFFFDžŸ"

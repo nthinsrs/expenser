@@ -53,8 +53,10 @@ import app.expenser.resources.import_date_note
 import app.expenser.resources.import_day_first
 import app.expenser.resources.import_failed
 import app.expenser.resources.import_month_first
+import app.expenser.resources.import_locked
 import app.expenser.resources.import_nothing
 import app.expenser.resources.import_pdf
+import app.expenser.resources.import_picture
 import app.expenser.resources.import_skipped
 import app.expenser.resources.import_spreadsheet
 import app.expenser.resources.import_title
@@ -64,10 +66,13 @@ import app.expenser.resources.new_category
 import app.expenser.resources.ok
 import app.expenser.resources.show_all
 import app.expenser.resources.show_more
+import app.expenser.resources.statement_adds_up
 import app.expenser.resources.statement_all
 import app.expenser.resources.statement_already_here
 import app.expenser.resources.statement_currency
 import app.expenser.resources.statement_known
+import app.expenser.resources.statement_no_balances
+import app.expenser.resources.statement_off_by
 import app.expenser.resources.statement_leave_out
 import app.expenser.resources.statement_left_out
 import app.expenser.resources.statement_left_out_note
@@ -90,6 +95,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 
 /** Shows what is in a file and where it will go, before anything is added. */
 @Composable
@@ -100,6 +106,8 @@ fun ImportScreen(repository: ExpenserRepository, file: ImportFile, onDone: () ->
 val ImportProblem.message: StringResource
     get() = when (this) {
         ImportProblem.PDF -> Res.string.import_pdf
+        ImportProblem.PICTURE -> Res.string.import_picture
+        ImportProblem.LOCKED -> Res.string.import_locked
         ImportProblem.SPREADSHEET -> Res.string.import_spreadsheet
         ImportProblem.UNREADABLE -> Res.string.import_unreadable
     }
@@ -210,6 +218,7 @@ private fun StatementImport(repository: ExpenserRepository, file: ImportFile, on
             }
             DateOrder(file, dayFirst) { dayFirst = it }
             LeftOutLines(file.lineCount - result.rowCount)
+            if (file.isDocument && result.lines.isNotEmpty() && !swap) BalanceCheck(file.offBy)
             file.otherCurrency?.let {
                 Spacer(Modifier.height(8.dp))
                 Note(stringResource(Res.string.statement_currency, it))
@@ -332,6 +341,21 @@ private fun LinesDialog(
                 CheckRow(line.name.ifEmpty { "?" }, isTaken(line), listOfNotNull("${formatDate(line.row.date)} · ${money(line.row.cents)}", twin).joinToString("\n")) { onTick(line, it) }
             }
         }
+    }
+}
+
+/** Says whether the lines and the balances of a statement go together. */
+@Composable
+private fun BalanceCheck(offBy: Long?) {
+    Spacer(Modifier.height(8.dp))
+    when (offBy) {
+        0L -> Note(stringResource(Res.string.statement_adds_up))
+        null -> Note(stringResource(Res.string.statement_no_balances))
+        else -> Text(
+            stringResource(Res.string.statement_off_by, money(abs(offBy))),
+            style = MaterialTheme.typography.bodySmall.merge(Tabular),
+            color = LocalStatusColors.current.warning,
+        )
     }
 }
 

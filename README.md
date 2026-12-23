@@ -17,7 +17,7 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - Receipt photos on entries.
 - An encrypted database, and an optional password that protects backups and moves the data to a new phone.
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
-- Bank and card statements (OFX, QFX or CSV): shops are recognised and sorted into categories, and transfers, card payments and likely duplicates are set apart for you to check. CSV files from other apps work too.
+- Bank and card statements (PDF, OFX, QFX or CSV): shops are recognised and sorted into categories, and transfers, card payments and likely duplicates are set apart for you to check. CSV files from other apps work too.
 - A home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
 - Updates from inside the app.
 - French and English, light and dark. Android 12 or later.
@@ -59,7 +59,13 @@ Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 
 ## Importing
 
-Open a file from Settings, or share it to the app from a file manager or browser. Everything is read on the phone. PDF and Excel files are not supported.
+Open a file from Settings, or share it to the app from a file manager or browser. Everything is read on the phone. Excel files are not supported.
+
+PDF statements are read without a list of supported banks, in English or French: what counts are lines with a date, a text and an amount in a column.
+
+- It tries several ways to read the page and takes the one that fits the opening and closing balances, the running balance or the totals. It then says whether the statement adds up, by how much it is off, or that there are no balances to compare with.
+- Files that are only locked against changes can be read. A file that needs a password to open cannot, and neither can a scan.
+- Letters that the file does not explain are left out, so a name can be incomplete.
 
 OFX and QFX files are read as they are. A CSV file needs a date and an amount. Its columns are recognised by their names, in English or French, or by their content when there are no names.
 

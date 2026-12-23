@@ -129,6 +129,9 @@ class Pdf(val width: Int = 612, val height: Int = 792) {
     companion object {
         fun textWidth(text: String, size: Double, bold: Boolean = false): Double = widthOf(encode(text), size, bold)
 
+        /** Of one Windows-1252 code, for a font size of 1. */
+        internal fun widthOfCode(code: Int, bold: Boolean): Double = widthOf(listOf(code), 1.0, bold)
+
         /** Shortens [text] with "…" until it fits in [maxWidth]. */
         fun ellipsize(text: String, maxWidth: Double, size: Double, bold: Boolean = false): String {
             if (textWidth(text, size, bold) <= maxWidth) return text

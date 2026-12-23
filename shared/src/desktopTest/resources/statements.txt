@@ -1,0 +1,2159 @@
+Made-up statements, and what should be read from them. The layouts are those of TestPdf.of. After "--" comes what the balances say
+(0, what is missing, or "none"), then "unclear" when day and month can be swapped and "unsure" when the user can swap the
+direction, and the transactions.
+
+### Interest without a date is not in the printed totals
+@columns 40 90 140 >520
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Previous balance|||200.00
+Payments|||200.00
+Purchases|||60.00
+Interest|||2.31
+New balance|||62.31
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Dec 12|Dec 13|MAPLE GROCERY|60.00
+Jan 2|Jan 2|PAYMENT THANK YOU|-200.00
+||INTEREST CHARGES|2.31
+--
+0
+2025-12-12 -60.00 Maple Grocery
+2026-01-02 +200.00 Payment Thank You (TRANSFER)
+2026-01-02 -2.31 Interest Charges
+
+### Column headings are not totals
+@columns 40 100 >440 >540
+=January 1, 2026 to January 31, 2026
+Opening balance|||500.00
+Closing balance|||1,342.90
+Date|Description|Withdrawals|Deposits
+Jan 5|SAMPLE GROCER|45.10|
+Jan 15|SAMPLE PAYROLL||900.00
+@gap 24
+=Monthly fee for this account: 12.00
+--
+-12.00
+2026-01-05 -45.10 Sample Grocer
+2026-01-15 +900.00 Sample Payroll
+
+### Card with the balance beside each line
+@columns 40 90 140 >440 >540
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Previous balance||||200.00
+New balance||||60.00
+Minimum payment||||10.00
+Trans Date|Post Date|Description|Amount|Balance
+Dec 12|Dec 13|MAPLE GROCERY|60.00|260.00
+Jan 2|Jan 2|PAYMENT THANK YOU|-200.00|60.00
+--
+0
+2025-12-12 -60.00 Maple Grocery
+2026-01-02 +200.00 Payment Thank You (TRANSFER)
+
+### Line of credit
+@columns 40 100 >440 >540
+=Personal line of credit
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Opening balance|||1,000.00
+Closing balance|||1,155.00
+Date|Description|Amount|Balance owing
+Dec 12|CASH ADVANCE|300.00|1,300.00
+Jan 2|PAYMENT|150.00|1,150.00
+Jan 9|INTEREST CHARGED|5.00|1,155.00
+--
+0
+2025-12-12 -300.00 Cash Advance
+2026-01-02 +150.00 Payment (TRANSFER)
+2026-01-09 -5.00 Interest Charged
+
+### Balances without the first one
+@columns 40 100 >470 >560
+=January 1, 2026 to January 31, 2026
+Date|Description|Amount|Balance
+Jan 5|SAMPLE RENT|1,200.00|950.00
+Jan 20|SAMPLE CAFE|10.00|940.00
+Jan 31|SAMPLE PAYROLL|500.00|1,440.00
+--
+none
+2026-01-05 -1200.00 Sample Rent
+2026-01-20 -10.00 Sample Cafe
+2026-01-31 +500.00 Sample Payroll
+
+### A year in a note is not the period
+@columns 40 90 140 >520
+=Statement date January 20, 2026
+Previous balance|||50.00
+New balance|||88.20
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Dec 28|Dec 29|SAMPLE HARDWARE|68.20
+Jan 10|Jan 10|PAYMENT THANK YOU|-50.00
+Jan 14|Jan 15|BOOKSHOP|20.00
+=Interest you paid from January 1, 2025 to December 31, 2025: $12.40
+=Your travel insurance is valid from February 1, 2026 to January 31, 2027.
+--
+0
+2025-12-28 -68.20 Sample Hardware
+2026-01-10 +50.00 Payment Thank You (TRANSFER)
+2026-01-14 -20.00 Bookshop
+
+### A statement date in the future is not this one
+@columns 40 90 140 >520
+=Card member since March 2019
+=Statement date December 20, 2025
+Previous balance|||0.00
+New balance|||30.00
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Nov 25|Nov 26|SAMPLE HARDWARE|10.00
+Dec 2|Dec 3|BOOKSHOP|20.00
+=The interest rate changes on your first statement date after December 1, 2026.
+--
+0
+2025-11-25 -10.00 Sample Hardware
+2025-12-02 -20.00 Bookshop
+
+### Card member since, with "as of"
+@columns 40 90 140 >520
+=Card member since March 2019
+=Your statement as of January 9, 2026
+Previous balance|||0.00
+New balance|||30.00
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Dec 12|Dec 13|SAMPLE HARDWARE|10.00
+Jan 2|Jan 3|BOOKSHOP|20.00
+--
+0
+2025-12-12 -10.00 Sample Hardware
+2026-01-02 -20.00 Bookshop
+
+### Day first, without a period
+@columns 40 110 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+05/01/2026|SAMPLE GROCER|45.10||454.90
+07/01/2026|SAMPLE PAYROLL||900.00|1,354.90
+09/01/2026|SAMPLE RENT|800.00||554.90
+--
+0 unclear
+2026-01-05 -45.10 Sample Grocer
+2026-01-07 +900.00 Sample Payroll
+2026-01-09 -800.00 Sample Rent
+
+### Day first, and one date that settles it
+@columns 40 110 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+05/01/2026|SAMPLE GROCER|45.10||454.90
+09/01/2026|SAMPLE RENT|400.00||54.90
+22/01/2026|SAMPLE PAYROLL||900.00|954.90
+--
+0
+2026-01-05 -45.10 Sample Grocer
+2026-01-09 -400.00 Sample Rent
+2026-01-22 +900.00 Sample Payroll
+
+### Two months in one file
+@columns 40 100 >380 >470 >560
+=January 1, 2026 to January 31, 2026
+Date|Description|Withdrawals|Deposits|Balance
+Jan 1|Opening balance|||500.00
+Jan 5|SAMPLE GROCER|45.10||454.90
+Jan 31|Closing balance|||454.90
+@page
+=February 1, 2026 to February 28, 2026
+Date|Description|Withdrawals|Deposits|Balance
+Feb 1|Opening balance|||454.90
+Feb 9|SAMPLE CAFE|4.90||450.00
+Feb 28|Closing balance|||450.00
+--
+0
+2026-01-05 -45.10 Sample Grocer
+2026-02-09 -4.90 Sample Cafe
+
+### Two months of a card in one file
+@columns 40 95 150 >560
+=Statement period Nov 9, 2025 - Dec 8, 2025
+Previous balance|||50.00
+New balance|||88.20
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Nov 11|Nov 12|SAMPLE HARDWARE OTTAWA ON|88.20
+Nov 20|Nov 20|PAYMENT RECEIVED|-50.00
+@page
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||88.20
+New balance|||30.00
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Dec 11|Dec 12|TAXI SAMPLE OTTAWA ON|30.00
+Dec 20|Dec 20|PAYMENT RECEIVED|-88.20
+--
+0
+2025-11-11 -88.20 Sample Hardware
+2025-11-20 +50.00 Payment Received (TRANSFER)
+2025-12-11 -30.00 Taxi Sample
+2025-12-20 +88.20 Payment Received (TRANSFER)
+
+### Two accounts with columns at other places
+@columns 40 100 >400 >480 >560
+=January 1, 2026 to January 31, 2026
+=Chequing account 0001
+Date|Description|Withdrawals|Deposits|Balance
+Jan 1|Opening balance|||500.00
+Jan 5|SAMPLE GROCER|45.10||454.90
+Jan 31|Closing balance|||454.90
+@gap 24
+=Savings account 0002
+@columns 40 100 >250 >330
+Date|Description|Amount|Balance
+Jan 1|Opening balance||80.00
+Jan 9|TRANSFER OUT|-30.00|50.00
+Jan 31|Closing balance||50.00
+--
+0
+2026-01-05 -45.10 Sample Grocer
+2026-01-09 -30.00 Transfer Out (TRANSFER)
+
+### Two accounts with columns in another order
+@columns 40
+=From December 1, 2025 to December 31, 2025
+@gap 20
+@columns 40 90 >380 >470 >560
+=Chequing account 0001
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+Dec 1|Opening balance|||1,000.00
+Dec 3|CORNER STORE|120.00||880.00
+Dec 12|PAYROLL NORTHWIND||500.00|1,380.00
+Dec 31|Closing balance|||1,380.00
+@gap 30
+=Savings account 0002
+Date|Description|Deposits ($)|Withdrawals ($)|Balance ($)
+Dec 1|Opening balance|||4,000.00
+Dec 8|Transfer in|300.00||4,300.00
+Dec 20|Transfer out||100.00|4,200.00
+Dec 31|Closing balance|||4,200.00
+--
+0
+2025-12-03 -120.00 Corner Store
+2025-12-12 +500.00 Payroll Northwind
+2025-12-08 +300.00 Transfer in (TRANSFER)
+2025-12-20 -100.00 Transfer out (TRANSFER)
+
+### One account that adds up does not prove the other
+@columns 40
+=December 1, 2025 to December 31, 2025
+@gap 10
+@columns 40 100 >380 >470 >560
+=Chequing 0001
+Date|Description|Withdrawals|Deposits|Balance
+Dec 01|Opening balance|||1,000.00
+Dec 05|CORNER STORE|80.00||
+Dec 31|Closing balance|||900.00
+@gap 10
+=Savings 0002
+Date|Description|Withdrawals|Deposits|Balance
+Dec 01|Opening balance|||50.00
+Dec 31|Interest||0.05|50.05
+Dec 31|Closing balance|||50.05
+--
+-20.00
+2025-12-05 -80.00 Corner Store
+2025-12-31 +0.05 Interest
+
+### Other amounts beside the balances
+@columns 40 >250 300 >520
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Previous balance|200.00|Cash advances|0.00
+New balance|75.00|Minimum payment|10.00
+@gap 12
+@columns 40 90 140 >520
+Trans Date|Post Date|Description|Amount
+Dec 12|Dec 13|MAPLE GROCERY|60.00
+Jan 4|Jan 4|BOOKSHOP|15.00
+@gap 12
+@columns 40 90 140 >440
+Trans Date|Post Date|Description|Amount
+Jan 2|Jan 2|PAYMENT THANK YOU|-200.00
+--
+0
+2025-12-12 -60.00 Maple Grocery
+2026-01-04 -15.00 Bookshop
+2026-01-02 +200.00 Payment Thank You (TRANSFER)
+
+### A shop called New Balance
+@columns 40 90 140 >520
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Previous balance|||0.00
+New balance|||95.00
+Minimum payment|||10.00
+=Pay your new balance in full by the due date and no interest is charged on your purchases this month.
+Trans Date|Post Date|Description|Amount
+Dec 12|Dec 13|NEW BALANCE TORONTO ON|60.00
+Dec 14|Dec 15|BOOKSHOP|30.00
+--
+5.00 unsure
+2025-12-12 -60.00 New Balance
+2025-12-14 -30.00 Bookshop
+
+### Dates after the text, second page a little to the side
+@columns 69 >306 >405 417 >534
+=DEC 05/25 - JAN 05/26
+Description|Withdrawals|Deposits|Date|Balance
+STARTING BALANCE|||DEC05|420.00
+MAPLE GROCERY|45.10||DEC08|374.90
+@page
+@columns 77 >314 >413 425 >542
+Description|Withdrawals|Deposits|Date|Balance
+BALANCE FORWARD|||DEC31|374.90
+SAMPLE CAFE|10.00||JAN02|364.90
+SAMPLE SHOP|20.00||JAN03|344.90
+--
+0
+2025-12-08 -45.10 Maple Grocery
+2026-01-02 -10.00 Sample Cafe
+2026-01-03 -20.00 Sample Shop
+
+### Card with a minus for purchases, paid in full
+@columns 40 100 160 >520
+=May 31, 2026 - Jun 27, 2026
+Previous Amount Owing|||0.00
+New Amount Owing|||0.00
+Minimum payment|||0.00
+Transaction Date|Posted Date|Description|Amount
+Jun 2|Jun 3|SAMPLE CAFE|-30.00
+Jun 5|Jun 6|SAMPLE SHOP|-20.00
+Jun 10|Jun 10|Payment|50.00
+--
+0
+2026-06-02 -30.00 Sample Cafe
+2026-06-05 -20.00 Sample Shop
+2026-06-10 +50.00 Payment (TRANSFER)
+
+### Card with a minus for purchases, other words for the balances
+@columns 40 105 170 >560
+=Dec 9, 2025 - Jan 8, 2026
+Amount owing last month|||$45.00
+Amount owing|||$36.50
+Minimum payment|||$10.00
+Date|Posted|Description|Amount
+Dec 11|Dec 12|CAFE EXAMPLE OTTAWA ON|-$6.50
+Dec 28|Dec 29|Payment|$45.00
+Dec 31|Jan 2|TAXI EXAMPLE OTTAWA ON|-$30.00
+--
+0
+2025-12-11 -6.50 Cafe Example
+2025-12-28 +45.00 Payment (TRANSFER)
+2025-12-31 -30.00 Taxi Example
+
+### A line is not its own total
+@columns 40 100 >520
+=Savings, January 1, 2026 to January 31, 2026
+Date|Description|Amount
+Jan 31|INTEREST|4.40
+--
+none unsure
+2026-01-31 +4.40 Interest
+
+### One of two totals is not enough
+@columns 40 90 140 >520
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Total payments|||200.00
+Total purchases|||60.00
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Dec 12|Dec 13|MAPLE GROCERY|60.00
+--
+none unsure
+2025-12-12 -60.00 Maple Grocery
+
+### Both totals
+@columns 40 90 140 >520
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Total payments|||200.00
+Total purchases|||60.00
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Dec 12|Dec 13|MAPLE GROCERY|60.00
+@gap 12
+@columns 40 90 140 >440
+Trans Date|Post Date|Description|Amount
+Jan 2|Jan 2|PAYMENT THANK YOU|-200.00
+--
+0
+2025-12-12 -60.00 Maple Grocery
+2026-01-02 +200.00 Payment Thank You (TRANSFER)
+
+### Shops with a year in their name
+@columns 40 90 >380 >470 >560
+=January 1, 2026 to January 31, 2026
+Date|Description|Withdrawals|Deposits|Balance
+Jan 4|1909 LIBRAIRIE EXEMPLE|60.00||440.00
+Jan 5|SAMPLE GROCER|40.00||400.00
+Jan 15|SAMPLE PAYROLL||900.00|1,300.00
+Jan 16|2001 AUDIO SAMPLE|10.00||1,290.00
+--
+0
+2026-01-04 -60.00 Librairie Exemple
+2026-01-05 -40.00 Sample Grocer
+2026-01-15 +900.00 Sample Payroll
+2026-01-16 -10.00 Audio Sample
+
+### Initials are not a date format
+@columns 40 100 >380 >470 >560
+=J M SAMPLE
+=November 1, 2025 to January 31, 2026
+Date|Description|Withdrawals|Deposits|Balance
+|Opening balance|||500.00
+11/12|SAMPLE GROCER|45.10||454.90
+12/11|SAMPLE PAYROLL||900.00|1,354.90
+01/12|SAMPLE RENT|800.00||554.90
+|Closing balance|||554.90
+--
+0 unclear
+2025-11-12 -45.10 Sample Grocer
+2025-12-11 +900.00 Sample Payroll
+2026-01-12 -800.00 Sample Rent
+
+### Day and month in columns of their own
+@columns 40 60 85 >480 >560
+=Statement date: 8 janvier 2026
+J|M|Description|Montant|Solde
+|||Solde précédent|100,00
+11|12|EPICERIE EXEMPLE|-20,00|80,00
+12|12|LIBRAIRIE EXEMPLE|-30,00|50,00
+--
+0 unsure
+2025-12-11 -20.00 Epicerie Exemple
+2025-12-12 -30.00 Librairie Exemple
+
+### Card with columns for debits and credits
+@columns 40 100 160 >470 >560
+=Période du 9 déc. 2025 au 8 janv. 2026
+Solde précédent||||220,00
+Nouveau solde||||65,00
+Paiement minimum||||10,00
+Opération|Inscription|Description|Débits|Crédits
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|75,00|
+28 déc.|29 déc.|PAIEMENT CAISSE||220,00
+30 déc.|31 déc.|TAXI EXEMPLE LAVAL QC|20,00|
+2 janv.|3 janv.|SOULIERS EXEMPLE LAVAL QC||30,00
+--
+0
+2025-12-11 -75.00 Epicerie Erable
+2025-12-28 +220.00 Caisse (TRANSFER)
+2025-12-30 -20.00 Taxi Exemple
+2026-01-02 +30.00 Souliers Exemple (REFUND)
+
+### Card with columns for purchases and payments
+@columns 40 100 160 >470 >560
+=Période du 9 déc. 2025 au 8 janv. 2026
+Solde précédent||||220,00
+Nouveau solde||||95,00
+Paiement minimum||||10,00
+Opération|Inscription|Description|Achats|Paiements
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|75,00|
+28 déc.|29 déc.|PAIEMENT REÇU||220,00
+30 déc.|31 déc.|TAXI EXEMPLE LAVAL QC|20,00|
+--
+0
+2025-12-11 -75.00 Epicerie Erable
+2025-12-28 +220.00 Paiement Reçu (TRANSFER)
+2025-12-30 -20.00 Taxi Exemple
+
+### Headings are not totals on a card either
+@columns 40 95 150 >470 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance||||45.00
+New balance||||999.00
+Minimum payment||||10.00
+Trans Date|Post Date|Description|Debits|Credits
+Dec 11|Dec 12|MAPLE GROCERY|50.00|
+Dec 28|Dec 29|PAYMENT RECEIVED||45.00
+--
+949.00
+2025-12-11 -50.00 Maple Grocery
+2025-12-28 +45.00 Payment Received (TRANSFER)
+
+### Day first in an English file
+@columns 40 110 >380 >470 >560
+=February 5, 2026 to March 10, 2026
+Date|Description|Withdrawals|Deposits|Balance
+10/02/2026|SAMPLE GROCER|45.10||454.90
+15/02/2026|SAMPLE PAYROLL||900.00|1,354.90
+05/03/2026|SAMPLE RENT|800.00||554.90
+--
+0
+2026-02-10 -45.10 Sample Grocer
+2026-02-15 +900.00 Sample Payroll
+2026-03-05 -800.00 Sample Rent
+
+### Month first in a French file
+@columns 40
+=Période du 2025-12-05 au 2026-01-04
+@columns 40 60 85 >450 >560
+MM|JJ|DESCRIPTION|MONTANT ($)|SOLDE ($)
+12|05|SOLDE PRÉCÉDENT||1 000,00
+12|08|EPICERIE EXEMPLE|60,00|940,00
+12|22|VIREMENT DE J EXEMPLE|100,00|1 040,00
+01|02|HYDRO EXEMPLE|40,00|1 000,00
+--
+0
+2025-12-08 -60.00 Epicerie Exemple
+2025-12-22 +100.00 Virement De J Exemple (TRANSFER)
+2026-01-02 -40.00 Hydro Exemple
+
+### Posting date first
+@columns 40 100 170 >520
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Previous balance|||200.00
+New balance|||75.00
+Minimum payment|||10.00
+Posting date|Trans. date|Description|Amount
+Dec 15|Dec 12|MAPLE GROCERY OTTAWA ON|60.00
+Jan 2|Jan 2|PAYMENT THANK YOU|-200.00
+Jan 6|Jan 4|BOOKSHOP|15.00
+--
+0
+2025-12-12 -60.00 Maple Grocery
+2026-01-02 +200.00 Payment Thank You (TRANSFER)
+2026-01-04 -15.00 Bookshop
+
+### Interest at the left edge, without a date
+@columns 40 95 150 >560
+=Période du 9 déc. 2025 au 8 janv. 2026
+Solde précédent|||45,00
+Nouveau solde|||84,40
+Paiement minimum|||10,00
+Opération|Inscription|Description|Montant
+11 déc.|14 déc.|EPICERIE ERABLE LAVAL QC|50,00
+28 déc.|29 déc.|PAIEMENT REÇU - MERCI|-45,00
+31 déc.|02 janv.|TAXI EXEMPLE LAVAL QC|30,00
+Intérêts sur les achats|||4,40
+--
+0
+2025-12-11 -50.00 Epicerie Erable
+2025-12-28 +45.00 Paiement Reçu - Merci (TRANSFER)
+2025-12-31 -30.00 Taxi Exemple
+2025-12-31 -4.40 Intérêts sur les achats
+
+### Card without spaces between the words
+@columns 40 85 130 >560
+=STATEMENTFROMDEC20,2025TOJAN19,2026
+PREVIOUSACCOUNTBALANCE|||$500.00
+Minimumpayment|||$10.00
+DEC21|DEC22|MAPLEGROCERY|$64.20
+JAN05|JAN05|PAYMENT-THANKYOU|-$500.00
+TOTALACCOUNTBALANCE|||$64.20
+--
+0
+2025-12-21 -64.20 Maplegrocery
+2026-01-05 +500.00 Payment-Thankyou (TRANSFER)
+
+### Card without the usual words
+@columns 40 100 160 >560
+=Relevé du 9 déc. 2025 au 8 janv. 2026
+Solde précédent|||45,00 $
+Nouveau solde|||80,00 $
+Versement requis|||10,00 $
+Limite autorisée|||2 000,00 $
+Opération|Inscription|Description|Montant
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|50,00
+28 déc.|29 déc.|PAIEMENT REÇU - MERCI|45,00 CR
+31 déc.|2 janv.|TAXI EXEMPLE LAVAL QC|30,00
+--
+0
+2025-12-11 -50.00 Epicerie Erable
+2025-12-28 +45.00 Paiement Reçu - Merci (TRANSFER)
+2025-12-31 -30.00 Taxi Exemple
+
+### Panel at the left of the transactions
+@columns 40 >190 220 265 310 >580
+=Statement period Dec 9, 2025 - Jan 8, 2026
+||Trans|Post|Description|Amount
+Previous balance|$45.00|Dec 11|Dec 12|MAPLE GROCERY OTTAWA ON|50.00
+Payments|-$45.00|Dec 28|Dec 29|PAYMENT RECEIVED|-45.00
+Purchases|$80.00|Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00
+New balance|$80.00||||
+Minimum payment|$10.00||||
+--
+0
+2025-12-11 -50.00 Maple Grocery
+2025-12-28 +45.00 Payment Received (TRANSFER)
+2025-12-31 -30.00 Taxi Sample
+
+### Reference numbers before the dates
+@columns 40 130 180 230 >560
+=Statement date: January 8, 2026
+Previous balance||||45.00
+New balance||||80.00
+Minimum payment||||10.00
+Reference|Trans|Post|Description|Amount
+8523100401|Dec 11|Dec 12|MAPLE GROCERY OTTAWA ON|50.00
+8523100402|Dec 28|Dec 29|PAYMENT - THANK YOU|-45.00
+XXXX 0001|Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00
+--
+0
+2025-12-11 -50.00 Maple Grocery
+2025-12-28 +45.00 Payment - Thank You (TRANSFER)
+2025-12-31 -30.00 Taxi Sample
+
+### Transfers and fees on a card
+@columns 40 100 160 >560
+=Statement period Dec 09, 2025 - Jan 08, 2026
+Previous Balance|||$0.00
+New Balance|||$1,098.75
+Minimum Payment|||$10.00
+Trans Date|Post Date|Description|Amount
+Dec 11|Dec 12|BALANCE TRANSFER|$1,000.00
+Dec 11|Dec 12|BALANCE TRANSFER FEE|$30.00
+Dec 20|Dec 21|AIRPORT TRANSFER LISBOA PT|$60.00
+Jan 08|Jan 08|BALANCE TRANSFER INTEREST|$8.75
+--
+0
+2025-12-11 -1000.00 Balance Transfer (TRANSFER)
+2025-12-11 -30.00 Balance Transfer Fee
+2025-12-20 -60.00 Airport Transfer Lisboa PT
+2026-01-08 -8.75 Balance Transfer Interest
+
+### Words for a payment
+@columns 40 100 160 >560
+=Statement period Dec 09, 2025 - Jan 08, 2026
+Previous Balance|||$140.00
+New Balance|||$0.00
+Minimum Payment Due|||$10.00
+Trans Date|Post Date|Description|Amount
+Dec 11|Dec 12|ONLINE PAYMENT|-$20.00
+Dec 12|Dec 13|PREAUTHORIZED PAYMENT|-$20.00
+Dec 13|Dec 14|PRE-AUTH PMT|-$20.00
+Dec 14|Dec 15|AUTOPAY|-$20.00
+Dec 15|Dec 16|VOTRE PAIEMENT|-$20.00
+Dec 16|Dec 17|PRÉLÈVEMENT AUTOMATIQUE|-$20.00
+Dec 17|Dec 18|VERSEMENT REÇU|-$20.00
+Dec 18|Dec 19|PAYMENT REFUND SAMPLE SHOP|-$5.00
+Dec 30|Dec 31|TAXI SAMPLE TORONTO ON|$5.00
+--
+0
+2025-12-11 +20.00 Online (TRANSFER)
+2025-12-12 +20.00 Preauthorized Payment (TRANSFER)
+2025-12-13 +20.00 Pre-Auth (TRANSFER)
+2025-12-14 +20.00 Autopay (TRANSFER)
+2025-12-15 +20.00 Votre (TRANSFER)
+2025-12-16 +20.00 Prélèvement Automatique (TRANSFER)
+2025-12-17 +20.00 Versement Reçu (TRANSFER)
+2025-12-18 +5.00 Refund Sample Shop (REFUND)
+2025-12-30 -5.00 Taxi Sample
+
+### Refunds under payments and credits
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||45.00
+New balance|||30.00
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+=Payments and Credits
+Dec 28|Dec 29|PAYMENT|-45.00
+Jan 2|Jan 3|SHOE SHOP OTTAWA ON|-20.00
+=Purchases
+Dec 11|Dec 12|MAPLE GROCERY OTTAWA ON|50.00
+--
+0
+2025-12-28 +45.00 Payment (TRANSFER)
+2026-01-02 +20.00 Shoe Shop (REFUND)
+2025-12-11 -50.00 Maple Grocery
+
+### Payment without a sign
+@columns 40 100 160 >560
+=Relevé du 9 déc. 2025 au 8 janv. 2026
+Solde précédent|||220,00 $
+Nouveau solde|||95,00 $
+Paiement minimum|||10,00 $
+Opération|Inscription|Description|Montant
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|75,00 $
+28 déc.|29 déc.|PAIEMENT EN LIGNE|220,00 $
+30 déc.|31 déc.|TAXI EXEMPLE LAVAL QC|20,00 $
+--
+0
+2025-12-11 -75.00 Epicerie Erable
+2025-12-28 +220.00 En Ligne (TRANSFER)
+2025-12-30 -20.00 Taxi Exemple
+
+### Refunds without a sign
+@columns 40 100 160 >560
+=Relevé du 9 déc. 2025 au 8 janv. 2026
+Solde précédent|||0,00 $
+Nouveau solde|||70,00 $
+Paiement minimum|||10,00 $
+Opération|Inscription|Description|Montant
+=Retours et autres crédits
+20 déc.|21 déc.|SOULIERS EXEMPLE LAVAL QC|5,00 $
+=Achats
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|75,00 $
+--
+0
+2025-12-20 +5.00 Souliers Exemple (REFUND)
+2025-12-11 -75.00 Epicerie Erable
+
+### Other tables below those of a card
+@columns 40 95 150 >400 >480 >560
+=Période du 9 déc. 2025 au 8 janv. 2026
+Solde précédent|||||45,00 $
+Nouveau solde|||||150,00 $
+Paiement minimum|||||110,00 $
+Opération|Inscription|Description|||Montant ($)
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|||50,00
+28 déc.|29 déc.|PAIEMENT REÇU - MERCI|||-45,00
+8 janv.|8 janv.|VERSEMENT 2 DE 6 MEUBLES|||100,00
+=Vos plans de versements
+Date de début||Plan|Montant initial|Versement|Solde restant
+8 nov. 2025||MEUBLES EXEMPLE LAVAL QC|600,00|100,00|400,00
+=Calcul des intérêts
+Du|Au|Type|Taux|Solde moyen|Intérêts
+9 déc.|8 janv.|Achats|20,99 %|1 130,00|2,35
+--
+0
+2025-12-11 -50.00 Epicerie Erable
+2025-12-28 +45.00 Paiement Reçu - Merci (TRANSFER)
+2026-01-08 -100.00 Versement De Meubles
+
+### A reminder of the next payment
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||45.00
+New balance|||50.00
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Dec 11|Dec 12|MAPLE GROCERY OTTAWA ON|50.00
+Dec 28|Dec 29|PAYMENT - THANK YOU|-45.00
+Jan 12||Pre-authorized payment from your bank account|10.00
+--
+0
+2025-12-11 -50.00 Maple Grocery
+2025-12-28 +45.00 Payment - Thank You (TRANSFER)
+
+### Another column with amounts at the right
+@columns 40 95 150 >420 >560
+=Période du 9 déc. 2025 au 8 janv. 2026
+Solde précédent||||45,00 $
+Nouveau solde||||82,00 $
+Paiement minimum||||10,00 $
+Opération|Inscription|Description|Montant|Montant de la remise
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|50,00 $|0,50 $
+20 déc.|22 déc.|LIBRAIRIE NEW YORK NY|32,00 $|0,96 $
+28 déc.|29 déc.|PAIEMENT REÇU - MERCI|-45,00 $|0,00 $
+--
+0
+2025-12-11 -50.00 Epicerie Erable
+2025-12-20 -32.00 Librairie New York Ny
+2025-12-28 +45.00 Paiement Reçu - Merci (TRANSFER)
+
+### The original amount at the right
+@columns 40 95 150 >420 >560
+=Période du 9 déc. 2025 au 8 janv. 2026
+Solde précédent||||0,00 $
+Nouveau solde||||82,00 $
+Paiement minimum||||10,00 $
+Opération|Inscription|Description|Montant (CAD)|Montant d’origine
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|50,00 $|50,00 $
+20 déc.|22 déc.|LIBRAIRIE NEW YORK NY|32,00 $|22,85 $
+--
+0
+2025-12-11 -50.00 Epicerie Erable
+2025-12-20 -32.00 Librairie New York Ny
+
+### Day, name of the month, two digits for the year
+@columns 40 105 170 >560
+=Statement period 09-DEC-25 to 08-JAN-26
+Previous balance|||$45.00
+New balance|||$80.00
+Minimum payment|||$10.00
+Trans Date|Post Date|Description|Amount ($)
+11-DEC-25|12-DEC-25|MAPLE GROCERY OTTAWA ON|50.00
+28-DEC-25|29-DEC-25|PAYMENT RECEIVED - THANK YOU|-45.00
+31-DEC-25|02-JAN-26|TAXI SAMPLE TORONTO ON|30.00
+--
+0
+2025-12-11 -50.00 Maple Grocery
+2025-12-28 +45.00 Payment Received - Thank You (TRANSFER)
+2025-12-31 -30.00 Taxi Sample
+
+### The same with spaces
+@columns 40 100 >380 >470 >560
+=Relevé 28 NOV 25 - 31 DEC 25
+Date|Description|Withdrawals|Deposits|Balance
+28 NOV 25|Balance forward|||700.00
+03 DEC 25|CORNER STORE|12.00||688.00
+10 DEC 25|PAYROLL||900.00|1,588.00
+--
+0
+2025-12-03 -12.00 Corner Store
+2025-12-10 +900.00 Payroll
+
+### CR after a space moves the digits
+@columns 40 105 170 >560
+=Relevé du 9 déc. 2025 au 8 janv. 2026
+Solde précédent|||45,00 $
+Nouveau solde|||80,00 $
+Paiement minimum|||10,00 $
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|50,00 $
+28 déc.|29 déc.|PAIEMENT REÇU - MERCI|45,00 $ CR
+31 déc.|2 janv.|TAXI EXEMPLE LAVAL QC|30,00 $
+--
+0
+2025-12-11 -50.00 Epicerie Erable
+2025-12-28 +45.00 Paiement Reçu - Merci (TRANSFER)
+2025-12-31 -30.00 Taxi Exemple
+
+### A panel beside the heading of the column
+@columns 40 95 150 >390 400 >590
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||45.00||
+New balance|||80.00||
+Trans Date|Post Date|Description|Amount|Minimum payment|10.00
+=XXXX XXXX XXXX 0001
+||||Available credit|
+Dec 11|Dec 12|MAPLE GROCERY OTTAWA ON|50.00||4,920.00
+Dec 28|Dec 29|PAYMENT - THANK YOU|-45.00||
+Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00||
+--
+0
+2025-12-11 -50.00 Maple Grocery
+2025-12-28 +45.00 Payment - Thank You (TRANSFER)
+2025-12-31 -30.00 Taxi Sample
+
+### A minus apart from its amount
+@columns 40 95 150 >400 404 440
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||45.00||
+New balance|||30.00||
+Minimum payment|||10.00||
+Trans Date|Post Date|Description|Amount||Category
+Dec 11|Dec 12|MAPLE GROCERY OTTAWA ON|50.00||Groceries
+Dec 28|Dec 29|PAYMENT - THANK YOU|45.00|-|
+Jan 2|Jan 3|SHOE SHOP OTTAWA ON|20.00|-|Clothing
+--
+0
+2025-12-11 -50.00 Maple Grocery
+2025-12-28 +45.00 Payment - Thank You (TRANSFER)
+2026-01-02 +20.00 Shoe Shop (REFUND)
+
+### Reference numbers with letters
+@columns 40 85 130 230 >560
+=Statement period Dec 09, 2025 - Jan 08, 2026
+Previous Balance||||$220.00
+New Balance||||$95.00
+Minimum Payment||||$10.00
+Trans|Post|Reference no.|Description|Amount
+Dec 11|Dec 12|F0123456789|MAPLE GROCERY OTTAWA ON|75.00
+Dec 28|Dec 29|F0123456790|PAYMENT RECEIVED|220.00CR
+Dec 30|Dec 31|F0123456791|TAXI SAMPLE TORONTO ON|20.00
+--
+0
+2025-12-11 -75.00 Maple Grocery
+2025-12-28 +220.00 Payment Received (TRANSFER)
+2025-12-30 -20.00 Taxi Sample
+
+### Balances called something else
+@columns 40 105 170 >560
+=Relevé du 9 déc. 2025 au 8 janv. 2026
+Solde du mois précédent|||45,00 $
+Solde dû|||80,00 $
+Paiement minimum|||10,00 $
+Opération|Inscription|Description|Montant
+11 déc.|12 déc.|EPICERIE ERABLE LAVAL QC|50,00
+28 déc.|29 déc.|PAIEMENT REÇU - MERCI|-45,00
+31 déc.|2 janv.|TAXI EXEMPLE LAVAL QC|30,00
+--
+0
+2025-12-11 -50.00 Epicerie Erable
+2025-12-28 +45.00 Paiement Reçu - Merci (TRANSFER)
+2025-12-31 -30.00 Taxi Exemple
+
+### A date and an amount above the table
+@columns 40 >400
+=Statement period December 1, 2025 to December 31, 2025
+Dec 31, 2025 Chequing 0001|$1,380.00
+@gap 20
+@columns 40 90 >380 >470 >560
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+Dec 1|Opening balance|||1,000.00
+Dec 3|CORNER STORE|120.00||880.00
+Dec 12|PAYROLL NORTHWIND||500.00|1,380.00
+--
+0
+2025-12-03 -120.00 Corner Store
+2025-12-12 +500.00 Payroll Northwind
+
+### Balances with dates above the table
+@columns 40 200 >400
+=Sommaire du compte
+1 déc. 2025|Solde d'ouverture|1 000,00 $
+31 déc. 2025|Solde de clôture|1 380,00 $
+@gap 24
+@columns 40 100 >360 >450 >550
+Date|Opération|Retraits|Dépôts|Solde
+3 déc.|EPICERIE ERABLE|120,00||880,00
+12 déc.|PAIE NORDET||500,00|1 380,00
+--
+0
+2025-12-03 -120.00 Epicerie Erable
+2025-12-12 +500.00 Paie Nordet
+
+### Second line at the place of the description
+@columns 40
+=RELEVÉ DE COMPTE du 1 décembre 2025 au 31 décembre 2025
+@columns 40 74 98 >370 >448 >520 >588
+Date|Code|Description|Frais|Retrait|Dépôt|Solde
+||Solde reporté||||500,00
+2 DÉC|ACP|Achat préautorisé / ASSURANCES||||
+||EXEMPLE INC||40,00||460,00
+5 DÉC|SAL|Salaire / EMPLOYEUR EXEMPLE|||1 200,00|1 660,00
+--
+0
+2025-12-02 -40.00 Assurances
+2025-12-05 +1200.00 Salaire EMPLOYEUR EXEMPLE
+
+### A fee and a withdrawal in one line
+@columns 40
+=RELEVÉ DE COMPTE du 1 décembre 2025 au 31 décembre 2025
+@columns 40 74 98 >370 >448 >520 >588
+Date|Code|Description|Frais|Retrait|Dépôt|Solde
+||Solde reporté||||500,00
+2 DÉC|RGA|Retrait au guichet|1,50|40,00||458,50
+5 DÉC|SAL|Salaire / EMPLOYEUR EXEMPLE|||1 200,00|1 658,50
+--
+0
+2025-12-02 -41.50 Retrait au guichet
+2025-12-05 +1200.00 Salaire EMPLOYEUR EXEMPLE
+
+### Second line a little to the right
+@columns 40
+=December 1, 2025 to December 31, 2025
+@columns 40 90 100 >380 >470 >560
+Date|Description||Withdrawals|Deposits|Balance
+Dec 1|Opening balance||||1,000.00
+3 Dec|Interac purchase - 1123||||
+||CORNER STORE|20.00||980.00
+5 Dec|HYDRO||80.00||900.00
+--
+0
+2025-12-03 -20.00 Corner Store
+2025-12-05 -80.00 Hydro
+
+### An offer with a later date
+@columns 40
+=Ouvrez un CPG avant le 30 novembre 2026
+=Relevé au 31 décembre 2025
+@columns 40 100 >380 >470 >560
+Date|Description|Retraits|Dépôts|Solde
+01 déc|Solde reporté|||1 000,00
+03 déc|EPICERIE ERABLE|20,00||980,00
+12 déc|PAIE NORDET||500,00|1 480,00
+--
+0
+2025-12-03 -20.00 Epicerie Erable
+2025-12-12 +500.00 Paie Nordet
+
+### Another period above that of the statement
+@columns 40
+=Special savings rate from March 16, 2026 to May 31, 2026. Ask us today.
+=Fee summary for November 1, 2025 to November 30, 2025
+=Statement period December 1, 2025 to December 31, 2025
+@gap 20
+@columns 40 100 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+Dec 01|Opening balance|||1,000.00
+Dec 03|CORNER STORE|120.00||880.00
+Dec 12|PAYROLL NORTHWIND||500.00|1,380.00
+Dec 18|HYDRO|80.00||1,300.00
+Dec 31|Closing balance|||1,300.00
+--
+0
+2025-12-03 -120.00 Corner Store
+2025-12-12 +500.00 Payroll Northwind
+2025-12-18 -80.00 Hydro
+
+### Totals in French
+@columns 40
+=Relevé du 1 décembre 2025 au 31 décembre 2025
+@columns 40 90 >380 >470 >560
+Date|Description|Retraits|Dépôts|Solde
+1 déc|Solde précédent|||1 000,00
+3 déc|EPICERIE ERABLE|120,00||880,00
+12 déc|PAIE NORDET||500,00|1 380,00
+|Totaux|120,00|500,00|
+31 déc.|Totaux de clôture|120,00|500,00|
+--
+0
+2025-12-03 -120.00 Epicerie Erable
+2025-12-12 +500.00 Paie Nordet
+
+### Totals of a page
+@columns 40
+=December 1, 2025 to December 31, 2025
+@columns 40 90 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+Dec 1|Opening balance|||1,000.00
+Dec 3|CORNER STORE|200.00||800.00
+|Page total|200.00||
+Dec 12|PAYROLL||500.00|1,300.00
+|Statement totals|200.00|500.00|
+--
+0
+2025-12-03 -200.00 Corner Store
+2025-12-12 +500.00 Payroll
+
+### Shops called Total and Starting
+@columns 40
+=From December 1, 2025 to December 31, 2025
+@gap 20
+@columns 40 80 >380 >470 >560
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+|Opening Balance|||1,000.00
+3 Dec|CORNER STORE|20.00||
+|TOTAL WINE AND MORE|61.33||
+|STARTING POINT GYM|30.00||888.67
+12 Dec|PAYROLL NORTHWIND||500.00|1,388.67
+15 Dec|NEW BALANCE 0412|100.00||1,288.67
+|Closing Balance|||1,288.67
+--
+0
+2025-12-03 -20.00 Corner Store
+2025-12-03 -61.33 Total Wine And More
+2025-12-03 -30.00 Starting Point Gym
+2025-12-12 +500.00 Payroll Northwind
+2025-12-15 -100.00 New Balance
+
+### Another name for the opening balance
+@columns 40
+=Relevé du 1 décembre 2025 au 31 décembre 2025
+@columns 40 90 >450 >560
+Date|Description|Montant|Solde
+1 déc|Solde à l'ouverture||500,00
+3 déc|EPICERIE ERABLE|20,00|480,00
+5 déc|HYDRO|100,00|380,00
+31 déc|Frais mensuels|10,00|370,00
+--
+0
+2025-12-03 -20.00 Epicerie Erable
+2025-12-05 -100.00 Hydro
+2025-12-31 -10.00 Frais mensuels
+
+### Balances that show something is missing
+@columns 40
+=Période du 1 décembre 2025 au 31 décembre 2025
+@gap 20
+@columns 40 100 >380 >470 >560
+DATE|DESCRIPTION|DÉBIT ($)|CRÉDIT ($)|SOLDE ($)
+01 déc|SOLDE PRÉCÉDENT|||1 000,00
+05 déc|EPICERIE EXEMPLE|60,25||939,75
+15 déc|PAIE EXEMPLE CIE||1 100,00|2 000,00
+--
+-39.75
+2025-12-05 -60.25 Epicerie Exemple
+2025-12-15 +1100.00 Paie Exemple Cie
+
+### A list of fees below the account
+@columns 40
+=From December 1, 2025 to December 31, 2025
+@gap 20
+@columns 40 90 >380 >470 >560
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+Dec 1|Opening balance|||1,000.00
+Dec 3|CORNER STORE|120.00||880.00
+Dec 12|PAYROLL NORTHWIND||500.00|1,380.00
+Dec 31|MONTHLY FEE|10.95||1,369.05
+Dec 31|Closing balance|||1,369.05
+|Interest paid year to date||12.35|
+@gap 30
+=Details of your fees this month
+@columns 40 90 >380
+Date|Fee|Amount ($)
+Dec 31|MONTHLY FEE|10.95
+--
+0
+2025-12-03 -120.00 Corner Store
+2025-12-12 +500.00 Payroll Northwind
+2025-12-31 -10.95 Monthly Fee
+
+### Headings at the left of their column
+@columns 40
+=Relevé du 1 décembre 2025 au 31 décembre 2025
+@gap 20
+@columns 40 90 310 400 490
+Date|Description|Retraits|Dépôts|Solde
+@columns 40 90 >380 >470 >560
+1 déc|Solde d'ouverture|||1 000,00
+3 déc|EPICERIE ERABLE|20,00||980,00
+12 déc|PAIE NORDET||50,00|1 030,00
+15 déc|PHARMACIE|30,00||1 000,00
+31 déc|Solde de clôture|||1 000,00
+--
+0
+2025-12-03 -20.00 Epicerie Erable
+2025-12-12 +50.00 Paie Nordet
+2025-12-15 -30.00 Pharmacie
+
+### Payments as the name of a column
+@columns 40
+=Relevé du 1 décembre 2025 au 31 décembre 2025
+@gap 20
+@columns 40 100 >380 >470 >560
+Date|Description|Paiements|Dépôts|Solde
+01 déc|Solde reporté|||1 000,00
+03 déc|EPICERIE ERABLE|20,00||980,00
+12 déc|PAIE NORDET||500,00|1 480,00
+--
+0
+2025-12-03 -20.00 Epicerie Erable
+2025-12-12 +500.00 Paie Nordet
+
+### No headings, few deposits
+@columns 40
+=December 1, 2025 to December 31, 2025
+@columns 40 100 >380 >470 >560
+Dec 1|Opening balance|||1,000.00
+Dec 3|CORNER STORE|20.00||980.00
+Dec 5|HYDRO|80.00||900.00
+Dec 8|PHARMACY|10.00||890.00
+Dec 12|PAYROLL||500.00|1,390.00
+Dec 20|BOOKSHOP|90.00||1,300.00
+--
+0
+2025-12-03 -20.00 Corner Store
+2025-12-05 -80.00 Hydro
+2025-12-08 -10.00 Pharmacy
+2025-12-12 +500.00 Payroll
+2025-12-20 -90.00 Bookshop
+
+### Several of a day, each over two lines
+@columns 40
+=From December 1, 2025 to December 31, 2025
+@columns 40 80 >380 >470 >560
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+|Opening Balance|||1,000.00
+3 Dec|PAYROLL NORTHWIND||500.00|
+|e-Transfer sent|||
+|J SAMPLE ABC123|50.00||1,450.00
+15 Dec|HYDRO|100.00||1,350.00
+|Closing Balance|||1,350.00
+--
+0
+2025-12-03 +500.00 Payroll Northwind
+2025-12-03 -50.00 e-Transfer sent J SAMPLE ABC123
+2025-12-15 -100.00 Hydro
+
+### A day that goes on after the page
+@columns 40
+=From December 1, 2025 to December 31, 2025
+@columns 40 80 >380 >470 >560
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+|Opening Balance|||1,000.00
+3 Dec|CORNER STORE|20.00||980.00
+12 Dec|HYDRO|80.00||
+|e-Transfer sent|||
+@page
+@columns 40 >400
+=From December 1, 2025 to December 31, 2025
+Your closing balance on December 31, 2025|$840.00
+@gap 20
+@columns 40 80 >380 >470 >560
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+|J SAMPLE ABC123|30.00||870.00
+|PHARMACY|30.00||840.00
+|Closing Balance|||840.00
+--
+0
+2025-12-03 -20.00 Corner Store
+2025-12-12 -80.00 Hydro
+2025-12-12 -30.00 e-Transfer sent J SAMPLE ABC123
+2025-12-12 -30.00 Pharmacy
+
+### What a French bank writes before a shop
+@columns 40
+=Relevé du 1 décembre 2025 au 31 décembre 2025
+@columns 40 100 >450 >500 >570
+Date|Description|Retraits|Dépôts|Solde
+01 déc|Solde d'ouverture|||1 000,00
+03 déc|Achat par carte de débit, EPICERIE ERABLE|10,00||990,00
+04 déc|Paiement de facture - HYDRO EXEMPLE|10,00||980,00
+05 déc|Achat au point de vente BOUTIQUE EXEMPLE|10,00||970,00
+11 déc|Paiement facture - AccèsD Internet / HYDRO EXEMPLE|10,00||960,00
+12 déc|Achat au point de vente|10,00||950,00
+|PHARMACIE EXEMPLE|||
+--
+0
+2025-12-03 -10.00 Epicerie Erable
+2025-12-04 -10.00 Hydro Exemple
+2025-12-05 -10.00 Boutique Exemple
+2025-12-11 -10.00 Hydro Exemple
+2025-12-12 -10.00 Pharmacie Exemple
+
+### The shop beside the balance, or after the date of the purchase
+@columns 40
+=Statement period December 1, 2025 to December 31, 2025
+@gap 20
+@columns 40 90 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+Dec 1|Opening balance|||1,000.00
+Dec 3|Interac purchase|120.00||
+|CORNER STORE OTTAWA|||880.00
+Dec 4|POINT OF SALE|30.00||850.00
+|DEC 03 PHARMACY OTTAWA|||
+Dec 31|Closing balance|||850.00
+--
+0
+2025-12-03 -120.00 Corner Store Ottawa
+2025-12-04 -30.00 Pharmacy Ottawa
+
+### Year first, with two digits
+@columns 40
+=Période du 2025-12-01 au 2025-12-31
+@gap 20
+@columns 40 100 >380 >470 >560
+Date|Description|Retraits|Dépôts|Solde
+25-12-01|Solde reporté|||1 000,00
+25-12-03|EPICERIE ERABLE|20,00||980,00
+25-12-12|PAIE NORDET||500,00|1 480,00
+25-12-15|PHARMACIE|30,00||1 450,00
+--
+0
+2025-12-03 -20.00 Epicerie Erable
+2025-12-12 +500.00 Paie Nordet
+2025-12-15 -30.00 Pharmacie
+
+### Year first, with the name of the month
+@columns 40
+=Statement period 2025-DEC-01 to 2025-DEC-31
+@columns 40 110 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+2025-DEC-01|Opening balance|||1,000.00
+2025-DEC-03|CORNER STORE|20.00||980.00
+--
+0
+2025-12-03 -20.00 Corner Store
+
+### Days of the week
+@columns 40
+=Statement period December 1, 2025 to December 31, 2025
+@gap 20
+@columns 40 110 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+Mon, Dec 1|Opening balance|||1,000.00
+Wed, Dec 3|CORNER STORE|120.00||880.00
+Fri, Dec 12|PAYROLL NORTHWIND||500.00|1,380.00
+Wed, Dec 31|Closing balance|||1,380.00
+--
+0
+2025-12-03 -120.00 Corner Store
+2025-12-12 +500.00 Payroll Northwind
+
+### Amounts on a line of their own
+@columns 40
+=From December 1, 2025 to December 31, 2025
+@columns 40 80 >380 >470 >560
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+1 Dec|Opening Balance|||1,000.00
+3 Dec|e-Transfer sent J SAMPLE|||
+||50.00||950.00
+12 Dec|PAYROLL NORTHWIND||500.00|1,450.00
+15 Dec|HYDRO|100.00||1,350.00
+31 Dec|Closing Balance|||1,350.00
+--
+0
+2025-12-03 -50.00 e-Transfer sent J SAMPLE
+2025-12-12 +500.00 Payroll Northwind
+2025-12-15 -100.00 Hydro
+
+### Two lines above the amount and two below
+@columns 40
+=January 01, 2026 To January 31, 2026
+@gap 20
+@columns 40 110 >470 >560
+Transaction Date|Transaction Description|Amount($)|Balance($)
+01 Jan 2026|Opening Balance|0.00|900.00
+|Interac e-Transfer to||
+|A SAMPLE||
+05 Jan 2026||30.00|870.00
+|memo: hockey||
+|CA0001||
+|Internet Deposit from||
+|Tangerine Savings||
+10 Jan 2026||50.00|920.00
+|memo: groceries||
+|0000000000||
+31 Jan 2026|Closing Balance|0.00|920.00
+--
+0
+2026-01-05 -30.00 Interac e-Transfer to A SAMPLE memo: hockey CA0001
+2026-01-10 +50.00 Tangerine Savings
+
+### An account in US dollars
+@columns 40 >300
+=U.S. DOLLAR CHEQUING ACCOUNT (USD)
+=For Dec 1 to Dec 31, 2025
+Opening balance on Dec 1, 2025|US$1,000.00
+Closing balance on Dec 31, 2025|US$940.00
+@gap
+@columns 40 90 >380 >470 >560
+Date|Description|Withdrawals (USD)|Deposits (USD)|Balance (USD)
+Dec 1|Opening balance|||1,000.00
+Dec 5|MAPLE BOOKS|60.00||940.00
+|Closing balance|||940.00
+--
+0 USD
+2025-12-05 -60.00 Maple Books
+
+### Balances as a sum, with the labels above
+@columns 64 150 245 340 405
+||Nouv. opérations, redressements||Montant
+Solde précédent $|Paiements et crédits $|et frais financiers $|Nouveau solde $|minimum dû $
+@columns >109 122 >198 211 >288 301 >378 >457
+500,00|-|600,00|+|180,00|=|80,00|19,00
+@gap 24
+@columns 44 122 402 >555
+=Date de clôture 19 février 2026
+Date de l'opération|Renseignements|Opérations en devises|Montant $
+(Date d'inscription)|||
+2 février|PAIEMENT REÇU - MERCI||600,00
+(2 février)|Référence AXXXXXXXXXXXXXXXXXXX||CR
+20 janvier|CAFÉ DU COIN||30,00
+(21 janvier)|||
+22 janvier|SUPERMARCHÉ||150,00
+(23 janvier)|||
+--
+0
+2026-02-02 +600.00 Paiement Reçu - Merci (TRANSFER)
+2026-01-20 -30.00 Café Du Coin
+2026-01-22 -150.00 Supermarché
+
+### A second page without headings, printed to the side
+=Statement period December 1, 2025 to December 31, 2025
+@gap 20
+@columns 40 80 >380 >470 >560
+Date|Description|Withdrawals ($)|Deposits ($)|Balance ($)
+Dec 1|Opening Balance|||1,000.00
+Dec 3|CORNER STORE|20.00||980.00
+Dec 4|PAYROLL NORTHWIND||500.00|1,480.00
+@page
+@gap 40
+@columns 60 100 >410 >500 >590
+Dec 15|HYDRO|100.00||1,380.00
+Dec 20|GAS STATION|80.00||1,300.00
+--
+0
+2025-12-03 -20.00 Corner Store
+2025-12-04 +500.00 Payroll Northwind
+2025-12-15 -100.00 Hydro
+2025-12-20 -80.00 Gas Station
+
+### An offer that ends a year later
+=Relevé de compte au 31 janvier 2026
+=Taux préférentiel garanti jusqu'au 31 janvier 2027
+@gap 20
+@columns 40 90 >360 >450 >550
+Date|Opération|Débit|Crédit|Solde
+02 jan|SOLDE REPORTÉ|||412,00
+05 jan|EPICERIE ERABLE|35,00||377,00
+13 jan|PAIE NORDET||900,00|1 277,00
+--
+0
+2026-01-05 -35.00 Epicerie Erable
+2026-01-13 +900.00 Paie Nordet
+
+### Two accounts without an opening balance
+=December 2025 Statement
+@gap 20
+@columns 40 100 >470 >560
+=Personal Account
+Date|Description|Amount|Balance
+Dec 05|SAMPLE GYM|- $50.00|$950.00
+Dec 20|SAMPLE CAFE|- $10.00|$940.00
+=Notice Savings Account
+Date|Description|Amount|Balance
+Dec 08|SAMPLE GIFT|$100.00|$4,100.00
+Dec 31|Interest received|$9.75|$4,109.75
+--
+none
+2025-12-05 -50.00 Sample Gym
+2025-12-20 -10.00 Sample Cafe
+2025-12-08 +100.00 Sample Gift
+2025-12-31 +9.75 Interest received
+
+### Cheques listed once more at the end
+=Relevé du 1 décembre 2025 au 31 décembre 2025
+@columns 40 90 >380 >470 >560
+Date|Description|Retraits|Dépôts|Solde
+1 déc|Solde précédent|||8 000,00
+2 déc|Chèque 123|45,00||7 955,00
+8 déc|Chèque 124|2 500,00||5 455,00
+@gap 20
+=Chèques compensés
+@columns 40 90 >380 >470 >560
+2 déc|No 123|45,00||
+8 déc|No 124|2 500,00||
+--
+0
+2025-12-02 -45.00 Chèque
+2025-12-08 -2500.00 Chèque
+
+### A shop called New Balance, on the second line
+=Statement period December 1, 2025 to December 31, 2025
+@columns 40 100 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+Dec 01|Opening balance|||1,000.00
+Dec 05|Interac purchase|||
+|NEW BALANCE OTTAWA ON|80.00||920.00
+Dec 12|PAYROLL NORTHWIND||500.00|1,420.00
+--
+0
+2025-12-05 -80.00 New Balance
+2025-12-12 +500.00 Payroll Northwind
+
+### A payment that was returned, with a fee
+@columns 40 105 170 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||45.00
+New balance|||135.00
+Minimum payment|||10.00
+Trans Date|Post Date|Description|Amount
+Dec 11|Dec 12|MAPLE GROCERY OTTAWA ON|50.00
+Dec 20|Dec 20|PAYMENT - THANK YOU|-45.00
+Dec 22|Dec 22|PAYMENT REVERSAL|45.00
+Dec 22|Dec 22|RETURNED PAYMENT FEE|40.00
+--
+0
+2025-12-11 -50.00 Maple Grocery
+2025-12-20 +45.00 Payment - Thank You (TRANSFER)
+2025-12-22 -45.00 Reversal
+2025-12-22 -40.00 Returned Payment Fee
+
+### A credit line with its limit below the balances
+@columns 40 95 >480 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Date|Description|Amount|Balance owing
+Dec 9|Previous balance||1,045.00
+Dec 28|PAYMENT - THANK YOU|-45.00|1,000.00
+Dec 31|CHEQUE 101|30.00|1,030.00
+Credit limit|||5,000.00
+Minimum payment|||20.00
+--
+0
+2025-12-28 +45.00 Payment - Thank You (TRANSFER)
+2025-12-31 -30.00 Cheque
+
+### A list of a whole year
+=Account activity, January 1, 2025 to December 31, 2025
+@columns 40 100 >380 >470 >560
+Date|Description|Withdrawals|Deposits|Balance
+Jan 1|Opening balance|||10,000.00
+Jan 1|SAMPLE SHOP|1.01||9,998.99
+Jan 2|SAMPLE CAFE|1.02||9,997.97
+Mar 10|SAMPLE GYM|1.03||9,996.94
+May 20|SAMPLE GYM|10.00||9,986.94
+Aug 5|PAY NORTHWIND||100.00|10,086.94
+Oct 9|SAMPLE GYM|10.00||10,076.94
+Dec 30|SAMPLE CAFE|1.04||10,075.90
+--
+0
+2025-01-01 -1.01 Sample Shop
+2025-01-02 -1.02 Sample Cafe
+2025-03-10 -1.03 Sample Gym
+2025-05-20 -10.00 Sample Gym
+2025-08-05 +100.00 Pay Northwind
+2025-10-09 -10.00 Sample Gym
+2025-12-30 -1.04 Sample Cafe
+
+### An account with a word about a line of credit below it
+@columns 40 100 >460 >550
+=Everyday Chequing Account
+=January 1, 2026 to January 31, 2026
+Opening balance||1,000.00
+Closing balance||1,454.90
+Date|Description|Amount
+Jan 5|SAMPLE GROCER|-45.10
+Jan 15|SAMPLE EMPLOYER|500.00
+=Ask us about a line of credit.
+--
+0
+2026-01-05 -45.10 Sample Grocer
+2026-01-15 +500.00 Sample Employer
+
+### An account without a name, with an offer below it
+@columns 40 100 >470 >560
+=January 1, 2026 to January 31, 2026
+Date|Description|Amount|Balance
+Jan 1|Opening balance||1,000.00
+Jan 3|SAMPLE CAFE|10.00|990.00
+Jan 5|SAMPLE CORP|100.00|1,090.00
+Jan 9|SAMPLE GYM|40.00|1,050.00
+Jan 31|Closing balance||1,050.00
+@gap 24
+=Need cash? Ask us about a personal line of credit today.
+--
+0
+2026-01-03 -10.00 Sample Cafe
+2026-01-05 +100.00 Sample Corp
+2026-01-09 -40.00 Sample Gym
+
+### An account with two columns and an offer below it
+@columns 40 100 >440 >500 >570
+=January 1, 2026 to January 31, 2026
+Opening balance||||1,000.00
+Closing balance||||1,300.00
+Date|Description|Withdrawals|Deposits|Balance
+Jan 15|SAMPLE EMPLOYER||500.00|1,500.00
+Jan 20|VISA PAYMENT|200.00||1,300.00
+=Ask us about a line of credit.
+--
+0
+2026-01-15 +500.00 Sample Employer
+2026-01-20 -200.00 Visa Payment (TRANSFER)
+
+### An account with a transfer to a line of credit
+@columns 40 100 >460
+=Everyday Chequing Account
+=January 1, 2026 to January 31, 2026
+Opening balance||1,000.00
+Closing balance||1,154.90
+Overdraft credit limit||500.00
+Date|Description|Amount
+Jan 5|SAMPLE GROCER|-45.10
+Jan 9|TFR TO LINE OF CREDIT|-300.00
+Jan 15|SAMPLE EMPLOYER|500.00
+--
+0
+2026-01-05 -45.10 Sample Grocer
+2026-01-09 -300.00 TFR To Line Of Credit (TRANSFER)
+2026-01-15 +500.00 Sample Employer
+
+### The first month of a card
+@columns 40 95 150 >560
+=Sample Bank Visa Infinite
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||$0.00
+New balance|||$97.30
+Trans date|Post date|Description|Amount
+Dec 11|Dec 12|SAMPLE HOTEL OTTAWA ON|67.30
+Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00
+--
+0
+2025-12-11 -67.30 Sample Hotel
+2025-12-31 -30.00 Taxi Sample
+
+### The two wrong ways cancel each other out
+@columns 40 100 >460 >550
+=January 1, 2026 to January 31, 2026
+Date|Description|Amount|Balance
+Jan 1|OPENING BALANCE||1,000.00
+Jan 5|E-TRANSFER SAM SAMPLE|50.00|1,050.00
+Jan 9|SAMPLE GROCER|30.00|
+Jan 9|SAFETY DEPOSIT BOX FEE|50.00|970.00
+--
+0 unsure
+2026-01-05 +50.00 E-Transfer Sam Sample
+2026-01-09 -30.00 Sample Grocer
+2026-01-09 -50.00 Safety Deposit Box Fee
+
+### A second account without a column of balances
+@columns 40 100 >380 >470 >565
+=January 1, 2026 to January 31, 2026
+=Chequing account 1111
+Date|Description|Withdrawals|Deposits|Balance
+Jan 1|Opening balance|||1,000.00
+Jan 3|SAMPLE CAFE|10.00||990.00
+Jan 31|Closing balance|||990.00
+@gap 24
+=Savings account 2222
+Opening balance||||400.00
+Closing balance||||350.00
+Date|Description|Withdrawals|Deposits
+Jan 9|SAMPLE TRAVEL|75.00|
+Jan 20|SAMPLE CORP||25.00
+--
+0
+2026-01-03 -10.00 Sample Cafe
+2026-01-09 -75.00 Sample Travel
+2026-01-20 +25.00 Sample Corp
+
+### Two accounts with amounts without a sign
+@columns 40 100 >470 >565
+=January 1, 2026 to January 31, 2026
+=Chequing account 1111
+Date|Description|Amount|Balance
+Jan 1|Opening balance||1,000.00
+Jan 3|SAMPLE CAFE|10.00|990.00
+Jan 31|Closing balance||990.00
+@gap 24
+=Savings account 2222
+Date|Description|Amount|Balance
+Jan 1|Opening balance||400.00
+Jan 3|SAMPLE CORP|100.00|500.00
+Jan 31|Closing balance||500.00
+--
+0
+2026-01-03 -10.00 Sample Cafe
+2026-01-03 +100.00 Sample Corp
+
+### Advances and payments of a line of credit
+@columns 40 100 >390 >480 >565
+=Line of credit
+=December 10, 2025 to January 9, 2026
+Date|Description|Advances|Payments|Balance
+Dec 10|Opening balance|||1,000.00
+Dec 15|TRANSFER TO CHEQUING|100.00||1,100.00
+Dec 27|PAYMENT||190.00|910.00
+--
+0
+2025-12-15 -100.00 Transfer To Chequing
+2025-12-27 +190.00 Payment (TRANSFER)
+
+### Interest in a column of its own
+@columns 40 90 >330 >410 >490 >570
+=Personal line of credit
+=December 10, 2025 to January 9, 2026
+Date|Description|Withdrawals|Interest|Payments|Balance
+Dec 10|Opening balance||||5,000.00
+Dec 15|Transfer to chequing|500.00|||5,500.00
+Dec 27|Interest charged||31.00||5,531.00
+Dec 27|Payment - thank you|||200.00|5,331.00
+Jan 9|Closing balance||||5,331.00
+--
+0
+2025-12-15 -500.00 Transfer to chequing
+2025-12-27 -31.00 Interest charged
+2025-12-27 +200.00 Payment - thank you (TRANSFER)
+
+### Fees in a column of their own
+@columns 40 90 >330 >410 >490 >570
+=December 10, 2025 to January 9, 2026
+Date|Description|Withdrawals|Fees|Deposits|Balance
+Dec 10|Opening balance||||500.00
+Dec 15|SAMPLE CAFE|20.00|||480.00
+Dec 31|MONTHLY FEE||4.00||476.00
+Jan 9|Closing balance||||476.00
+--
+0
+2025-12-15 -20.00 Sample Cafe
+2025-12-31 -4.00 Monthly Fee
+
+### A credit line by another name
+@columns 40 90 >400 >485 >570
+=Sample Credit Line Statement
+=December 10, 2025 to January 9, 2026
+Date|Description|Withdrawals|Payments|Balance
+Dec 10|Opening principal balance|||5,000.00
+Dec 15|Transfer to chequing|500.00||5,500.00
+Dec 27|Payment - thank you||200.00|5,300.00
+Jan 9|Closing principal balance|||5,300.00
+--
+0
+2025-12-15 -500.00 Transfer to chequing
+2025-12-27 +200.00 Payment - thank you (TRANSFER)
+
+### Cheques and the balances of every day in tables of their own
+@columns 40 100 >560
+=January 1, 2026 through January 31, 2026
+Beginning balance||1,000.00
+Ending balance||2,700.00
+=Deposits
+Date|Description|Amount
+01/05|SAMPLE PAYROLL|2,000.00
+@gap 24
+=Checks paid
+Check number|Date|Amount
+1201|01/08|300.00
+@gap 24
+=Daily ending balance
+@columns 40 >200
+Date|Amount
+01/05|3,000.00
+01/08|2,700.00
+--
+0
+2026-01-05 +2000.00 Sample Payroll
+2026-01-08 -300.00 Cheque
+
+### Cheques beside each other
+@columns 40 100 >470 >565
+=January 1, 2026 to January 31, 2026
+Opening balance|||1,000.00
+Closing balance|||530.00
+Date|Description|Withdrawals|Deposits
+Jan 5|SAMPLE CORP||100.00
+@gap 24
+=Cheques
+@columns 40 90 >200 300 350 >460
+No.|Date|Amount|No.|Date|Amount
+101|Jan 8|300.00|103|Jan 15|120.00
+102|Jan 9|150.00
+--
+0
+2026-01-05 +100.00 Sample Corp
+2026-01-08 -300.00 Cheque
+2026-01-15 -120.00 Cheque
+2026-01-09 -150.00 Cheque
+
+### Totals that are carried to the next page
+@columns 40 100 >380 >470 >565
+=Du 1 janvier 2026 au 31 janvier 2026
+Date|Description|Retraits|Depots|Solde
+1 jan|Solde d'ouverture|||1 000,00
+3 jan|CAFE MODELE|10,00||990,00
+|A reporter|10,00||990,00
+@page
+Date|Description|Retraits|Depots|Solde
+|Report|10,00||990,00
+9 jan|LOYER MODELE|900,00||90,00
+9 jan|Solde de fermeture|||90,00
+--
+0
+2026-01-03 -10.00 Cafe Modele
+2026-01-09 -900.00 Loyer Modele
+
+### A panel with dates at the left of the transactions
+@columns 40 >190 220 265 310 >580
+=Statement period Dec 9, 2025 - Jan 8, 2026
+||Trans|Post|Description|Amount
+Statement date|Jan 8, 2026|Dec 11|Dec 12|SAMPLE HOTEL OTTAWA ON|67.30
+Credit limit|$5,000.00|Dec 28|Dec 29|PAYMENT RECEIVED|-100.00
+Previous balance|$100.00||||
+New balance|$67.30||||
+--
+0
+2025-12-11 -67.30 Sample Hotel
+2025-12-28 +100.00 Payment Received (TRANSFER)
+
+### A purchase with the word payment in its name
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||$100.00
+New balance|||$12.00
+Minimum payment|||$10.00
+Trans date|Post date|Description|Amount
+Dec 28|Dec 29|PAYMENT RECEIVED|-100.00
+Jan 3|Jan 4|SAMPLE PARKING PAYMENT|12.00
+--
+0
+2025-12-28 +100.00 Payment Received (TRANSFER)
+2026-01-03 -12.00 Sample Parking
+
+### CR before the amount
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||CR $20.00
+New balance|||CR $5.00
+Minimum payment|||$10.00
+Trans date|Post date|Description|Amount
+Dec 11|Dec 12|SAMPLE CAFE OTTAWA ON|$15.00
+--
+0
+2025-12-11 -15.00 Sample Cafe
+
+### Interest without a date in a table of its own
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||$100.00
+New balance|||$36.20
+Minimum payment|||$10.00
+Trans date|Post date|Description|Amount
+Dec 28|Dec 29|PAYMENT RECEIVED|-100.00
+Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00
+=Interest charged
+Trans date|Post date|Description|Amount
+||INTEREST ON PURCHASES|6.20
+--
+0
+2025-12-28 +100.00 Payment Received (TRANSFER)
+2025-12-31 -30.00 Taxi Sample
+2025-12-31 -6.20 Interest On Purchases
+
+### A plan below the transactions
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||$100.00
+New balance|||$97.30
+Minimum payment|||$10.00
+Trans date|Post date|Description|Amount
+Dec 11|Dec 12|SAMPLE HOTEL OTTAWA ON|67.30
+Dec 28|Dec 29|PAYMENT RECEIVED|-100.00
+Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00
+=Instalment plans
+Start date|Plan||Original amount
+Nov 3|SAMPLE FURNITURE||500.00
+--
+0
+2025-12-11 -67.30 Sample Hotel
+2025-12-28 +100.00 Payment Received (TRANSFER)
+2025-12-31 -30.00 Taxi Sample
+
+### Money to a card without the word payment
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||$80.00
+New balance|||$5.00
+Minimum payment|||$10.00
+Trans date|Post date|Description|Amount
+Dec 11|Dec 12|INTERNET TRANSFER THANK YOU|-20.00
+Dec 12|Dec 13|BANK TRANSFER|-20.00
+Dec 14|Dec 15|VIREMENT INTERNET MERCI|-20.00
+Dec 17|Dec 18|PRE-AUTHORIZED DEBIT|-20.00
+Dec 20|Dec 21|SAMPLE SHOP TORONTO ON|-25.00
+Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00
+--
+0
+2025-12-11 +20.00 Transfer Thank You (TRANSFER)
+2025-12-12 +20.00 Bank Transfer (TRANSFER)
+2025-12-14 +20.00 Virement Internet Merci (TRANSFER)
+2025-12-17 +20.00 Pre-Authorized Debit (TRANSFER)
+2025-12-20 +25.00 Sample Shop (REFUND)
+2025-12-31 -30.00 Taxi Sample
+
+### A sentence with a date and an amount below a card
+@columns 40 100 >460
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Previous balance||0.00
+New balance||60.00
+Minimum payment||10.00
+Date|Description|Amount
+Dec 12|MAPLE GROCERY|60.00
+@gap 24
+=Jan 30, 2026 is the due date. A late fee of 25.00 may apply.
+--
+0
+2025-12-12 -60.00 Maple Grocery
+
+### A sentence about the balance to keep
+@columns 40 100 >440 >500 >570
+=January 1, 2026 to January 31, 2026
+Date|Description|Withdrawals|Deposits|Balance
+Jan 1|Balance forward|||1,000.00
+Jan 5|SAMPLE GROCER WEST|45.10||954.90
+@gap 24
+=Keep your balance over 4,000.00 and pay no monthly fee.
+=March 1, 2026. The fee of 5.00 is waived for students.
+--
+0
+2026-01-05 -45.10 Sample Grocer West
+
+### A card with a minus before what is owed
+@columns 40 100 >460
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Previous balance||-300.00
+New balance||-60.00
+Minimum payment||10.00
+Date|Description|Amount
+Dec 13|MAPLE GROCERY|-60.00
+Jan 2|PAYMENT THANK YOU|300.00
+--
+0
+2025-12-13 -60.00 Maple Grocery
+2026-01-02 +300.00 Payment Thank You (TRANSFER)
+
+### A shop whose name begins like a date
+@columns 40 90 >460 >560
+=January 1, 2026 to January 31, 2026
+Opening balance|||1,000.00
+Closing balance|||914.90
+Date|Description|Amount
+01/05|24/7 FITNESS|-45.10
+01/09|SAMPLE CAFE|-20.00
+01/15|TOTAL 4410|-20.00
+--
+0
+2026-01-05 -45.10 Fitness
+2026-01-09 -20.00 Sample Cafe
+2026-01-15 -20.00 Total
+
+### Balances at the end of the day, beside lines without a date
+@columns 40 100 >470 >565
+=January 1, 2026 to January 31, 2026
+Opening balance|||1,000.00
+Date|Description|Amount|Balance
+Jan 3|SAMPLE CAFE|10.00|
+|SAMPLE BOOKS|20.00|970.00
+Jan 8|SAMPLE CORP|500.00|
+|SAMPLE RENT|400.00|1,070.00
+Closing balance|||1,070.00
+--
+0
+2026-01-03 -10.00 Sample Cafe
+2026-01-03 -20.00 Sample Books
+2026-01-08 +500.00 Sample Corp
+2026-01-08 -400.00 Sample Rent
+
+### A chequing account and a line of credit in one file
+@columns 40 100 >380 >470 >565
+=January 1, 2026 to January 31, 2026
+=Chequing account 1111
+Date|Description|Withdrawals|Deposits|Balance
+Jan 1|Opening balance|||1,000.00
+Jan 3|SAMPLE CAFE|10.00||990.00
+Jan 9|PAYMENT TO LINE OF CREDIT|200.00||790.00
+Jan 31|Closing balance|||790.00
+@gap 24
+=Line of credit 2222
+Date|Description|Withdrawals|Deposits|Balance owing
+Jan 1|Opening balance|||3,000.00
+Jan 9|PAYMENT||200.00|2,800.00
+Jan 31|INTEREST|14.00||2,814.00
+Jan 31|Closing balance|||2,814.00
+--
+0
+2026-01-03 -10.00 Sample Cafe
+2026-01-09 -200.00 To Line Of Credit (TRANSFER)
+2026-01-09 +200.00 Payment (TRANSFER)
+2026-01-31 -14.00 Interest
+
+### Dates of the statement at the left of the first transactions
+@columns 40 >190 220 265 310 >580
+=Statement period Dec 9, 2025 - Jan 8, 2026
+||Trans|Post|Description|Amount
+Statement date|Jan 8, 2026|Dec 11|Dec 12|SAMPLE HOTEL OTTAWA ON|67.30
+Payment due date|Jan 29, 2026|Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00
+Previous balance|$0.00||||
+New balance|$97.30||||
+Minimum payment|$10.00||||
+--
+0
+2025-12-11 -67.30 Sample Hotel
+2025-12-31 -30.00 Taxi Sample
+
+### Payments to come
+@columns 40 100 >460
+=Statement Period Dec 10, 2025 - Jan 9, 2026
+Previous balance||200.00
+New balance||60.00
+Minimum payment||10.00
+Date|Description|Amount
+Dec 12|MAPLE GROCERY|60.00
+Jan 2|PAYMENT THANK YOU|-200.00
+@gap 24
+=Upcoming payments
+Jan 30|MINIMUM PAYMENT DUE|10.00
+Jan 30|SAMPLE INSURANCE|45.00
+--
+0
+2025-12-12 -60.00 Maple Grocery
+2026-01-02 +200.00 Payment Thank You (TRANSFER)
+
+### The same purchases once more, to pay in instalments
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||$100.00
+New balance|||$97.30
+Minimum payment|||$10.00
+Trans date|Post date|Description|Amount
+Dec 11|Dec 12|SAMPLE HOTEL OTTAWA ON|67.30
+Dec 28|Dec 29|PAYMENT RECEIVED|-100.00
+Dec 31|Jan 2|TAXI SAMPLE TORONTO ON|30.00
+=Purchases you can pay in instalments
+Trans date|Post date|Description|Amount
+Dec 11|Dec 12|SAMPLE HOTEL OTTAWA ON|67.30
+--
+0
+2025-12-11 -67.30 Sample Hotel
+2025-12-28 +100.00 Payment Received (TRANSFER)
+2025-12-31 -30.00 Taxi Sample
+
+### An account with a credit limit
+@columns 40 100 >440 >540
+=Chequing 0001
+=January 1, 2026 to January 31, 2026
+Opening balance|||500.00
+Closing balance|||1,370.00
+Credit limit|||1,000.00
+Date|Description|Amount|Balance
+Jan 5|SAMPLE GROCER|-30.00|470.00
+Jan 15|SAMPLE PAYROLL|900.00|1,370.00
+--
+0
+2026-01-05 -30.00 Sample Grocer
+2026-01-15 +900.00 Sample Payroll
+
+### The same in French, without the kind of account
+@columns 40 100 >440 >540
+=Relevé de compte
+=Du 1er janvier 2026 au 31 janvier 2026
+Solde d'ouverture|||500,00
+Solde de fermeture|||1 370,00
+Marge de crédit|||1 000,00
+Date|Description|Montant|Solde
+5 janv.|EPICERIE EXEMPLE|-30,00|470,00
+15 janv.|PAIE EXEMPLE|900,00|1 370,00
+--
+0
+2026-01-05 -30.00 Epicerie Exemple
+2026-01-15 +900.00 Paie Exemple
+
+### An account with a credit limit and only income
+@columns 40 100 >440 >540
+=Everyday Chequing Account
+=January 1, 2026 to January 31, 2026
+Opening balance|||500.00
+Closing balance|||614.20
+Credit limit|||1,000.00
+Date|Description|Amount|Balance
+Jan 5|E-TRANSFER JANE SAMPLE|30.00|530.00
+Jan 9|CANADA GST|84.20|614.20
+--
+0
+2026-01-05 +30.00 E-Transfer Jane Sample
+2026-01-09 +84.20 Canada GST
+
+### A card that is paid from a chequing account
+@columns 40 100 >440 >540
+=Sample Visa Platinum
+=Autopay: chequing account 0001
+=January 1, 2026 to January 31, 2026
+Previous balance|||200.00
+New balance|||314.20
+Amount due|||314.20
+Date|Description|Amount
+Jan 5|SAMPLE GROCER|30.00
+Jan 9|MAPLE HARDWARE|84.20
+--
+0
+2026-01-05 -30.00 Sample Grocer
+2026-01-09 -84.20 Maple Hardware
+
+### A card with only refunds
+@columns 40 100 >440 >540
+=Sample Visa
+=January 1, 2026 to January 31, 2026
+Previous balance|||200.00
+New balance|||85.80
+Date|Description|Amount
+Jan 5|SAMPLE GROCER|-30.00
+Jan 9|MAPLE HARDWARE|-84.20
+--
+0
+2026-01-05 +30.00 Sample Grocer (REFUND)
+2026-01-09 +84.20 Maple Hardware (REFUND)
+
+### A credit line that is paid from an account
+@columns 40 100 >440 >540
+=Personal line of credit 8.45%
+=Payments from chequing account 0001
+=January 1, 2026 to January 31, 2026
+Opening balance|||1,000.00
+Closing balance|||1,305.00
+Date|Description|Amount|Balance
+Jan 5|ADVANCE|300.00|1,300.00
+Jan 31|INTEREST|5.00|1,305.00
+--
+0 unsure
+2026-01-05 -300.00 Advance
+2026-01-31 -5.00 Interest
+
+### Nothing says that it is a card
+@columns 40 100 >440 >540
+=January 1, 2026 to January 31, 2026
+Previous balance|||200.00
+New balance|||314.20
+Date|Description|Amount
+Jan 5|SAMPLE GROCER|30.00
+Jan 9|MAPLE HARDWARE|84.20
+--
+0 unsure
+2026-01-05 -30.00 Sample Grocer
+2026-01-09 -84.20 Maple Hardware
+
+### Cash back below the purchases
+@columns 40 95 150 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||0.00
+New balance|||50.00
+Minimum payment|||10.00
+Trans date|Post date|Description|Amount
+Dec 11|Dec 12|MAPLE GROCERY|50.00
+@gap 40
+=Cash back
+Previous balance|||12.00
+Earned this month|||0.50
+New balance|||12.50
+--
+0
+2025-12-11 -50.00 Maple Grocery
+
+### A period in short dates without spaces
+@columns 40 105 160 >560
+=Billing Period: 12/09/25-01/08/26
+Previous balance|||$80.00
+New balance|||$61.00
+Trans. date|Post date|Description|Amount
+12/28||ONLINE PAYMENT, THANK YOU|-$80.00
+12/14|12/14|MAPLE GROCERY|$21.00
+12/20|12/21|SAMPLE THEATRE|$40.00
+--
+0
+2025-12-28 +80.00 Online Payment, Thank You (TRANSFER)
+2025-12-14 -21.00 Maple Grocery
+2025-12-20 -40.00 Sample Theatre
+
+### Instalment plans from start to end
+@columns 40 95 150 >360 >460 >560
+=Statement period Dec 9, 2025 - Jan 8, 2026
+Previous balance|||||45.00
+New balance|||||50.00
+Minimum payment|||||10.00
+Trans date|Post date|Description|||Amount
+Dec 11|Dec 12|MAPLE GROCERY|||50.00
+Dec 28|Dec 29|PAYMENT - THANK YOU|||-45.00
+@gap 20
+=Instalment plans
+Start|End|Plan|Original amount|Remaining balance|Monthly payment
+Dec 1|Mar 1|EXAMPLE BIKES|300.00|200.00|100.00
+--
+0
+2025-12-11 -50.00 Maple Grocery
+2025-12-28 +45.00 Payment - Thank You (TRANSFER)
+
+### Two accounts, the first with only interest on the last day
+@columns 40 100 >400 >480 >560
+=Relevé du 1 décembre 2025 au 31 décembre 2025
+=Compte épargne 222
+Date|Description|Retraits|Dépôts|Solde
+1 déc.|Solde d'ouverture|||50,00
+31 déc.|Intérêts||0,05|50,05
+31 déc.|Solde de fermeture|||50,05
+@gap 20
+=Compte chèques 111
+Date|Description|Retraits|Dépôts|Solde
+1 déc.|Solde d'ouverture|||900,00
+5 déc.|Loyer DECEMBRE|700,00||200,00
+31 déc.|Solde de fermeture|||200,00
+--
+0
+2025-12-31 +0.05 Intérêts
+2025-12-05 -700.00 Loyer DECEMBRE
+
+### The interest of the year below the closing balance
+@columns 40 100 >400 >480 >560
+=January 1, 2026 to January 31, 2026
+Date|Description|Withdrawals|Deposits|Balance
+Jan 1|Opening balance|||900.00
+Jan 12|SAMPLE RENT|75.00||825.00
+Jan 31|Closing balance|||825.00
+@gap 24
+Interest earned this year||||4.35
+--
+0
+2026-01-12 -75.00 Sample Rent
+
+### A loan below the account
+@columns 40 100 >400 >480 >560
+=January 1, 2026 to January 31, 2026
+=Chequing account 0002
+Date|Description|Withdrawals|Deposits|Balance
+Jan 1|Opening balance|||900.00
+Jan 12|LOAN PAYMENT|300.00||600.00
+Jan 31|Closing balance|||600.00
+@gap 24
+=Personal loan 0003
+@columns 40 >250
+Opening balance|9,000.00
+Principal paid|250.00
+Closing balance|8,750.00
+--
+0
+2026-01-12 -300.00 Loan

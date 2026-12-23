@@ -36,7 +36,7 @@ class StatementTest {
         assertEquals(
             listOf(
                 "2026-12-03 -4567 Metro", "2026-12-15 +150000 Payroll Acme & Co", "2026-12-16 -20000 Tfr-To C/C TRANSFER",
-                "2026-12-04 -525 Tim Hortons", "2026-12-05 +20000 Thank You TRANSFER", "2026-12-06 +3000 Simons REFUND",
+                "2026-12-04 -525 Tim Hortons", "2026-12-05 +20000 Payment - Thank You TRANSFER", "2026-12-06 +3000 Simons REFUND",
             ),
             brief(f),
         )
@@ -70,7 +70,7 @@ class StatementTest {
         )
         // Date, text, out, in, card.
         assertEquals(
-            listOf("2026-12-03 -4567 Metro", "2026-12-14 +10000 Thank You TRANSFER"),
+            listOf("2026-12-03 -4567 Metro", "2026-12-14 +10000 Payment Thank You TRANSFER"),
             brief(file("2026-12-03,\"METRO #123 MONTREAL, QC\",45.67,,4500********1234\n2026-12-14,PAYMENT THANK YOU,,100.00,4500********1234\n")),
         )
         // A line of fourteen fields, with the balance at the end.
@@ -113,7 +113,7 @@ class StatementTest {
     @Test fun cardsThatWritePurchasesWithoutAMinus() {
         val header = "Transaction Date,Status,Merchant Name,Amount\n"
         assertEquals(
-            listOf("2026-12-03 -4567 Metro", "2026-12-04 -1000 Subway", "2026-12-05 +10000 Thank You TRANSFER", "2026-12-06 +2000 Simons REFUND"),
+            listOf("2026-12-03 -4567 Metro", "2026-12-04 -1000 Subway", "2026-12-05 +10000 Payment Thank You TRANSFER", "2026-12-06 +2000 Simons REFUND"),
             brief(file(header + "2026-12-03,Completed,METRO,\$45.67\n2026-12-04,,SUBWAY,10.00\n2026-12-05,Completed,PAYMENT THANK YOU,-100.00\n2026-12-06,,SIMONS,-20.00\n2026-12-07,Declined,X,5.00\n2026-12-08,Pending,X,5.00\n")),
         )
         // Without a payment to go by, there are more purchases than refunds.
@@ -289,7 +289,7 @@ class StatementTest {
     @Test fun oneFileForAccountsAndCards() {
         val header = "\"Account Type\",\"Account Number\",\"Transaction Date\",\"Cheque Number\",\"Description 1\",\"Description 2\",\"CAD$\",\"USD$\"\n"
         assertEquals(
-            listOf("2026-12-15 +150000 Payroll Deposit", "2026-12-16 -4500 Metro", "2026-12-14 +10000 Thank You Paiement Merci TRANSFER", "2026-12-13 -1000 Subway", "2026-12-12 +2000 Simons REFUND"),
+            listOf("2026-12-15 +150000 Payroll Deposit", "2026-12-16 -4500 Metro", "2026-12-14 +10000 Payment - Thank You / Paiement - Merci TRANSFER", "2026-12-13 -1000 Subway", "2026-12-12 +2000 Simons REFUND"),
             brief(
                 file(
                     header + "Chequing,01-1,12/15/2026,,\"PAYROLL DEPOSIT\",\"ACME\",1500.00,,\nChequing,01-1,12/16/2026,,\"Contactless Interac purchase - 1\",\"METRO\",-45.00,,\n" +
@@ -310,9 +310,9 @@ class StatementTest {
                 "2,2026-12-05,2026-12-06,PURCHASE,SUBWAY,Dining,10.00\n3,2026-12-14,2026-12-15,PAYMENT,PAYMENT - THANK YOU,,-100.00\n",
         )
         assertTrue(card.isStatement)
-        assertEquals(listOf("2026-12-03 -4567 Metro", "2026-12-05 -1000 Subway", "2026-12-14 +10000 Thank You TRANSFER"), brief(card))
+        assertEquals(listOf("2026-12-03 -4567 Metro", "2026-12-05 -1000 Subway", "2026-12-14 +10000 Payment - Thank You TRANSFER"), brief(card))
         assertEquals(
-            listOf("2026-12-03 -4567 Metro", "2026-12-14 +10000 Merci TRANSFER"),
+            listOf("2026-12-03 -4567 Metro", "2026-12-14 +10000 Paiement Merci TRANSFER"),
             brief(file("Date;Numéro de carte;Description;Catégorie;Débit;Crédit\n2026-12-03;1234;METRO #1;Épicerie;45,67;\n2026-12-14;1234;PAIEMENT MERCI;Paiement;;100,00\n")),
         )
         // Another expense app.

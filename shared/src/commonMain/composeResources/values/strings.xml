@@ -363,10 +363,10 @@
     <string name="carry_budget_hint">Anything left at the end of the month is added to the next. Overspending isn’t carried over.</string>
     <string name="budget_carried">Includes %1$s carried over</string>
     <string name="import_from">Import a statement</string>
-    <string name="import_from_hint">OFX, QFX or CSV from a bank, a card or another app.</string>
+    <string name="import_from_hint">PDF, OFX, QFX or CSV from a bank or a card, or CSV from another app.</string>
     <string name="import_title">Import</string>
     <string name="import_button">Import</string>
-    <string name="import_unreadable">Couldn’t read this file. Use an OFX, QFX or CSV file with a date and an amount on each line.</string>
+    <string name="import_unreadable">Couldn’t read this file. Use a PDF statement, or an OFX, QFX or CSV file with a date and an amount on each line.</string>
     <string name="import_failed">Import failed. Nothing was changed.</string>
     <string name="import_day_first">Day first</string>
     <string name="import_month_first">Month first</string>
@@ -403,7 +403,7 @@
     <string name="update_news">What’s new</string>
     <string name="update_blocked">Android blocked the update.</string>
     <string name="update_no_space">Not enough space for the update.</string>
-    <string name="import_pdf">PDF statements can’t be imported. Download your transactions as OFX, QFX or CSV from your bank’s website.</string>
+    <string name="import_pdf">No transactions found in this PDF. Try your bank’s OFX, QFX or CSV download.</string>
     <string name="import_spreadsheet">Excel files can’t be imported. Save it as CSV first, or download OFX or CSV from your bank.</string>
     <string name="statement_known">Already imported: %1$s</string>
     <string name="statement_currency">Amounts in this file are in %1$s. They won’t be converted.</string>
@@ -452,4 +452,9 @@
     <string name="top_shops_note">In %1$s</string>
     <string name="show_more">Show more (%1$s left)</string>
     <string name="undo_confirm">Undo</string>
+    <string name="import_locked">This PDF needs a password. Save a copy without one, then import that.</string>
+    <string name="import_picture">This PDF is a scan, so its text can’t be read. Use the PDF or CSV from your bank’s website.</string>
+    <string name="statement_adds_up">Matches the balances on the statement.</string>
+    <string name="statement_off_by">Off by %1$s from the balances on the statement. Check that nothing is missing.</string>
+    <string name="statement_no_balances">The statement shows no balances to compare with. Check that nothing is missing.</string>
 </resources>

@@ -362,10 +362,10 @@
     <string name="carry_budget_hint">Ce qui reste à la fin du mois s’ajoute au suivant. Les dépassements ne sont pas reportés.</string>
     <string name="budget_carried">Dont %1$s de report</string>
     <string name="import_from">Importer un relevé</string>
-    <string name="import_from_hint">OFX, QFX ou CSV d’une banque, d’une carte ou d’une autre application.</string>
+    <string name="import_from_hint">PDF, OFX, QFX ou CSV d’une banque ou d’une carte, ou CSV d’une autre application.</string>
     <string name="import_title">Importation</string>
     <string name="import_button">Importer</string>
-    <string name="import_unreadable">Impossible de lire ce fichier. Utilisez un fichier OFX, QFX ou CSV avec une date et un montant sur chaque ligne.</string>
+    <string name="import_unreadable">Impossible de lire ce fichier. Utilisez un relevé PDF, ou un fichier OFX, QFX ou CSV avec une date et un montant sur chaque ligne.</string>
     <string name="import_failed">L’importation a échoué. Rien n’a été modifié.</string>
     <string name="import_day_first">Jour d’abord</string>
     <string name="import_month_first">Mois d’abord</string>
@@ -402,7 +402,7 @@
     <string name="update_news">Nouveautés</string>
     <string name="update_blocked">Android a bloqué la mise à jour.</string>
     <string name="update_no_space">Pas assez d’espace pour la mise à jour.</string>
-    <string name="import_pdf">Les relevés PDF ne peuvent pas être importés. Téléchargez vos opérations en OFX, QFX ou CSV sur le site de votre banque.</string>
+    <string name="import_pdf">Aucune opération trouvée dans ce PDF. Essayez le téléchargement OFX, QFX ou CSV de votre banque.</string>
     <string name="import_spreadsheet">Les fichiers Excel ne peuvent pas être importés. Enregistrez-le d’abord en CSV, ou téléchargez un fichier OFX ou CSV de votre banque.</string>
     <string name="statement_known">Déjà importées : %1$s</string>
     <string name="statement_currency">Les montants de ce fichier sont en %1$s. Ils ne seront pas convertis.</string>
@@ -451,4 +451,9 @@
     <string name="top_shops_note">En %1$s</string>
     <string name="show_more">Afficher plus (%1$s restants)</string>
     <string name="undo_confirm">Revenir en arrière</string>
+    <string name="import_locked">Ce PDF demande un mot de passe. Enregistrez une copie sans mot de passe, puis importez-la.</string>
+    <string name="import_picture">Ce PDF est une image numérisée, son texte ne peut pas être lu. Utilisez le PDF ou le CSV du site de votre banque.</string>
+    <string name="statement_adds_up">Correspond aux soldes du relevé.</string>
+    <string name="statement_off_by">Écart de %1$s avec les soldes du relevé. Vérifiez qu’il ne manque rien.</string>
+    <string name="statement_no_balances">Le relevé n’indique aucun solde à comparer. Vérifiez qu’il ne manque rien.</string>
 </resources>

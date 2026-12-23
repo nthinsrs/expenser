@@ -78,7 +78,8 @@ object ImportPlan {
 
     private fun contentOf(r: ImportRow): String =
         if (r.bankId != null) listOf("bank", r.bankId, r.date, r.kind.dbValue, r.cents).joinToString("|")
-        else listOf(r.date, r.kind.dbValue, r.cents, r.category, r.subcategory, r.description).joinToString("|")
+        // Two statements can each have a bus ticket of the same day. The day it was posted tells them apart.
+        else (listOf(r.date, r.kind.dbValue, r.cents, r.category, r.subcategory, r.description) + listOfNotNull(r.posted)).joinToString("|")
 
     private const val NAMESPACE = "6f1c1f0e-6a55-4d0c-9d52-6c1f0c2f4b7a"
 }

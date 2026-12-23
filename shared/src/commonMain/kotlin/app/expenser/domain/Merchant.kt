@@ -7,16 +7,19 @@ object Merchant {
 
     /** "POS PURCHASE   TIM HORTONS #1234 MONTREAL QC" becomes "Tim Hortons". */
     fun name(text: String): String {
-        val parts = text.replace(CODE, "").split(WIDE).map { it.trim() }.filter { it.isNotEmpty() }
+        val all = text.replace(CODE, "").replace(TAIL, "").replace(DEBIT_CARD, "").split(WIDE).map { it.trim() }.filter { it.isNotEmpty() }
+        val parts = all.filterNot(::isReference).ifEmpty { all }
         if (parts.isEmpty()) return ""
+        if (isCardPayment(CsvFile.plain(text))) return case(parts.joinToString(" "))
+        val isPlace = parts.size > 1 && CsvFile.plain(parts.last()) in PROVINCES
         // To whom money was sent stands in the second part.
         if (isToSomeone(text)) return case(parts.joinToString(" ").split(' ').filterNot(::isNumber).joinToString(" ")).ifEmpty { text.trim() }
-        return parts.firstNotNullOfOrNull { part -> clean(part).takeIf { it.isNotEmpty() } }?.let(::case) ?: case(parts.joinToString(" "))
+        return parts.firstNotNullOfOrNull { part -> clean(part, isPlace).takeIf { it.isNotEmpty() } }?.let(::case) ?: case(parts.joinToString(" "))
     }
 
     /** The same for every way of writing one shop: lower case, no accents, no signs. */
     fun key(text: String): String {
-        val words = words(name(text))
+        val words = words(name(text)).let { if (it.size > 2 && it[0] == "card" && it[1] == "purchase") it.drop(2) else it }.let { if (it.size > 1 && it.last() in LAST_LETTERS) it.dropLast(1) else it }
         return words.filterNot { it in FILLERS }.ifEmpty { words }.joinToString(" ")
     }
 
@@ -25,6 +28,12 @@ object Merchant {
         if (a == b) return true
         val (short, long) = if (a.length < b.length) a to b else b to a
         return short.length >= 4 && long.startsWith("$short ") || short.length >= 12 && long.startsWith(short)
+    }
+
+    /** Whether two keys can stand for one line of an account: another kind of file often says more, or less, about it. */
+    fun shareWord(a: String, b: String): Boolean {
+        val words = a.split(' ').filter { it.length >= 3 }.toSet()
+        return b.split(' ').any { it in words }
     }
 
     /** Money sent to or received from a person, which can well be spending. */
@@ -43,6 +52,15 @@ object Merchant {
 
     internal fun isCardPayment(text: String): Boolean = CARD_PAYMENT.containsMatchIn(CsvFile.plain(text))
 
+    /** For a line that is known to be on the statement of a card. There, any payment pays the card. */
+    internal fun isPaymentToCard(text: String): Boolean = CsvFile.plain(text).let { t -> isCardPayment(t) || TO_CARD.containsMatchIn(t) && !NOT_TO_CARD.containsMatchIn(t) }
+
+    /** For what came in on a card: paid by its owner, and not given back by a shop. */
+    internal fun isMoneyToCard(text: String): Boolean = isPaymentToCard(text) || CsvFile.plain(text).let { t -> PAID_IN.containsMatchIn(t) && !NOT_TO_CARD.containsMatchIn(t) }
+
+    /** A debt that was moved to this card, not a taxi to the airport. */
+    internal fun isBalanceTransfer(text: String): Boolean = BALANCE_TRANSFER.containsMatchIn(CsvFile.plain(text))
+
     /** The starter category that a shop usually belongs to, or null. */
     fun usualCategory(key: String, kind: Kind): String? {
         val text = " $key "
@@ -52,12 +70,15 @@ object Merchant {
             .maxByOrNull { it.first }?.second
     }
 
-    private fun clean(part: String): String {
+    private fun clean(part: String, hasPlace: Boolean): String {
         var words = beforeOrAfterStar(part).split(' ', '_').map { it.trim('/', ',', '.', '-', ':', ';', '*') }.filter { it.isNotEmpty() }
         // How it was paid comes first, sometimes with a number.
-        val paid = words.takeWhile { CsvFile.plain(it) in BANK_WORDS }.size
+        val said = words.map(CsvFile::plain)
+        var paid = 0
+        while (paid < said.size) paid += BANK_PHRASES.firstOrNull { said.drop(paid).take(it.size) == it }?.size ?: if (said[paid] in BANK_WORDS) 1 else break
         if (paid > 0) words = words.drop(paid).dropWhile { isNumber(it) }
-        var hasPlace = false
+        if (paid > 0 && words.size == 1 && CsvFile.plain(words[0]) in LINKS) return ""
+        var hasPlace = hasPlace
         while (words.size > 1 && CsvFile.plain(words.last()) in PROVINCES) { words = words.dropLast(1); hasPlace = true }
         val named = words.filterIndexed { i, w -> !isNumber(w) && (i == 0 || w.none { it.isDigit() || it == '#' }) }
         hasPlace = hasPlace || named.size < words.size
@@ -85,6 +106,9 @@ object Merchant {
         }
     }
 
+    /** "F0123456789" says nothing to anyone. */
+    private fun isReference(part: String) = part.length >= 8 && part.count { it.isDigit() } * 2 > part.length && part.none { it == ' ' || it.isLowerCase() }
+
     private fun isNumber(word: String) = word.any { it.isDigit() } && word.none { it.isLetter() }
 
     /** Capitals only for the first letters, unless the text was not in capitals to begin with. */
@@ -102,21 +126,36 @@ object Merchant {
         CsvFile.plain(text).replace("'", "").replace("’", "").split(NOT_A_WORD).filter { it.isNotEmpty() }
 
     private val WIDE = Regex("\\s{3,}|\\t")
+    private val TAIL = Regex("\\s+_[A-Z]$")
+    private val DEBIT_CARD = Regex("\\b(debit|credit) card (?=purchase|payment)", RegexOption.IGNORE_CASE)
     private val CODE = Regex("^\\[[A-Z]{2}]\\s*")
     private val WEB = Regex("^www\\.|\\.(com|ca|net|org)(/.*)?$", RegexOption.IGNORE_CASE)
     private val NOT_A_WORD = Regex("[^\\p{L}\\p{N}&]+")
     private val E_TRANSFER = Regex("\\be-?\\s?-?transfer|e-?virement|virement (par )?interac|interac.*(transfer|virement)|electronic funds transfer|transfert electronique de fonds")
-    private val TRANSFER = Regex("\\b(transfer|transfers|transfert|tfr|trsf|trf|xfer|virement|vir)\\b|\\b(visa|mastercard|amex|american express|credit card|carte de credit)\\b.*\\b(payment|paiement|pmt|pymt|bill pay|loc pay)\\b|\\b(payment|paiement|pmt|pymt|bill pay|loc pay)\\b.*\\b(visa|mastercard|amex|american express|credit card|carte de credit)\\b")
+    private val TRANSFER = Regex("\\b(transfer|transfers|transfert|tfr|trsf|trf|xfer|virement|vir)\\b|\\b(visa|mastercard|amex|american express|credit card|carte de credit)\\b.*\\b(payment|paiement|pmt|pymt|bill pay|loc pay)\\b|\\b(payment|paiement|pmt|pymt|bill pay|loc pay)\\b.*\\b(visa|mastercard|amex|american express|credit card|carte de credit)\\b|" +
+        "\\b(payment|paiement|pmt|pymt)\\b(?!.*\\binteres?t).*\\b(line of credit|credit line|marge de credit|ligne de credit)\\b|\\b(line of credit|credit line|marge de credit|ligne de credit)\\b(?!.*\\binteres?t).*\\b(payment|paiement|pmt|pymt)\\b")
     private val CARD_PAYMENT = Regex("\\b(payment|paiement|pmt)\\b.*\\b(thank|thanks|merci|received|recu)\\b|\\bthank you\\b.*\\bpayment\\b|\\bmerci\\b.*\\bpaiement\\b")
+    private val TO_CARD = Regex("\\b(payment|paiement|pymt|pmt|autopay|prelevement|versement)\\b")
+    private val PAID_IN = Regex("\\b(transfer|transfert|virement|tfr|ach deposit|thank you|thanks|merci)\\b|\\bpre-?(authorized|autorise) debits?\\b")
+    private val NOT_TO_CARD = Regex("refund|rembours|protect|insurance|assurance|\\bplan\\b|\\d+ ?(de|of|sur|/) ?\\d+|kiosk|financement|annulation|reversal|returned|retourne|refuse|\\bnsf\\b|\\bfees?\\b|\\bfrais\\b|interest|interet")
+    private val BALANCE_TRANSFER = Regex("^(balance transfers?|transferts? de soldes?)(?!.*(fee|interest|frais|interet))")
     private val ONLY_PAYMENT = Regex("^(payment|paiement)$|^payment from[ -]*\\*")
     private val WAGES = Regex("\\b(payroll|paie|salary|salaire|wages)\\b")
 
     private val PROCESSORS = setOf("sq", "tst", "sp", "paypal", "pp", "google", "sumup", "zettle", "izettle", "ls", "dd", "stripe", "ext", "py")
     private val BANK_WORDS = setOf(
         "pos", "idp", "opos", "fpos", "apos", "point", "of", "sale", "purchase", "achat", "retail", "contactless", "interac", "debit", "visa", "mastercard",
-        "sans", "contact", "au", "par", "carte", "preauthorized", "pre-authorized", "preautorise", "preautorisee", "pre-autorise", "paiement", "facture", "bill", "payment", "misc",
+        "sans", "contact", "au", "par", "carte", "preauthorized", "pre-authorized", "preautorise", "preautorisee", "pre-autorise", "prelevement", "paiement", "facture", "bill", "payment", "misc",
         "direct", "deposit", "withdrawal", "electronic", "funds", "internet", "banking", "branch", "transaction", "", "-", "–",
     )
+    /** Words that only mean something here together. */
+    private val BANK_PHRASES = listOf(
+        "carte de debit", "carte de credit", "prelevement automatique", "point de vente", "de vente", "paiement de facture", "paiement facture", "accesd internet", "accesd mobile", "interac flash", "internet bill pay", "internet bill payment",
+        "online bill payment", "mobile bill payment", "visa debit",
+    ).map { it.split(' ') }
+    private val LINKS = setOf("from", "to", "de", "a", "pour", "for")
+    /** Codes that version 0.8.0 left behind a name. */
+    private val LAST_LETTERS = setOf("f", "v")
     private val FILLERS = setOf("inc", "ltd", "ltee", "enr", "co", "the", "le", "la", "les", "store", "magasin", "www", "com", "ca")
     /** Of a company, or of a bill that was paid to it. */
     private val LAST_WORDS = setOf("inc", "ltd", "ltee", "bill", "payment", "pmt", "paiement", "facture")
