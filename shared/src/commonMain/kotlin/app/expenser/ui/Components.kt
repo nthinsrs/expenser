@@ -167,21 +167,37 @@ fun CategoryBadge(category: Category, size: Dp = RowIcon, selected: Boolean = fa
     }
 }
 
-@Composable
-fun monthTitle(month: MonthKey): String {
-    val names = stringArrayResource(Res.array.months)
-    val name = names.getOrElse(month.month - 1) { month.month.toString() }
-    return name.replaceFirstChar { it.uppercase() } + " " + month.year
+/** Writes dates in the language of the app, also where nothing is drawn. */
+class DateWords(private val months: List<String>, private val language: String) {
+    /** "November 2026" as a title. */
+    fun month(month: MonthKey): String = inText(month).replaceFirstChar { it.uppercase() }
+
+    /** The same inside a sentence: French keeps month names in lower case. */
+    fun inText(month: MonthKey): String = "${months.getOrElse(month.month - 1) { month.month.toString() }} ${month.year}"
+
+    fun date(date: LocalDate, withYear: Boolean = true): String {
+        val m = months.getOrElse(date.month.number - 1) { "" }
+        if (language != "fr") return "$m ${date.day}" + if (withYear) ", ${date.year}" else ""
+        val day = if (date.day == 1) "1er" else date.day.toString()
+        return "$day $m" + if (withYear) " ${date.year}" else ""
+    }
 }
 
 @Composable
-fun formatDate(date: LocalDate, withYear: Boolean = true): String {
-    val names = stringArrayResource(Res.array.months)
-    val m = names.getOrElse(date.month.number - 1) { "" }
-    if (currentLanguage() != "fr") return "$m ${date.day}" + if (withYear) ", ${date.year}" else ""
-    val day = if (date.day == 1) "1er" else date.day.toString()
-    return "$day $m" + if (withYear) " ${date.year}" else ""
+fun dateWords(): DateWords {
+    val months = stringArrayResource(Res.array.months)
+    val language = currentLanguage()
+    return remember(months, language) { DateWords(months, language) }
 }
+
+@Composable
+fun monthTitle(month: MonthKey): String = dateWords().month(month)
+
+@Composable
+fun monthInText(month: MonthKey): String = dateWords().inText(month)
+
+@Composable
+fun formatDate(date: LocalDate, withYear: Boolean = true): String = dateWords().date(date, withYear)
 
 @Composable
 fun formatPeriod(from: LocalDate, to: LocalDate): String = if (from == to) formatDate(from) else "${formatDate(from)} – ${formatDate(to)}"

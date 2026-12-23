@@ -481,4 +481,25 @@
     </plurals>
     <string name="save_failed">Couldn’t save. Is the storage full?</string>
     <string name="password_failed">Couldn’t save the password.</string>
+    <string name="import_no_file">Only files can be imported, not text or links.</string>
+    <string name="ask_title">Ask an AI</string>
+    <string name="ask_hint">Share your spending with Claude, ChatGPT or another app.</string>
+    <string name="ask_shops">Shops and descriptions</string>
+    <string name="ask_shops_hint">What you bought and where, for more precise answers.</string>
+    <string name="ask_preview">What you share</string>
+    <string name="ask_note">The app you choose keeps this text in your chats and may train its AI with it, depending on your settings there.</string>
+    <string name="ask_failed">Couldn’t share the text. Try Copy.</string>
+    <string name="share">Share</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="ask_request">Here is what I spent. Tell me where most of my money goes, what changed, and two or three realistic ways to spend less. Keep it short. I may have more questions after that.</string>
+    <string name="ask_period">From %1$s to %2$s, in Canadian dollars.</string>
+    <string name="ask_unfinished">%1$s isn’t over yet.</string>
+    <string name="ask_facts">The totals are exact, so use them as they are. My income isn’t included.</string>
+    <string name="ask_by_shop">By shop or description, for the whole period:</string>
+    <string name="ask_no_description">No description</string>
+    <string name="ask_e_transfers">E-transfers</string>
+    <string name="ask_times">%1$s times</string>
+    <string name="ask_rest">The rest (%1$s)</string>
+    <string name="ask_line">%1$s: %2$s</string>
 </resources>

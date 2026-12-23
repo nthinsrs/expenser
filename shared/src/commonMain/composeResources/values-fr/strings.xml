@@ -480,4 +480,25 @@
     </plurals>
     <string name="save_failed">Impossible d’enregistrer. Le stockage est-il plein?</string>
     <string name="password_failed">Impossible d’enregistrer le mot de passe.</string>
+    <string name="import_no_file">Seuls des fichiers peuvent être importés, pas du texte ni des liens.</string>
+    <string name="ask_title">Demander à une IA</string>
+    <string name="ask_hint">Partagez vos dépenses avec Claude, ChatGPT ou une autre application.</string>
+    <string name="ask_shops">Commerces et descriptions</string>
+    <string name="ask_shops_hint">Ce que vous avez acheté et où, pour des réponses plus précises.</string>
+    <string name="ask_preview">Ce que vous partagez</string>
+    <string name="ask_note">L’application choisie garde ce texte dans vos discussions et peut s’en servir pour entraîner son IA, selon vos réglages.</string>
+    <string name="ask_failed">Impossible de partager le texte. Essayez Copier.</string>
+    <string name="share">Partager</string>
+    <string name="copy">Copier</string>
+    <string name="copied">Copié</string>
+    <string name="ask_request">Voici mes dépenses. Dites-moi où va la plus grande partie de mon argent, ce qui a changé, et deux ou trois façons réalistes de dépenser moins. Répondez brièvement. J’aurai peut-être d’autres questions ensuite.</string>
+    <string name="ask_period">Du %1$s au %2$s, en dollars canadiens.</string>
+    <string name="ask_unfinished">%1$s n’est pas terminé.</string>
+    <string name="ask_facts">Les totaux sont exacts, utilisez-les tels quels. Mes revenus ne sont pas inclus.</string>
+    <string name="ask_by_shop">Par commerce ou description, pour toute la période :</string>
+    <string name="ask_no_description">Sans description</string>
+    <string name="ask_e_transfers">Virements Interac</string>
+    <string name="ask_times">%1$s fois</string>
+    <string name="ask_rest">Le reste (%1$s)</string>
+    <string name="ask_line">%1$s : %2$s</string>
 </resources>

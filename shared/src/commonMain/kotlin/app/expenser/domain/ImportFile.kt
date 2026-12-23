@@ -94,7 +94,7 @@ sealed interface ImportResult
 
 class ImportReady(val file: ImportFile) : ImportResult
 
-enum class ImportProblem : ImportResult { PDF, PICTURE, LOCKED, SPREADSHEET, UNREADABLE }
+enum class ImportProblem : ImportResult { PDF, PICTURE, LOCKED, SPREADSHEET, UNREADABLE, NO_FILE }
 
 /** UTF-8 or UTF-16 by its mark, UTF-8 when it is valid, or else the usual encoding of Windows. */
 internal fun decodeText(bytes: ByteArray): String {

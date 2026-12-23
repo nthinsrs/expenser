@@ -24,6 +24,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -75,6 +76,8 @@ import app.expenser.domain.ShopTotal
 import app.expenser.domain.Trends
 import app.expenser.resources.Res
 import app.expenser.resources.amount_before
+import app.expenser.resources.ask_hint
+import app.expenser.resources.ask_title
 import app.expenser.resources.average_full_months
 import app.expenser.resources.compared_same_days
 import app.expenser.resources.compared_with
@@ -107,6 +110,7 @@ fun TrendsScreen(
     onOpenCategory: (String, MonthKey) -> Unit,
     onOpenEntries: (title: String, entries: List<Entry>) -> Unit,
     onRecurring: (Recurring) -> Unit,
+    onAsk: () -> Unit,
 ) {
     val all by repository.allEntries.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
@@ -211,13 +215,11 @@ fun TrendsScreen(
             }
         }
         if (shops.isNotEmpty()) item("shops") { ShopsCard(shops, monthInText(selected), onOpenEntries) }
+        if (rootId == null && entries.isNotEmpty()) item("ask") {
+            SectionCard { NavRow(stringResource(Res.string.ask_title), stringResource(Res.string.ask_hint), { SettingIcon(Icons.Rounded.AutoAwesome) }, onClick = onAsk) }
+        }
     }
 }
-
-/** "November 2026" inside a sentence: French keeps month names in lower case. */
-@Composable
-internal fun monthInText(month: MonthKey): String =
-    monthTitle(month).let { if (currentLanguage() == "fr") it.replaceFirstChar(Char::lowercase) else it }
 
 @Composable
 private fun ChangeRow(change: CategoryChange, onClick: () -> Unit) {

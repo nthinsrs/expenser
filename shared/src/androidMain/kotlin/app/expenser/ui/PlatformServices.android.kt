@@ -1,9 +1,14 @@
 package app.expenser.ui
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
@@ -54,6 +59,29 @@ actual fun rememberAuthenticator(): Authenticator {
 
             override fun openSettings() {
                 runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+            }
+        }
+    }
+}
+
+@Composable
+actual fun rememberTextSharing(): TextSharing {
+    val context = LocalContext.current
+    return remember(context) {
+        object : TextSharing {
+            override fun share(text: String): Boolean = runCatching {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                // This app takes text files, so the system would list it, too.
+                val self = ComponentName(context.packageName, "app.expenser.ShareActivity")
+                context.startActivity(Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(self)))
+            }.isSuccess
+
+            override fun copy(text: String): Boolean {
+                val clip = ClipData.newPlainText(null, text)
+                // Keeps the amounts out of the preview of what was copied.
+                clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
             }
         }
     }

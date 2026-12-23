@@ -42,6 +42,12 @@ actual fun rememberAuthenticator(): Authenticator = object : Authenticator {
 }
 
 @Composable
+actual fun rememberTextSharing() = object : TextSharing {
+    override fun share(text: String) = false
+    override fun copy(text: String) = false
+}
+
+@Composable
 actual fun rememberInstallAccess() = object : InstallAccess {
     override fun isGranted() = false
     override suspend fun request() = false

@@ -23,6 +23,7 @@ import app.expenser.data.AndroidUpdates
 import app.expenser.data.AppInFront
 import app.expenser.data.ExpenserRepository
 import app.expenser.data.ReadableFile
+import app.expenser.domain.ImportProblem
 import app.expenser.domain.Kind
 import app.expenser.ui.App
 import app.expenser.ui.DataGate
@@ -136,13 +137,14 @@ class MainActivity : FragmentActivity() {
     private fun import(uri: Uri?) {
         // Only the last file counts, also when an earlier one takes longer to arrive.
         importing?.cancel()
+        if (uri == null) return navigator.receive(ImportProblem.NO_FILE)
         importing = lifecycleScope.launch { navigator.receive(ReadableFile { openShared(uri) }.readImport()) }
     }
 
-    private fun openShared(uri: Uri?): InputStream {
+    private fun openShared(uri: Uri): InputStream {
         // Another app can name any address, also one of this app's own files. A user number can stand before the name.
-        val authority = uri?.authority.orEmpty().substringAfterLast('@')
-        if (uri?.scheme != ContentResolver.SCHEME_CONTENT || authority.isEmpty() || authority.startsWith(packageName)) throw FileNotFoundException()
+        val authority = uri.authority.orEmpty().substringAfterLast('@')
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || authority.isEmpty() || authority.startsWith(packageName)) throw FileNotFoundException()
         // With the usual way of opening, Android also ends this app when the app that shares the file crashes.
         val app = contentResolver.acquireUnstableContentProviderClient(authority) ?: throw FileNotFoundException()
         return app.use { it.openTypedAssetFileDescriptor(uri, "*/*", null)?.createInputStream() } ?: throw FileNotFoundException()

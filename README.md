@@ -13,6 +13,7 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - Search through all entries, and change the category or tags of several at once, or delete them.
 - Savings goals, with what to put aside each month to get there.
 - Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
+- "Ask an AI" in Trends: share your totals as text with Claude, ChatGPT or another app you pick. You see the exact text first, and shops and descriptions are only in it if you want.
 - Highlights from your own history: regular payments you could add as recurring, price changes, bills that are due again, and months that stand out.
 - Reports for a month, a year or any dates, as PDF or CSV. The PDF can include the receipt photos.
 - Receipt photos on entries.
@@ -127,6 +128,7 @@ Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · G
 - Receipt photos are re-encoded when added, which drops their location and other metadata. They come from the camera app or the system photo picker, so the app has no camera or storage permission.
 - Reminders and automatic backup are off until switched on, and run on the phone.
 - The network is only used for updates of the app itself. It downloads a manifest from GitHub and accepts it only if its ECDSA signature matches the public key built into the app. The manifest holds the size and SHA-256 of the APK, which are checked again while the file is handed to Android's installer. Android then only accepts a file signed with the same key as the installed app. Builds from a fork cannot push updates to existing installs.
+- "Ask an AI" sends nothing by itself. It hands the text on the screen to the app you choose in Android's share menu, and that app's own rules apply from then on. Income, tags, photos and the names in e-transfers are never in it.
 - With automatic updates on, a new version is looked for when the app opens and once a day over Wi-Fi. It installs by itself only after you allowed Expenser to install updates in Android's settings, and only while the app has not been used for half an hour.
 
 To report a security issue, please open a GitHub security advisory on this repository rather than a public issue.

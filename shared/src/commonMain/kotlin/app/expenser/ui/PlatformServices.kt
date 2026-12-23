@@ -91,6 +91,18 @@ object OwnPicker {
     }
 }
 
+/** Hands text to other apps. */
+interface TextSharing {
+    /** Lets the user pick an app for it. False when that is not possible. */
+    fun share(text: String): Boolean
+
+    /** True when the system says nothing about it by itself. */
+    fun copy(text: String): Boolean
+}
+
+@Composable
+expect fun rememberTextSharing(): TextSharing
+
 /** Milliseconds on a clock that also counts while the phone sleeps and that nobody can set. */
 expect fun sinceBootMs(): Long
 

@@ -50,8 +50,9 @@ import app.expenser.resources.import_categories
 import app.expenser.resources.import_date_note
 import app.expenser.resources.import_day_first
 import app.expenser.resources.import_failed
-import app.expenser.resources.import_month_first
 import app.expenser.resources.import_locked
+import app.expenser.resources.import_month_first
+import app.expenser.resources.import_no_file
 import app.expenser.resources.import_nothing
 import app.expenser.resources.import_pdf
 import app.expenser.resources.import_picture
@@ -62,18 +63,18 @@ import app.expenser.resources.import_unreadable
 import app.expenser.resources.income
 import app.expenser.resources.new_category
 import app.expenser.resources.ok
+import app.expenser.resources.select_all
 import app.expenser.resources.show_all
 import app.expenser.resources.show_more
 import app.expenser.resources.statement_adds_up
-import app.expenser.resources.select_all
 import app.expenser.resources.statement_already_here
 import app.expenser.resources.statement_currency
 import app.expenser.resources.statement_known
-import app.expenser.resources.statement_no_balances
-import app.expenser.resources.statement_off_by
 import app.expenser.resources.statement_leave_out
 import app.expenser.resources.statement_left_out
 import app.expenser.resources.statement_left_out_note
+import app.expenser.resources.statement_no_balances
+import app.expenser.resources.statement_off_by
 import app.expenser.resources.statement_recognised
 import app.expenser.resources.statement_recognised_note
 import app.expenser.resources.statement_refunds
@@ -85,12 +86,12 @@ import app.expenser.resources.statement_twin
 import app.expenser.resources.statement_unknown
 import app.expenser.resources.statement_unknown_note
 import app.expenser.resources.to_date
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.abs
 
 /** Shows what is in a file and where it will go, before anything is added. */
 @Composable
@@ -105,6 +106,7 @@ val ImportProblem.message: StringResource
         ImportProblem.LOCKED -> Res.string.import_locked
         ImportProblem.SPREADSHEET -> Res.string.import_spreadsheet
         ImportProblem.UNREADABLE -> Res.string.import_unreadable
+        ImportProblem.NO_FILE -> Res.string.import_no_file
     }
 
 /** From another app: its categories are matched with the ones here, or made. */

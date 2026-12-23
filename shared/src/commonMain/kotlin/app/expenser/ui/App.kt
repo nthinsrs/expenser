@@ -98,6 +98,7 @@ sealed interface Screen {
         val favourite: Favourite? = null,
     ) : Screen
     data object Trends : Screen
+    data object Ask : Screen
     /** [tagId] starts with everything that has this tag. */
     data class Reports(val month: MonthKey, val tagId: String? = null) : Screen
     data class CategoryDetail(val rootId: String, val month: MonthKey) : Screen
@@ -122,9 +123,9 @@ sealed interface Screen {
     data class Setup(val step: SetupStep) : Screen
 }
 
-/** Has a button to save at the bottom. */
+/** Has a button at the bottom. */
 private val Screen.isForm: Boolean
-    get() = this is Screen.Edit || this is Screen.RecurringEdit || this is Screen.CategoryEdit || this is Screen.GoalEdit || this is Screen.Import
+    get() = this is Screen.Edit || this is Screen.RecurringEdit || this is Screen.CategoryEdit || this is Screen.GoalEdit || this is Screen.Import || this == Screen.Ask
 
 /** A screen that was opened. Its [id] keeps what was scrolled there while other screens cover it, and [kept] what was typed and chosen. */
 class Place(val id: Int, val screen: Screen) {
@@ -246,8 +247,8 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 /** Re-lock after the app has been in the background this long. */
 private const val RELOCK_AFTER_MS = 30_000L
 
-/** Two taps on a favourite within this time are one. */
-private const val DOUBLE_TAP_MS = 700L
+/** Two taps within this time are one. */
+internal const val DOUBLE_TAP_MS = 700L
 
 /** The same while the user is in the camera or a file picker that the app opened. */
 private const val RELOCK_AFTER_PICKER_MS = 5 * 60_000L
@@ -447,7 +448,9 @@ private fun AppContent(
                     onOpenCategory = { id, month -> navigator.push(Screen.CategoryDetail(id, month)) },
                     onOpenEntries = { title, entries -> navigator.push(Screen.Entries(title, entries.mapTo(HashSet()) { it.id })) },
                     onRecurring = { navigator.push(Screen.RecurringEdit(null, it)) },
+                    onAsk = { navigator.push(Screen.Ask) },
                 )
+                Screen.Ask -> AskScreen(repository, onClose = back)
                 is Screen.Reports -> ReportsScreen(repository, screen.month, onBack = back, initialTagId = screen.tagId)
                 is Screen.CategoryDetail -> CategoryScreen(
                     repository = repository,
