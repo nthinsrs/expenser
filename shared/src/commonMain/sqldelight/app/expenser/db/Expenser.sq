@@ -173,6 +173,10 @@ SELECT * FROM entry WHERE split_id = ? AND deleted = 0 ORDER BY rowid;
 firstEntryDate:
 SELECT MIN(date) FROM entry WHERE deleted = 0;
 
+-- Not the ones that a recurring entry adds by itself.
+lastDateByHand:
+SELECT MAX(date) FROM entry WHERE deleted = 0 AND recurring_id IS NULL AND date <= :today;
+
 softDeleteSplit:
 UPDATE entry SET deleted = 1, updated_at = :updatedAt WHERE split_id = :splitId AND deleted = 0;
 

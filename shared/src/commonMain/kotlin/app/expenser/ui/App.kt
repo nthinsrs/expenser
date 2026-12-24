@@ -75,6 +75,9 @@ import app.expenser.resources.entry_added
 import app.expenser.resources.entry_not_saved
 import app.expenser.resources.import_nothing
 import app.expenser.resources.keep_editing
+import app.expenser.resources.missing_since
+import app.expenser.resources.missing_since_hint
+import app.expenser.resources.months
 import app.expenser.resources.undo
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -91,6 +94,7 @@ import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.getStringArray
 
 sealed interface Screen {
     data object Month : Screen
@@ -179,10 +183,13 @@ class Navigator {
     /** The last one receives the keys that nothing on screen used. During a transition there are two screens. */
     val keys = mutableListOf<(KeyEvent) -> Boolean>()
 
-    fun push(screen: Screen) {
+    fun push(screen: Screen, kept: HashMap<String, Any> = HashMap()) {
         forward = true
-        stack.add(Place(++opened, screen))
+        stack.add(Place(++opened, screen, kept))
     }
+
+    /** The form for an entry that is open, also when another screen covers it. */
+    internal val entryPlace: Place? get() = stack.lastOrNull { it.screen is Screen.Edit }
 
     fun back(): Boolean {
         if (stack.size <= 1) return false
@@ -192,10 +199,7 @@ class Navigator {
     }
 
     /** Opens a screen that was closed with everything that was typed and chosen there. */
-    fun reopen(closed: Place) {
-        forward = true
-        stack.add(Place(++opened, closed.screen, closed.kept))
-    }
+    fun reopen(closed: Place) = push(closed.screen, closed.kept)
 
     /** Shows [screen] instead of the current one; going back skips the current one. */
     fun replace(screen: Screen) {
@@ -465,6 +469,7 @@ private fun AppContent(
                     onUnsaved = { leaveUnsaved(place, if (screen.entryId == null) Res.string.entry_not_saved else Res.string.changes_not_saved) },
                     onDuplicate = { navigator.replace(Screen.Edit(copyOfId = it)) },
                     onDeleted = { scope.launch { offerUndoOfDelete(listOf(it)) } },
+                    onOpenRecurring = { navigator.push(Screen.RecurringEdit(it)) },
                     onBudgetsCrossed = ::showBudgets,
                     keyHandlers = navigator.keys,
                 )
@@ -572,6 +577,11 @@ suspend fun upcomingText(reminder: Reminder.Upcoming, language: String, categori
     val amount = (if (r.kind == Kind.INCOME) "+" else "") + Money.format(r.amountCents, language)
     return getString(Res.string.due_tomorrow, name) to amount.takeUnless { hideAmounts }
 }
+
+/** "Nothing added since December 20" and what to do about it. */
+suspend fun missingText(reminder: Reminder.Missing, language: String): Pair<String, String> =
+    getString(Res.string.missing_since, DateWords(getStringArray(Res.array.months), language).date(reminder.since, withYear = false)) to
+        getString(Res.string.missing_since_hint)
 
 /** "Groceries: 85% of the budget used" or "Groceries: $12 over budget". */
 suspend fun budgetText(reminder: Reminder.Budget, language: String, nameOf: (Category) -> String, hideAmounts: Boolean = false): String {

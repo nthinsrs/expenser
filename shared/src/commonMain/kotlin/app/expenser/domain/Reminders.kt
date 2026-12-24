@@ -2,6 +2,7 @@ package app.expenser.domain
 
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
 
 sealed interface Reminder {
@@ -17,6 +18,11 @@ sealed interface Reminder {
     /** A recurring entry that will be added on [date]. */
     data class Upcoming(val recurring: Recurring, val date: LocalDate) : Reminder {
         override val key: String get() = "due:${recurring.id}:$date"
+    }
+
+    /** Nothing was added for days. [since] is the day of the last entry. */
+    data class Missing(val since: LocalDate) : Reminder {
+        override val key: String get() = "missing:$since"
     }
 }
 
@@ -36,6 +42,9 @@ object Reminders {
         val tomorrow = today.plus(1, DateTimeUnit.DAY)
         return recurring.filter { !it.paused && Recurrence.nextOccurrence(it, tomorrow) == tomorrow }.map { Reminder.Upcoming(it, tomorrow) }
     }
+
+    /** After two whole days without an entry, given the date of the [last] one that did not add itself. */
+    fun missing(last: LocalDate?, today: LocalDate): Reminder.Missing? = last?.takeIf { it.daysUntil(today) > 2 }?.let(Reminder::Missing)
 
     /**
      * The budgets that one new expense pushed over 80% or over the limit, given the month [before] and

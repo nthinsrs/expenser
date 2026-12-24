@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,7 +62,6 @@ import androidx.compose.ui.window.Dialog
 import app.expenser.data.ExpenserRepository
 import app.expenser.data.NewReceipt
 import app.expenser.resources.Res
-import app.expenser.resources.add_receipt
 import app.expenser.resources.choose_photo
 import app.expenser.resources.close
 import app.expenser.resources.receipt
@@ -70,6 +70,7 @@ import app.expenser.resources.take_photo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
 
@@ -83,6 +84,9 @@ class ReceiptDraft {
 
     /** Photos that were taken but are not ready to be stored yet. Saving waits for them. */
     var coming by mutableIntStateOf(0)
+
+    /** The camera is open. Stays true when the form or the whole app is closed meanwhile, so that the photo is still fetched. */
+    var isTaking = false
 
     val ids: List<String> get() = saved + new.map { it.id }
     val added: List<NewReceipt> get() = new.toList()
@@ -102,7 +106,19 @@ class ReceiptDraft {
     }
 
     fun newData(id: String): ByteArray? = new.firstOrNull { it.id == id }?.data
+
+    internal fun store() = StoredReceipts(saved.toList(), new.map { it.id }, gone.toList(), isTaking)
+
+    internal fun restore(stored: StoredReceipts, photo: (String) -> ByteArray?) {
+        load(stored.saved)
+        stored.new.forEach { id -> photo(id)?.let { new.add(NewReceipt(id, it)) } }
+        gone.addAll(stored.gone)
+        isTaking = stored.isTaking
+    }
 }
+
+@Serializable
+internal class StoredReceipts(val saved: List<String>, val new: List<String>, val gone: List<String>, val isTaking: Boolean)
 
 /** Small previews of the photos and a button to add one. */
 @Composable
@@ -121,11 +137,15 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
                     PhotoResult.Failed -> onFailed()
                     PhotoResult.Cancelled -> Unit
                 }
+                draft.isTaking = false
             } finally {
                 if (picked) draft.coming--
             }
         }
     }
+
+    // The camera was open when the form went away: after a while the app is locked, or Android ends it.
+    LaunchedEffect(Unit) { if (draft.isTaking) add(picker::takenPhoto) }
 
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
@@ -151,11 +171,14 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
         Box {
             AssistChip(
                 onClick = { if (picker.hasCamera) menu = true else add(picker::choosePhoto) },
-                label = { Text(stringResource(Res.string.add_receipt)) },
+                label = { Text(stringResource(Res.string.receipt)) },
                 leadingIcon = { Icon(Icons.Rounded.AddAPhoto, null, Modifier.size(AssistChipDefaults.IconSize)) },
             )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                MenuItem(stringResource(Res.string.take_photo), { Icon(Icons.Rounded.PhotoCamera, null) }) { add(picker::takePhoto) }
+                MenuItem(stringResource(Res.string.take_photo), { Icon(Icons.Rounded.PhotoCamera, null) }) {
+                    draft.isTaking = true
+                    add(picker::takePhoto)
+                }
                 MenuItem(stringResource(Res.string.choose_photo), { Icon(Icons.Rounded.PhotoLibrary, null) }) { add(picker::choosePhoto) }
             }
         }

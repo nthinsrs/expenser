@@ -39,9 +39,11 @@ import app.expenser.resources.split_less_than
 import app.expenser.resources.split_rest
 import app.expenser.resources.split_title
 import app.expenser.resources.split_too_much
+import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
 
 /** One category's share of a purchase, apart from the main category, which gets the rest. */
+@Serializable
 data class SplitPart(val id: String, val categoryId: String, val cents: Long)
 
 /** What the purchase is made of: the main category with what is left, then the other parts. */

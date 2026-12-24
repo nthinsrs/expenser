@@ -16,11 +16,12 @@ import app.expenser.domain.MonthKey
 import app.expenser.domain.Reminder
 import app.expenser.ui.budgetText
 import app.expenser.ui.loadCategoryNames
+import app.expenser.ui.missingText
 import app.expenser.ui.today
 import app.expenser.ui.upcomingText
-import kotlinx.coroutines.flow.first
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import kotlinx.coroutines.flow.first
 
 /**
  * Runs once a day, around nine in the morning, and shows the reminders that are due. The alarm is inexact,
@@ -88,6 +89,7 @@ class ReminderReceiver : BroadcastReceiver() {
             val due = buildList {
                 if (repository.setting(ExpenserRepository.REMIND_BUDGETS_KEY) == "1") addAll(repository.budgetReminders(MonthKey.of(day)))
                 if (repository.setting(ExpenserRepository.REMIND_RECURRING_KEY) == "1") addAll(repository.upcomingReminders(day))
+                if (repository.setting(ExpenserRepository.REMIND_MISSING_KEY) == "1") repository.missingReminder(day)?.let(::add)
             }
             val new = repository.notYetReminded(due)
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -104,19 +106,29 @@ class ReminderReceiver : BroadcastReceiver() {
                 val (title, text) = when (reminder) {
                     is Reminder.Budget -> budgetText(reminder, language, names, hideAmounts) to null
                     is Reminder.Upcoming -> upcomingText(reminder, language, categories, hideAmounts)
+                    is Reminder.Missing -> missingText(reminder, language)
                 }
-                show(context, manager, reminder.key, title, text)
+                show(context, manager, reminder.key, title, text, action = if (reminder is Reminder.Missing) MainActivity.ACTION_NEW_EXPENSE else Intent.ACTION_MAIN)
             }
             repository.markReminded(new)
         }
 
         @SuppressLint("MissingPermission") // Checked with areNotificationsEnabled above.
-        private fun show(context: Context, manager: NotificationManager, key: String, title: String, text: String?, channel: String = CHANNEL) {
+        private fun show(
+            context: Context,
+            manager: NotificationManager,
+            key: String,
+            title: String,
+            text: String?,
+            channel: String = CHANNEL,
+            /** What a tap does. */
+            action: String = Intent.ACTION_MAIN,
+        ) {
             val notification = Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setContentIntent(open(context, Intent.ACTION_MAIN))
+                .setContentIntent(open(context, action))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
                 .build()

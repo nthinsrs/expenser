@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lock
@@ -41,6 +42,8 @@ import app.expenser.resources.planning_section
 import app.expenser.resources.recurring_entries
 import app.expenser.resources.remind_budgets
 import app.expenser.resources.remind_budgets_hint
+import app.expenser.resources.remind_missing
+import app.expenser.resources.remind_missing_hint
 import app.expenser.resources.remind_recurring
 import app.expenser.resources.remind_recurring_hint
 import app.expenser.resources.reminders_section
@@ -122,6 +125,11 @@ fun SettingsScreen(
                 ReminderRow(
                     repository, snackbar, ExpenserRepository.REMIND_RECURRING_KEY, Icons.Rounded.EventRepeat,
                     stringResource(Res.string.remind_recurring), stringResource(Res.string.remind_recurring_hint),
+                )
+                Divider()
+                ReminderRow(
+                    repository, snackbar, ExpenserRepository.REMIND_MISSING_KEY, Icons.Rounded.EditCalendar,
+                    stringResource(Res.string.remind_missing), stringResource(Res.string.remind_missing_hint),
                 )
             }
         }

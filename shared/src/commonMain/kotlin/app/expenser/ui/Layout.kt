@@ -57,6 +57,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -129,6 +130,7 @@ import app.expenser.resources.close
 import app.expenser.resources.expense
 import app.expenser.resources.income_kind
 import app.expenser.resources.receipt
+import app.expenser.resources.recurring_entry
 import app.expenser.resources.save
 import app.expenser.resources.save_failed
 import app.expenser.resources.select
@@ -577,6 +579,7 @@ fun EntryRow(
             if (subtitle != null) Note(subtitle)
         }
         Spacer(Modifier.width(12.dp))
+        if (entry.recurringId != null) RowMark(Icons.Rounded.Repeat, stringResource(Res.string.recurring_entry))
         if (entry.tagIds.isNotEmpty()) RowMark(Icons.AutoMirrored.Outlined.Label, stringResource(Res.string.tag))
         if (entry.splitId != null) RowMark(Icons.AutoMirrored.Rounded.CallSplit, stringResource(Res.string.split_title))
         if (hasReceipt) RowMark(Icons.AutoMirrored.Rounded.ReceiptLong, stringResource(Res.string.receipt))

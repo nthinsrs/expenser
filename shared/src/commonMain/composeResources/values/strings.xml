@@ -19,6 +19,9 @@
     <string name="description_hint">What was it for?</string>
     <string name="date">Date</string>
     <string name="today">Today</string>
+    <string name="pick_month">Choose a month</string>
+    <string name="previous_year">Previous year</string>
+    <string name="next_year">Next year</string>
     <string name="yesterday">Yesterday</string>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
@@ -73,6 +76,9 @@
     <string name="edit_recurring">Edit recurring entry</string>
     <string name="no_recurring">Nothing here yet. Add your rent, pay, subscriptions…</string>
     <string name="amount">Amount</string>
+    <string name="recurring_entry">Recurring entry</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_never">Don’t repeat</string>
     <string name="repeats">Repeats</string>
     <string name="weekly">Weekly</string>
     <string name="monthly">Monthly</string>
@@ -278,7 +284,6 @@
         <item quantity="one">Entry changed</item>
         <item quantity="other">%1$s entries changed</item>
     </plurals>
-    <string name="add_receipt">Add a receipt</string>
     <string name="take_photo">Take a photo</string>
     <string name="choose_photo">Choose a photo</string>
     <string name="receipt">Receipt</string>
@@ -294,6 +299,10 @@
     <string name="remind_budgets_hint">When you reach 80% of a budget, or go over.</string>
     <string name="remind_recurring">Recurring entries</string>
     <string name="remind_recurring_hint">The day before they’re due.</string>
+    <string name="remind_missing">Missing entries</string>
+    <string name="remind_missing_hint">After two days with nothing added.</string>
+    <string name="missing_since">Nothing added since %1$s</string>
+    <string name="missing_since_hint">Tap to add an entry.</string>
     <string name="notifications_blocked">Notifications are turned off in your phone’s settings.</string>
     <string name="due_tomorrow">Tomorrow: %1$s</string>
     <string name="less">Less</string>

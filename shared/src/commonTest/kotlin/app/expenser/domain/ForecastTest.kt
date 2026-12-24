@@ -61,6 +61,11 @@ class ForecastTest {
         assertEquals((300000L - 162500) / 21 / 100 * 100, f.perDayCents)
     }
 
+    @Test fun aLaterEntryThatRepeatsIsPlannedOnce() {
+        val rent = rule(90000, LocalDate(2026, 12, 20))
+        assertEquals(90000, forecast(listOf(entry(LocalDate(2026, 12, 20), 90000, recurringId = rent.id)), listOf(rent)).plannedCents)
+    }
+
     @Test fun plannedPurchasesArePartOfTheUsualSpending() {
         val f = forecast(steady(2026, 11, 30) + entry(LocalDate(2026, 12, 20), 8000))
         assertEquals(8000, f.plannedCents)

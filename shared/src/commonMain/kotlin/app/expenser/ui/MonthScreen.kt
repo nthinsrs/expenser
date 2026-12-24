@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,14 +48,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -84,13 +92,18 @@ import app.expenser.resources.by_category
 import app.expenser.resources.income
 import app.expenser.resources.income_sources
 import app.expenser.resources.left
+import app.expenser.resources.months_short
 import app.expenser.resources.next_month
+import app.expenser.resources.next_year
 import app.expenser.resources.no_entries
 import app.expenser.resources.no_expenses_body
 import app.expenser.resources.no_expenses_title
 import app.expenser.resources.overall_budget
 import app.expenser.resources.percent
+import app.expenser.resources.period_month
+import app.expenser.resources.pick_month
 import app.expenser.resources.previous_month
+import app.expenser.resources.previous_year
 import app.expenser.resources.settings
 import app.expenser.resources.spent
 import app.expenser.resources.trends
@@ -98,6 +111,7 @@ import app.expenser.resources.update_later
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.datetime.plus
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The month of the first page, and how many there are: up to the year 2099. */
@@ -162,10 +176,10 @@ fun MonthScreen(
         ) {
             MonthSwitcher(
                 month = shown,
-                isCurrent = shown == current,
+                current = current,
                 onPrevious = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
                 onNext = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                onToday = { scope.launch { pager.animateScrollToPage(FIRST_MONTH.monthsUntil(current)) } },
+                onPick = { scope.launch { pager.animateScrollToPage(FIRST_MONTH.monthsUntil(it)) } },
                 onSearch = onSearch,
                 onSettings = onSettings,
             )
@@ -193,13 +207,15 @@ fun MonthScreen(
 @Composable
 private fun MonthSwitcher(
     month: MonthKey,
-    isCurrent: Boolean,
+    current: MonthKey,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    onToday: () -> Unit,
+    onPick: (MonthKey) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
 ) {
+    var picking by remember { mutableStateOf(false) }
+    if (picking) MonthDialog(month, current, onDismiss = { picking = false }) { picking = false; onPick(it) }
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -208,15 +224,53 @@ private fun MonthSwitcher(
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(Res.string.previous_month))
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            TextButton(onClick = onToday, enabled = !isCurrent) {
-                FitText(monthTitle(month), MaterialTheme.typography.titleLarge)
-            }
+            TextButton(onClick = { picking = true }) { FitText(monthTitle(month), MaterialTheme.typography.titleLarge) }
         }
         IconButton(onClick = onNext) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.next_month))
         }
         IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, stringResource(Res.string.all_entries)) }
         IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(Res.string.settings)) }
+    }
+}
+
+/** Goes to any month with two taps, or back to the [current] one. */
+@Composable
+private fun MonthDialog(shown: MonthKey, current: MonthKey, onDismiss: () -> Unit, onPick: (MonthKey) -> Unit) {
+    var year by remember { mutableIntStateOf(shown.year) }
+    val names = stringArrayResource(Res.array.months_short)
+    val words = dateWords()
+    FormDialog(stringResource(Res.string.pick_month), stringResource(Res.string.period_month), onDismiss, onConfirm = { onPick(current) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { year-- }, enabled = year > FIRST_MONTH.year) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(Res.string.previous_year))
+            }
+            Text(
+                year.toString(), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.titleMedium.merge(Tabular), textAlign = TextAlign.Center,
+            )
+            IconButton(onClick = { year++ }, enabled = year < FIRST_MONTH.plus(PAGE_COUNT - 1).year) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.next_year))
+            }
+        }
+        (1..12).chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { m ->
+                    val month = MonthKey(year, m)
+                    val isShown = month == shown
+                    TextButton(
+                        onClick = { onPick(month) },
+                        modifier = Modifier.weight(1f).semantics { selected = isShown },
+                        colors = when {
+                            isShown -> ButtonDefaults.filledTonalButtonColors()
+                            month == current -> ButtonDefaults.textButtonColors()
+                            else -> ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+                        },
+                        contentPadding = PaddingValues(4.dp),
+                    ) { Text(names.getOrElse(m - 1) { m.toString() }, Modifier.semantics { contentDescription = words.month(month) }, maxLines = 1) }
+                }
+            }
+        }
     }
 }
 

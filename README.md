@@ -4,7 +4,8 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 
 ## What it does
 
-- Expenses and income in a few taps, with a calculator keypad, categories and sub-categories, recurring entries.
+- Expenses and income in a few taps, with a calculator keypad, categories and sub-categories.
+- Recurring entries, set up in full or made from an entry with "Repeat".
 - Monthly budgets, one for all spending and one for each category you choose. For each of them, what is left can be carried over to the next month.
 - Favourites that add a usual expense with one tap, and purchases split over several categories.
 - What is left per day and what the month will probably come to, from what is planned and what you usually spend.
@@ -20,7 +21,8 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - An encrypted database, and an optional password that protects backups and moves the data to a new phone.
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
 - Bank and card statements (PDF, OFX, QFX or CSV): shops are recognized and sorted into categories, and transfers, card payments and likely duplicates are set apart for you to check. CSV files from other apps work too.
-- A home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
+- A home-screen widget, app shortcuts, and optional reminders for budgets, recurring entries and days with nothing added.
+- An entry you were typing is still there when Android closes the app in the background, with its photos.
 - A short setup the first time, where every step can be skipped: restore or import, budgets, app lock and backup.
 - Updates from inside the app.
 - French and English, light and dark. Android 12 or later.

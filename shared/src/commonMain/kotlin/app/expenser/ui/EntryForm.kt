@@ -1,0 +1,140 @@
+package app.expenser.ui
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.expenser.data.ExpenserRepository
+import app.expenser.data.NewReceipt
+import app.expenser.domain.Calculator
+import app.expenser.domain.Keypad
+import app.expenser.domain.Kind
+import app.expenser.domain.MonthKey
+import app.expenser.domain.RecurrenceRule
+import kotlinx.datetime.LocalDate
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Everything that was typed and chosen in the form of an entry. */
+@Stable
+class EntryForm(
+    entryId: String? = null,
+    amountCents: Long? = null,
+    kind: Kind = Kind.EXPENSE,
+    categoryId: String? = null,
+    description: String = "",
+    date: LocalDate? = null,
+    /** False while a stored entry still has to be read. */
+    loaded: Boolean = true,
+) {
+    var loaded by mutableStateOf(loaded)
+    var expression by mutableStateOf(amountCents?.let(Keypad::fromCents).orEmpty())
+
+    /** An amount that was there already: the first digit starts a new one. */
+    var isGiven by mutableStateOf(amountCents != null)
+    var kind by mutableStateOf(kind)
+    var categoryId by mutableStateOf(categoryId)
+    var openParentId by mutableStateOf<String?>(null)
+    var description by mutableStateOf(description)
+
+    /** Null stands for today, also when that changes while the form is open. */
+    var picked by mutableStateOf(date)
+    var recurringId by mutableStateOf<String?>(null)
+
+    /** Makes a recurring entry of this one when it is saved. */
+    var repeat by mutableStateOf<RecurrenceRule?>(null)
+
+    /** For a split purchase, the id of its main entry, whichever part was opened. */
+    var mainId by mutableStateOf(entryId ?: ExpenserRepository.newId())
+    val parts = mutableStateListOf<SplitPart>()
+    var tagIds by mutableStateOf(emptyList<String>())
+    val receipts = ReceiptDraft()
+
+    /** What was there before anything was changed. */
+    internal var before by mutableStateOf<FilledIn?>(null)
+
+    internal fun filledIn(today: LocalDate) = FilledIn(
+        Calculator.evaluate(expression)?.toString() ?: expression, categoryId, description.trim(), picked ?: today,
+        parts.toList(), tagIds.toSet(), receipts.ids, repeat,
+    )
+
+    internal fun store(entryId: String?) = StoredForm(
+        entryId, expression, isGiven, kind, categoryId, openParentId, description, picked, recurringId, repeat, mainId,
+        parts.toList(), tagIds, receipts.store(), before,
+    )
+}
+
+/** What a form holds, to know whether anything was changed. */
+@Serializable
+internal data class FilledIn(
+    val amount: String,
+    val categoryId: String?,
+    val description: String,
+    val date: LocalDate,
+    val parts: List<SplitPart>,
+    val tagIds: Set<String>,
+    val receipts: List<String>,
+    val repeat: RecurrenceRule?,
+)
+
+@Serializable
+internal class StoredForm(
+    val entryId: String?,
+    private val expression: String,
+    private val isGiven: Boolean,
+    private val kind: Kind,
+    private val categoryId: String?,
+    private val openParentId: String?,
+    private val description: String,
+    private val picked: LocalDate?,
+    private val recurringId: String?,
+    private val repeat: RecurrenceRule?,
+    private val mainId: String,
+    private val parts: List<SplitPart>,
+    private val tagIds: List<String>,
+    private val receipts: StoredReceipts,
+    private val before: FilledIn?,
+) {
+    fun open(photo: (String) -> ByteArray?) = EntryForm(entryId, null, kind, categoryId, description, picked).also {
+        it.expression = expression
+        it.isGiven = isGiven
+        it.openParentId = openParentId
+        it.recurringId = recurringId
+        it.repeat = repeat
+        it.mainId = mainId
+        it.parts += parts
+        it.tagIds = tagIds
+        it.receipts.restore(receipts, photo)
+        it.before = before
+    }
+}
+
+@Serializable
+private class StoredScreens(val month: String, val form: StoredForm?)
+
+/**
+ * What must not be lost when Android ends the app in the background: the month on screen and the entry being typed.
+ * Its new [photos] are too large to go along in [text].
+ */
+class Unfinished(val text: String, val photos: List<NewReceipt>)
+
+fun Navigator.unfinished(): Unfinished {
+    val place = entryPlace
+    // Nothing was typed yet while the entry is still being read.
+    val form = (place?.kept?.get(ENTRY_FORM) as? EntryForm)?.takeIf { it.loaded }
+    val stored = form?.store((place.screen as Screen.Edit).entryId)
+    return Unfinished(Json.encodeToString(StoredScreens(month.text, stored)), form?.receipts?.added.orEmpty())
+}
+
+/** Opens again what [Unfinished.text] holds. [photo] gives back the photos by their id. */
+fun Navigator.resume(text: String, photo: (String) -> ByteArray?) {
+    val stored = runCatching { Json.decodeFromString<StoredScreens>(text) }.getOrNull() ?: return
+    MonthKey.parse(stored.month)?.let { month = it }
+    stored.form?.let { push(Screen.Edit(it.entryId), hashMapOf(ENTRY_FORM to it.open(photo))) }
+}
+
+/** True while the camera has the photo for the open form. */
+val Navigator.isTakingPhoto: Boolean get() = (entryPlace?.kept?.get(ENTRY_FORM) as? EntryForm)?.receipts?.isTaking == true
+
+internal const val ENTRY_FORM = "form"

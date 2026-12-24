@@ -51,7 +51,10 @@ data class Forecast(
             val lastDay = month.lastDay
             val current = entries.filter { it.date in month.firstDay..lastDay }
             val known = current.mapTo(HashSet()) { it.id }
-            val coming = recurring.flatMap { Recurrence.dueEntries(it, lastDay) }.filter { it.date > today && it.id !in known } +
+            // The entry that a recurring one was made from has an id of its own.
+            val taken = current.mapNotNullTo(HashSet()) { e -> e.recurringId?.let { it to e.date } }
+            val coming = recurring.flatMap { Recurrence.dueEntries(it, lastDay) }
+                .filter { it.date > today && it.id !in known && (it.recurringId to it.date) !in taken } +
                 current.filter { it.date > today }
             val spent = current.filter { it.kind == Kind.EXPENSE && it.date <= today }.sumOf { it.amountCents }
 

@@ -66,6 +66,7 @@ actual fun rememberPhotoPicker(): PhotoPicker = object : PhotoPicker {
     override val hasCamera = false
     override suspend fun takePhoto(onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
     override suspend fun choosePhoto(onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
+    override suspend fun takenPhoto(onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
 }
 
 @Composable

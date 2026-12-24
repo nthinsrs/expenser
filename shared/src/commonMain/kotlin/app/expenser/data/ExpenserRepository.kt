@@ -96,15 +96,21 @@ class ExpenserRepository(
     /**
      * Saves an entry together with the photos added to it and removed from it. With [parts] it is a split purchase:
      * [entry] is the main one, and parts saved before that are not in the list any more are deleted.
+     *
+     * With [repeat] it is also the first of a new recurring entry. That one goes on from [today]: earlier days get no entry,
+     * they may well have one that was added by hand. The day of [entry] itself is skipped too, as it has an id of its own.
      */
     suspend fun saveEntry(
         entry: Entry,
         addReceipts: List<NewReceipt> = emptyList(),
         removeReceipts: List<String> = emptyList(),
         parts: List<Entry> = emptyList(),
+        repeat: RecurrenceRule? = null,
+        today: LocalDate = entry.date,
     ) = withContext(io) {
         add {
             val t = now()
+            val rule = repeat?.let { Recurring(newId(), entry.amountCents, entry.kind, entry.categoryId, entry.description, it, entry.date) }
             q.softDeleteSplit(updatedAt = t, splitId = entry.id)
             val splitId = entry.id.takeIf { parts.isNotEmpty() }
             (listOf(entry) + parts).forEach { e ->
@@ -115,7 +121,7 @@ class ExpenserRepository(
                     category_id = e.categoryId,
                     description = e.description.trim(),
                     date = e.date.toString(),
-                    recurring_id = e.recurringId,
+                    recurring_id = if (rule != null && e.id == entry.id) rule.id else e.recurringId,
                     updated_at = t,
                     deleted = false,
                     split_id = splitId,
@@ -125,6 +131,12 @@ class ExpenserRepository(
             removeReceipts.forEach { q.softDeleteReceipt(empty = NO_DATA, updatedAt = t, id = it) }
             // Consecutive times keep the photos in the order they were added.
             addReceipts.forEachIndexed { i, r -> q.upsertReceipt(r.id, entry.id, r.data, t + i, false) }
+            if (rule != null) {
+                putRule(rule)
+                Recurrence.dueEntries(rule, maxOf(today, entry.date)).filter { it.date < today || it.date == entry.date }
+                    .forEach { putOccurrence(it, SKIPPED_AT, deleted = true) }
+                addDue(today)
+            }
         }
     }
 
@@ -394,13 +406,15 @@ class ExpenserRepository(
                 Recurrence.dueEntries(r.copy(paused = false), today.minus(1, DateTimeUnit.DAY)).filter { it.date !in added }
                     .forEach { putOccurrence(it, SKIPPED_AT, deleted = true) }
             }
-            q.upsertRecurring(
-                r.id, r.amountCents, r.kind.dbValue, r.categoryId, r.description.trim(), r.rule.encode(),
-                r.startDate.toString(), r.endDate?.toString(), r.paused, now(),
-            )
+            putRule(r)
             addDue(today)
         }
     }
+
+    private fun putRule(r: Recurring) = q.upsertRecurring(
+        r.id, r.amountCents, r.kind.dbValue, r.categoryId, r.description.trim(), r.rule.encode(),
+        r.startDate.toString(), r.endDate?.toString(), r.paused, now(),
+    )
 
     suspend fun deleteRecurring(id: String) = withContext(io) { q.softDeleteRecurring(updatedAt = now(), id = id) }
 
@@ -449,6 +463,10 @@ class ExpenserRepository(
 
     suspend fun upcomingReminders(today: LocalDate): List<Reminder.Upcoming> = withContext(io) {
         Reminders.upcoming(q.allRecurring().executeAsList().mapNotNull { it.toDomain() }, today)
+    }
+
+    suspend fun missingReminder(today: LocalDate): Reminder.Missing? = withContext(io) {
+        Reminders.missing(q.lastDateByHand(today.toString()).executeAsOne().MAX?.let(LocalDate::parse), today)
     }
 
     /** The reminders among [reminders] that were not shown before. */
@@ -638,6 +656,7 @@ class ExpenserRepository(
         const val LAST_BACKUP_KEY = "backup.last"
         const val REMIND_BUDGETS_KEY = "remind.budgets"
         const val REMIND_RECURRING_KEY = "remind.recurring"
+        const val REMIND_MISSING_KEY = "remind.missing"
 
         /** The key made from the owner's password (BackupKey), or empty. */
         const val PASSWORD_KEY = "backup.password_key"

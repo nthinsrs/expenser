@@ -1,5 +1,6 @@
 package app.expenser
 
+import android.app.Application
 import android.app.NotificationManager
 import android.content.ContentResolver
 import android.content.Intent
@@ -16,20 +17,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.lifecycleScope
 import app.expenser.data.AndroidData
 import app.expenser.data.AndroidUpdates
 import app.expenser.data.AppInFront
 import app.expenser.data.ExpenserRepository
+import app.expenser.data.NewReceipt
 import app.expenser.data.ReadableFile
 import app.expenser.domain.ImportProblem
 import app.expenser.domain.Kind
 import app.expenser.ui.App
+import app.expenser.ui.CAMERA_FOLDER
 import app.expenser.ui.DataGate
 import app.expenser.ui.DataState
 import app.expenser.ui.Navigator
+import app.expenser.ui.isTakingPhoto
 import app.expenser.ui.readImport
+import app.expenser.ui.resume
+import app.expenser.ui.unfinished
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.InputStream
 import kotlinx.coroutines.Job
@@ -38,9 +46,41 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** The open screens and what was typed there. Android makes the window again for a new wallpaper colour, for example. */
-class OpenScreens : ViewModel() {
+/**
+ * The open screens and what was typed there. Android makes the window again for a new wallpaper colour, for example.
+ * When it ends the whole app in the background, the entry being typed comes back from [state].
+ */
+class OpenScreens(app: Application, state: SavedStateHandle) : AndroidViewModel(app) {
     val navigator = Navigator()
+
+    /** New photos of that entry. They are too large for the state that Android keeps. */
+    private val photos = File(app.cacheDir, "unfinished")
+
+    init {
+        state.get<Bundle>(UNFINISHED)?.getString(UNFINISHED)?.let { text ->
+            navigator.resume(text) { id -> File(photos, id).takeIf { it.isFile }?.readBytes() }
+        }
+        photos.deleteRecursively()
+        if (!navigator.isTakingPhoto) File(app.cacheDir, CAMERA_FOLDER).deleteRecursively()
+        state.setSavedStateProvider(UNFINISHED) {
+            val open = navigator.unfinished()
+            // On a full phone only the photos are missing later.
+            runCatching { keep(open.photos) }
+            Bundle().apply { putString(UNFINISHED, open.text) }
+        }
+    }
+
+    private fun keep(new: List<NewReceipt>) {
+        val ids = new.map { it.id }
+        photos.listFiles().orEmpty().forEach { if (it.name !in ids) it.delete() }
+        if (new.isEmpty()) return
+        photos.mkdirs()
+        new.forEach { photo -> File(photos, photo.id).let { if (!it.exists()) it.writeBytes(photo.data) } }
+    }
+
+    private companion object {
+        const val UNFINISHED = "unfinished"
+    }
 }
 
 // FragmentActivity (a ComponentActivity) is required by BiometricPrompt for the app lock.

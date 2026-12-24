@@ -1,16 +1,22 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +81,8 @@ import app.expenser.resources.per_month
 import app.expenser.resources.per_year
 import app.expenser.resources.recurring_entries
 import app.expenser.resources.recurring_totals_note
+import app.expenser.resources.repeat
+import app.expenser.resources.repeat_never
 import app.expenser.resources.repeats
 import app.expenser.resources.start_date
 import app.expenser.resources.weekly
@@ -95,10 +103,36 @@ fun ruleLabel(rule: RecurrenceRule): String = when (rule.frequency) {
 
 /** The next date of a rule as of today, or why there is none. */
 @Composable
-private fun nextLabel(rule: RecurrenceRule, start: LocalDate, end: LocalDate?, paused: Boolean): String {
+internal fun nextLabel(rule: RecurrenceRule, start: LocalDate, end: LocalDate?, paused: Boolean, from: LocalDate = today()): String {
     if (paused) return stringResource(Res.string.paused)
-    val next = Recurrence.nextOccurrence(rule, start, end, today()) ?: return stringResource(Res.string.ended)
+    val next = Recurrence.nextOccurrence(rule, start, end, from) ?: return stringResource(Res.string.ended)
     return stringResource(Res.string.next_on, formatDate(next))
+}
+
+/** How often an entry repeats, or that it does not. */
+@Composable
+fun RepeatChip(rule: RecurrenceRule?, onClick: () -> Unit) = FilterChip(
+    selected = rule != null,
+    onClick = onClick,
+    label = { Text(rule?.let { ruleLabel(it) } ?: stringResource(Res.string.repeat)) },
+    leadingIcon = { Icon(Icons.Rounded.Repeat, null, Modifier.size(FilterChipDefaults.IconSize)) },
+)
+
+/** What an entry can be repeated by with two taps. Anything else is set on the screen of the recurring entry. */
+private val COMMON_RULES = listOf(
+    RecurrenceRule(Frequency.WEEKLY), RecurrenceRule(Frequency.WEEKLY, 2), RecurrenceRule(Frequency.MONTHLY), RecurrenceRule(Frequency.YEARLY),
+)
+
+@Composable
+fun RepeatMenu(rule: RecurrenceRule?, onPick: (RecurrenceRule?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        RepeatChip(rule) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            COMMON_RULES.forEach { MenuItem(ruleLabel(it)) { open = false; onPick(it) } }
+            if (rule != null) MenuItem(stringResource(Res.string.repeat_never)) { open = false; onPick(null) }
+        }
+    }
 }
 
 @Composable

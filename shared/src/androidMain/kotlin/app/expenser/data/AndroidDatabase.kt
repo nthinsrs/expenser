@@ -184,10 +184,9 @@ object AndroidData {
         check(part.renameTo(encrypted))
     }
 
-    /** What was being written, and the photo being taken, when the app was stopped. */
+    /** What was being written when the app was stopped. */
     private fun dropLeftovers(context: Context) {
         context.filesDir.listFiles { file -> file.extension == "part" }.orEmpty().forEach { it.delete() }
-        File(context.cacheDir, "camera").listFiles().orEmpty().forEach { it.delete() }
     }
 
     /** Private copies written by versions before 0.4.0 were not encrypted. */

@@ -47,12 +47,20 @@ actual fun rememberPhotoPicker(): PhotoPicker {
         object : PhotoPicker {
             override val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
 
+            // The full-size original lives in the cache only until it has been scaled down.
+            private val file = File(context.cacheDir, "$CAMERA_FOLDER/photo.jpg")
+
             override suspend fun takePhoto(onPicked: () -> Unit): PhotoResult = attempt {
-                // The full-size original lives in the cache only until it has been scaled down.
-                val file = File(context.cacheDir, "camera").apply { mkdirs() }.resolve("photo.jpg")
+                file.delete()
+                file.parentFile?.mkdirs()
+                val isTaken = taking.ask(take, FileProvider.getUriForFile(context, "${context.packageName}.files", file))
+                if (!isTaken) file.delete()
+                takenPhoto(onPicked)
+            }
+
+            override suspend fun takenPhoto(onPicked: () -> Unit): PhotoResult = attempt {
                 try {
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                    if (taking.ask(take, uri)) load(context, Uri.fromFile(file), onPicked) else PhotoResult.Cancelled
+                    if (file.length() == 0L) PhotoResult.Cancelled else load(context, Uri.fromFile(file), onPicked)
                 } finally {
                     file.delete()
                 }
@@ -65,6 +73,9 @@ actual fun rememberPhotoPicker(): PhotoPicker {
         }
     }
 }
+
+/** In the cache. Where the camera app writes, see file_paths.xml. */
+const val CAMERA_FOLDER = "camera"
 
 private inline fun attempt(block: () -> PhotoResult): PhotoResult = try {
     block()

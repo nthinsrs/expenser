@@ -68,6 +68,9 @@ interface PhotoPicker {
     /** Both call [onPicked] once there is a photo; making it small enough to store takes a moment. */
     suspend fun takePhoto(onPicked: () -> Unit): PhotoResult
     suspend fun choosePhoto(onPicked: () -> Unit): PhotoResult
+
+    /** The photo that the camera made while nothing waited for it any more. */
+    suspend fun takenPhoto(onPicked: () -> Unit): PhotoResult
 }
 
 @Composable

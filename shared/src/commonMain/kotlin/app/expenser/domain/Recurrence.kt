@@ -6,8 +6,10 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
+import kotlinx.serialization.Serializable
 
 /** How often a recurring entry repeats. Stored in recurring.rule as "FREQ=…;INTERVAL=…". */
+@Serializable
 data class RecurrenceRule(val frequency: Frequency, val interval: Int = 1) {
     enum class Frequency { WEEKLY, MONTHLY, YEARLY }
 

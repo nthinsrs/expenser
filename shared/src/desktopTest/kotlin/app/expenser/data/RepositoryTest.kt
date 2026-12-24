@@ -72,6 +72,44 @@ class RepositoryTest {
         assertEquals(2, r.allEntriesOnce().size)
     }
 
+    @Test fun repeatingAnEntryGoesOnFromToday() = runBlocking {
+        val monthly = RecurrenceRule(RecurrenceRule.Frequency.MONTHLY)
+        val today = LocalDate(2026, 12, 20)
+        /** Saves one entry on [date] that repeats, and gives back the days of all entries up to [until], with the ids of the first. */
+        suspend fun days(date: LocalDate, until: LocalDate): List<LocalDate> {
+            val r = repo()
+            r.seedIfNeeded()
+            val entry = Entry("99999999-2222-4333-8444-555555555555", 1500, Kind.EXPENSE, housing, "Music", date)
+            r.saveEntry(entry)
+            r.saveEntry(entry, repeat = monthly, today = today)
+            val rule = r.recurring.first().single()
+            assertEquals(rule.id, r.entry(entry.id)?.recurringId)
+            assertEquals(listOf(1500L, date, "Music", housing), listOf(rule.amountCents, rule.startDate, rule.description, rule.categoryId))
+            r.generateRecurring(until)
+            // Changing the rule later does not bring anything back either.
+            r.saveRecurring(rule.copy(amountCents = 1600), until)
+            return r.allEntriesOnce().onEach { assertEquals(rule.id, it.recurringId) }.map { it.date }.sorted()
+        }
+        assertEquals(listOf(LocalDate(2026, 12, 20), LocalDate(2027, 1, 20)), days(today, LocalDate(2027, 2, 1)))
+        // November and the 5th of December may have been added by hand.
+        assertEquals(listOf(LocalDate(2026, 10, 5), LocalDate(2027, 1, 5)), days(LocalDate(2026, 10, 5), LocalDate(2027, 2, 1)))
+        // Due today.
+        assertEquals(listOf(LocalDate(2026, 11, 20), LocalDate(2026, 12, 20)), days(LocalDate(2026, 11, 20), today))
+        assertEquals(listOf(LocalDate(2026, 12, 28), LocalDate(2027, 1, 28)), days(LocalDate(2026, 12, 28), LocalDate(2027, 2, 1)))
+    }
+
+    @Test fun onlyEntriesAddedByHandCountAgainstTheReminder() = runBlocking {
+        val r = repo()
+        r.seedIfNeeded()
+        val today = LocalDate(2026, 12, 5)
+        assertNull(r.missingReminder(today))
+        r.saveRecurring(rent, today)
+        assertNull(r.missingReminder(today))
+        r.saveEntry(Entry(ExpenserRepository.newId(), 500, Kind.EXPENSE, housing, "", LocalDate(2026, 11, 28)))
+        r.saveEntry(Entry(ExpenserRepository.newId(), 500, Kind.EXPENSE, housing, "", LocalDate(2026, 12, 24)))
+        assertEquals(LocalDate(2026, 11, 28), r.missingReminder(today)?.since)
+    }
+
     /** The days that have an entry of the rule. */
     private suspend fun ExpenserRepository.days() = allEntriesOnce().map { it.date.toString() }.sorted()
 

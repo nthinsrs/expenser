@@ -28,6 +28,13 @@ class RemindersTest {
         assertEquals(groceries, Reminders.crossed(before, Reminders.budgets(cats, listOf(spent(10_100)), budgets(100_000), month)).single().category?.id)
     }
 
+    @Test fun missingAfterTwoWholeDays() {
+        val today = LocalDate(2026, 12, 23)
+        assertEquals(LocalDate(2026, 12, 20), Reminders.missing(LocalDate(2026, 12, 20), today)?.since)
+        assertEquals(null, Reminders.missing(LocalDate(2026, 12, 21), today))
+        assertEquals(null, Reminders.missing(null, today))
+    }
+
     @Test fun upcomingLooksAtTomorrowOnly() {
         fun r(id: String, start: LocalDate, paused: Boolean = false, end: LocalDate? = null) =
             Recurring(id, 100, Kind.EXPENSE, groceries, "", RecurrenceRule(RecurrenceRule.Frequency.MONTHLY), start, end, paused)

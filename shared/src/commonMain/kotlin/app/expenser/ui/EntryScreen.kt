@@ -51,10 +51,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,6 +119,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -142,6 +141,8 @@ fun EntryScreen(
     onUnsaved: () -> Unit = onDone,
     onDuplicate: (String) -> Unit = {},
     onDeleted: (String) -> Unit = {},
+    /** Opens the recurring entry that this one belongs to. */
+    onOpenRecurring: (String) -> Unit = {},
     /** Budgets that this entry pushed over 80% or over the limit. */
     onBudgetsCrossed: (List<Reminder.Budget>) -> Unit = {},
     keyHandlers: MutableList<(KeyEvent) -> Boolean> = mutableListOf(),
@@ -149,64 +150,57 @@ fun EntryScreen(
     val scope = rememberCoroutineScope()
     val categories by repository.categories.collectAsState(initial = emptyList())
 
-    var loaded by rememberOnScreen("loaded") { mutableStateOf(entryId == null && copyOfId == null) }
-    var expression by rememberOnScreen("expression") { mutableStateOf(favourite?.amountCents?.let(Keypad::fromCents).orEmpty()) }
-    // An amount that was there already: the first digit starts a new one.
-    var isGiven by rememberOnScreen("isGiven") { mutableStateOf(favourite?.amountCents != null) }
-    var kind by rememberOnScreen("kind") { mutableStateOf(favourite?.kind ?: presetKind) }
-    var categoryId by rememberOnScreen("categoryId") { mutableStateOf(favourite?.categoryId ?: presetCategoryId) }
-    var description by rememberOnScreen("description") { mutableStateOf(favourite?.description.orEmpty()) }
     val day = LocalDay.current
-    // Null stands for today, also when that changes while the form is open.
-    var picked by rememberOnScreen<MutableState<LocalDate?>>("picked") { mutableStateOf(presetDate) }
-    val date = picked ?: day
-    var openParentId by rememberOnScreen("openParentId") { mutableStateOf<String?>(null) }
+    val form = rememberOnScreen(ENTRY_FORM) {
+        EntryForm(
+            entryId, favourite?.amountCents, favourite?.kind ?: presetKind, favourite?.categoryId ?: presetCategoryId, favourite?.description.orEmpty(), presetDate,
+            loaded = entryId == null && copyOfId == null,
+        ).also { if (it.loaded) it.before = it.filledIn(day) }
+    }
+    var expression by form::expression
+    var kind by form::kind
+    var categoryId by form::categoryId
+    var description by form::description
+    var openParentId by form::openParentId
+    var tagIds by form::tagIds
+    val parts = form.parts
+    val receipts = form.receipts
+    val date = form.picked ?: day
     var showDatePicker by remember { mutableStateOf(false) }
-    var recurringId by rememberOnScreen("recurringId") { mutableStateOf<String?>(null) }
     val saver = rememberSaver()
-    // For a split purchase, the id of its main entry, whichever part was opened.
-    var mainId by rememberOnScreen("mainId") { mutableStateOf(entryId ?: ExpenserRepository.newId()) }
-    val parts = rememberOnScreen("parts") { mutableStateListOf<SplitPart>() }
     var partSheet by remember { mutableStateOf<PartEdit?>(null) }
     val favourites by repository.favourites.collectAsState(initial = emptyList())
-    val receipts = rememberOnScreen("receipts") { ReceiptDraft() }
+    val rules by repository.recurring.collectAsState(initial = null)
     val tags by repository.tags.collectAsState(initial = emptyList())
-    var tagIds by rememberOnScreen("tagIds") { mutableStateOf(emptyList<String>()) }
     // On a trip, the next entry probably gets the same tag.
     var recentTags by remember { mutableStateOf(emptyList<String>()) }
     var tagging by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { recentTags = repository.recentTagIds(today().minus(RECENT_TAG_DAYS, DateTimeUnit.DAY)) }
 
-    fun filledIn() = FilledIn(
-        Calculator.evaluate(expression)?.toString() ?: expression, categoryId, description.trim(), picked ?: day, parts.toList(), tagIds.toSet(), receipts.ids,
-    )
-    // What was there before anything was changed.
-    var before by rememberOnScreen<MutableState<FilledIn?>>("before") { mutableStateOf(if (loaded) filledIn() else null) }
-
     LaunchedEffect(entryId, copyOfId) {
         val sourceId = entryId ?: copyOfId ?: return@LaunchedEffect
-        if (loaded) return@LaunchedEffect
+        if (form.loaded) return@LaunchedEffect
         val purchase = repository.purchase(sourceId)
         purchase.firstOrNull()?.let { e ->
             expression = Keypad.fromCents(purchase.sumOf { it.amountCents })
-            isGiven = true
+            form.isGiven = true
             kind = e.kind
             categoryId = e.categoryId
             description = e.description
             tagIds = e.tagIds
             purchase.drop(1).forEach { parts += SplitPart(if (entryId != null) it.id else ExpenserRepository.newId(), it.categoryId, it.amountCents) }
             if (entryId != null) {
-                mainId = e.id
-                picked = e.date
-                recurringId = e.recurringId
+                form.mainId = e.id
+                form.picked = e.date
+                form.recurringId = e.recurringId
                 receipts.load(repository.receiptIds(e.id))
             }
         }
-        before = filledIn()
-        loaded = true
+        form.before = form.filledIn(day)
+        form.loaded = true
     }
     // Preset or loaded category decides the kind and which sub-category level is open.
-    LaunchedEffect(categories, categoryId, loaded) {
+    LaunchedEffect(categories, categoryId, form.loaded) {
         val c = categories.firstOrNull { it.id == categoryId } ?: return@LaunchedEffect
         kind = c.kind
         if (c.parentId != null) openParentId = c.parentId
@@ -214,18 +208,21 @@ fun EntryScreen(
     }
 
     fun press(key: Char) {
-        expression = Keypad.press(if (isGiven && key.isDigit()) "" else expression, key)
-        isGiven = false
+        expression = Keypad.press(if (form.isGiven && key.isDigit()) "" else expression, key)
+        form.isGiven = false
     }
     fun backspace() {
         expression = Keypad.backspace(expression)
-        isGiven = false
+        form.isGiven = false
+    }
+    fun pickDate(d: LocalDate) {
+        form.picked = d.takeIf { it != day }
     }
 
     val amount = Calculator.evaluate(expression)
     // What the main category gets: everything the other parts do not take.
     val rest = amount?.let { it - parts.sumOf { p -> p.cents } }
-    val canSave = loaded && receipts.coming == 0 && rest != null && rest in 1..Money.MAX_CENTS && categoryId != null
+    val canSave = form.loaded && receipts.coming == 0 && rest != null && rest in 1..Money.MAX_CENTS && categoryId != null
     val isFavourite = favourites.firstOrNull {
         it.kind == kind && it.categoryId == categoryId && it.amountCents == amount?.takeIf { a -> a > 0 } &&
             it.description.equals(description.trim(), ignoreCase = true)
@@ -244,13 +241,13 @@ fun EntryScreen(
         if (!canSave) return
         saver.save {
             val main = Entry(
-                id = mainId,
+                id = form.mainId,
                 amountCents = cents,
                 kind = kind,
                 categoryId = cat,
                 description = description.trim(),
                 date = date,
-                recurringId = recurringId,
+                recurringId = form.recurringId,
                 tagIds = tagIds,
             )
             val crossed = repository.budgetsCrossedBy {
@@ -259,6 +256,8 @@ fun EntryScreen(
                     addReceipts = receipts.added,
                     removeReceipts = receipts.removed,
                     parts = parts.map { main.copy(id = it.id, amountCents = it.cents, categoryId = it.categoryId, recurringId = null) },
+                    repeat = form.repeat,
+                    today = day,
                 )
             }
             onBudgetsCrossed(crossed)
@@ -267,7 +266,7 @@ fun EntryScreen(
     }
 
     val hasPhotos = receipts.ids.isNotEmpty() || receipts.coming > 0
-    val isChanged = before != null && (filledIn() != before || receipts.coming > 0)
+    val isChanged = form.before != null && (form.filledIn(day) != form.before || receipts.coming > 0)
     // A category or a day alone is quickly chosen again.
     val isUnsaved = isChanged && !saver.busy &&
         (entryId != null || expression.isNotEmpty() || description.isNotBlank() || tagIds.isNotEmpty() || hasPhotos)
@@ -302,7 +301,7 @@ fun EntryScreen(
         actions = {
             if (entryId != null) {
                 // The copy is made of what is stored.
-                IconButton(onClick = { onDuplicate(entryId) }, enabled = loaded && !isChanged) {
+                IconButton(onClick = { onDuplicate(entryId) }, enabled = form.loaded && !isChanged) {
                     Icon(Icons.Rounded.ContentCopy, stringResource(Res.string.duplicate))
                 }
                 // No question first: the message that follows offers an undo.
@@ -356,9 +355,12 @@ fun EntryScreen(
 
         DescriptionField(repository, categoryId, description) { description = it }
 
-        DateRow(date, onPick = { picked = it.takeIf { d -> d != day } }, onOpenPicker = { showDatePicker = true })
+        DateRow(date, onPick = ::pickDate, onOpenPicker = { showDatePicker = true })
+        // An entry stays marked when what it came from is deleted; then it can be repeated again.
+        val rule = rules?.firstOrNull { it.id == form.recurringId }
         ReceiptStrip(repository, receipts, onFailed = { scope.launch { saver.snackbar.showSnackbar(getString(Res.string.photo_failed)) } }) {
-            if (parts.isEmpty()) {
+            // What repeats is one amount in one category.
+            if (parts.isEmpty() && form.repeat == null) {
                 AssistChip(
                     onClick = { partSheet = PartEdit(null) },
                     enabled = categoryId != null && rest != null && rest > 1,
@@ -366,13 +368,16 @@ fun EntryScreen(
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.CallSplit, null, Modifier.size(AssistChipDefaults.IconSize)) },
                 )
             }
+            if (rule != null) RepeatChip(rule.rule) { onOpenRecurring(rule.id) }
+            else if (parts.isEmpty() && rules != null) RepeatMenu(form.repeat) { form.repeat = it }
             TagChips(tags, tagIds, recentTags, onAdd = { tagIds = tagIds + it }) { tagging = true }
         }
+        form.repeat?.let { Note(nextLabel(it, date, null, paused = false, from = maxOf(day, date.plus(1, DateTimeUnit.DAY)))) }
     }
 
     if (tagging) TagDialog(repository, tags, tagIds, onDismiss = { tagging = false }) { tagIds = it; tagging = false }
 
-    if (showDatePicker) PickDateDialog(date, onPick = { picked = it.takeIf { d -> d != day } }) { showDatePicker = false }
+    if (showDatePicker) PickDateDialog(date, onPick = ::pickDate) { showDatePicker = false }
     partSheet?.let { edit ->
         PartSheet(
             part = edit.part,
@@ -388,16 +393,6 @@ fun EntryScreen(
     }
 }
 
-/** What a form holds, to know whether anything was changed. */
-private data class FilledIn(
-    val amount: String,
-    val categoryId: String?,
-    val description: String,
-    val date: LocalDate,
-    val parts: List<SplitPart>,
-    val tagIds: Set<String>,
-    val receipts: List<String>,
-)
 
 /** Tags used in the last days are offered with one tap. */
 private const val RECENT_TAG_DAYS = 7

@@ -19,6 +19,9 @@
     <string name="description_hint">C’était pour quoi?</string>
     <string name="date">Date</string>
     <string name="today">Aujourd’hui</string>
+    <string name="pick_month">Choisir un mois</string>
+    <string name="previous_year">Année précédente</string>
+    <string name="next_year">Année suivante</string>
     <string name="yesterday">Hier</string>
     <string name="save">Enregistrer</string>
     <string name="delete">Supprimer</string>
@@ -73,6 +76,9 @@
     <string name="edit_recurring">Modifier l’entrée récurrente</string>
     <string name="no_recurring">Rien ici pour l’instant. Ajoutez votre loyer, votre paie, vos abonnements…</string>
     <string name="amount">Montant</string>
+    <string name="recurring_entry">Entrée récurrente</string>
+    <string name="repeat">Répéter</string>
+    <string name="repeat_never">Ne pas répéter</string>
     <string name="repeats">Répétition</string>
     <string name="weekly">Chaque semaine</string>
     <string name="monthly">Chaque mois</string>
@@ -277,7 +283,6 @@
         <item quantity="one">Entrée modifiée</item>
         <item quantity="other">%1$s entrées modifiées</item>
     </plurals>
-    <string name="add_receipt">Ajouter un reçu</string>
     <string name="take_photo">Prendre une photo</string>
     <string name="choose_photo">Choisir une photo</string>
     <string name="receipt">Reçu</string>
@@ -293,6 +298,10 @@
     <string name="remind_budgets_hint">Quand vous atteignez 80 % d’un budget ou le dépassez.</string>
     <string name="remind_recurring">Entrées récurrentes</string>
     <string name="remind_recurring_hint">La veille de la date prévue.</string>
+    <string name="remind_missing">Entrées manquantes</string>
+    <string name="remind_missing_hint">Après deux jours sans rien ajouter.</string>
+    <string name="missing_since">Rien d’ajouté depuis le %1$s</string>
+    <string name="missing_since_hint">Touchez pour ajouter une entrée.</string>
     <string name="notifications_blocked">Les notifications sont désactivées dans les réglages du téléphone.</string>
     <string name="due_tomorrow">Demain : %1$s</string>
     <string name="less">Moins</string>
