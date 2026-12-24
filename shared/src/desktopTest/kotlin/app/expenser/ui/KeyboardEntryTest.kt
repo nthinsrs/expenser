@@ -23,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 @OptIn(InternalComposeUiApi::class)
 class KeyboardEntryTest {
@@ -91,11 +92,19 @@ class KeyboardEntryTest {
         assertEquals(null, fillIn(last.id, text = "18,99").rule)
         save(rule.copy(paused = true))
         assertEquals(null, fillIn(last.id, text = "20").rule, "it does not go on")
+        save(rule.copy(endDate = today.plus(6, DateTimeUnit.DAY)))
+        assertEquals(null, fillIn(last.id, text = "21").rule, "today's was the last one")
 
         val coffee = Favourite("f", Kind.EXPENSE, groceries, 250, "Coffee")
+        assertEquals(null, fillIn(null, coffee, text = "2,75").favourite, "it was removed")
+        fun keep(favourite: Favourite) = runBlocking { repository.saveFavourite(favourite) }
+        keep(coffee)
         assertEquals(null, fillIn(null, coffee).favourite)
-        assertEquals(coffee, fillIn(null, coffee, text = "2,75").favourite)
-        assertEquals(null, fillIn(null, coffee.copy(amountCents = null), text = "2,75").favourite)
+        assertEquals("f", fillIn(null, coffee, text = "2,75").favourite?.id)
+        keep(coffee.copy(id = "g", amountCents = 275))
+        assertEquals(null, fillIn(null, coffee, text = "2,75").favourite, "there is one with the new price already")
+        keep(coffee.copy(amountCents = null))
+        assertEquals(null, fillIn(null, coffee, text = "3").favourite)
     }
 
     @Test fun anExpenseCanBeTypedAndSavedWithEnter() {

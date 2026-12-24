@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.number
 
 class RepositoryTest {
     private fun repo(clock: () -> Long = { 100 }): ExpenserRepository {
@@ -134,12 +135,42 @@ class RepositoryTest {
                 { r.saveRecurring(checkNotNull(r.recurringById("rule")).copy(startDate = day), today) },
                 { r.saveEntry(checkNotNull(r.entry(music.id)).copy(date = day)) },
             )
-            // On the day itself it is added as soon as the rule moves there, which is before the entry does.
-            if (ruleFirst && day == today) continue
+
             (if (ruleFirst) changes else changes.reversed()).forEach { it() }
             r.generateRecurring(LocalDate(2027, 1, 2))
             assertEquals(listOf(music.id to day), r.allEntriesOnce().map { it.id to it.date })
         }
+    }
+
+    @Test fun theFirstEntryMovesAlongWithItsRule() = runBlocking {
+        val today = LocalDate(2026, 12, 23)
+        for (day in listOf(LocalDate(2026, 12, 26), LocalDate(2026, 12, 30), today, LocalDate(2026, 12, 21))) {
+            val r = withMusic(today)
+            r.saveRecurring(checkNotNull(r.recurringById("rule")).copy(startDate = day), today)
+            assertEquals(day, r.entry(music.id)?.date)
+            assertEquals(if (day > today) 1500 else 0, r.forecast(today).first().plannedCents, "$day")
+            val next = LocalDate(2027, 1, day.day)
+            r.generateRecurring(next)
+            assertEquals(listOf(day, next), r.allEntriesOnce().map { it.date }.sorted())
+        }
+        // All parts of a split purchase go along.
+        val split = withMusic(today)
+        val part = Entry("99999999-2222-4333-8444-666666666666", 500, Kind.EXPENSE, housing, "", music.date)
+        split.saveEntry(checkNotNull(split.entry(music.id)).copy(amountCents = 1000), parts = listOf(part))
+        split.saveRecurring(checkNotNull(split.recurringById("rule")).copy(startDate = LocalDate(2026, 12, 30)), today)
+        assertEquals(mapOf(music.id to 30, part.id to 30), split.allEntriesOnce().associate { it.id to it.date.day })
+        // Its old day still counts, so it stays.
+        val earlier = withMusic(today)
+        earlier.saveRecurring(checkNotNull(earlier.recurringById("rule")).copy(startDate = LocalDate(2026, 11, 28)), today)
+        assertEquals(LocalDate(2026, 12, 28), earlier.entry(music.id)?.date)
+        earlier.generateRecurring(LocalDate(2026, 12, 28))
+        assertEquals(listOf(11, 12), earlier.allEntriesOnce().map { it.date.month.number }.sorted())
+        val r = withMusic(today)
+        val weekly = checkNotNull(r.recurringById("rule")).copy(startDate = LocalDate(2026, 12, 21), rule = RecurrenceRule(RecurrenceRule.Frequency.WEEKLY))
+        r.saveRecurring(weekly, today)
+        assertEquals(1500, r.forecast(today).first().plannedCents)
+        r.generateRecurring(LocalDate(2026, 12, 28))
+        assertEquals(listOf(21, 28), r.allEntriesOnce().map { it.date.day }.sorted())
     }
 
     @Test fun savingARepeatedEntryAgainMakesNoSecondRule() = runBlocking {

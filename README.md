@@ -16,7 +16,7 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
 - "Ask an AI" in Trends: share your totals as text with Claude, ChatGPT or another app you pick. You see the exact text first, and shops and descriptions are only in it if you want.
 - Highlights from your own history: regular payments you could add as recurring, price changes, bills that are due again, and months that stand out.
-- Reports for a month, a year or any dates, as PDF or CSV. The PDF can include the receipt photos.
+- Reports for a month, a year or any dates, with totals by category, as PDF or CSV. The PDF can include the receipt photos.
 - Receipt photos on entries.
 - An encrypted database, and an optional password that protects backups and moves the data to a new phone.
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.

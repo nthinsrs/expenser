@@ -420,6 +420,7 @@ class ExpenserRepository(
         add {
             q.recurringById(r.id).executeAsOneOrNull()?.let { before ->
                 addDue(today)
+                moveFirst(LocalDate.parse(before.start_date), r, today)
                 val added = Recurrence.pastDates(r.rule, r.startDate, r.endDate, LocalDate.parse(before.start_date), today).toSet()
                 Recurrence.dueEntries(r.copy(paused = false), today.minus(1, DateTimeUnit.DAY)).filter { it.date !in added }
                     .forEach { putOccurrence(it, SKIPPED_AT, deleted = true) }
@@ -427,6 +428,13 @@ class ExpenserRepository(
             putRule(r)
             addDue(today)
         }
+    }
+
+    /** The entry that was made to repeat is there before its day comes. When [r] has none on that day any more, it goes along to the new first day. */
+    private fun moveFirst(from: LocalDate, r: Recurring, today: LocalDate) {
+        if (from <= today || from in Recurrence.occurrences(r.rule, r.startDate, r.endDate, from) || !q.hasEntryOn(r.id, from.toString()).executeAsOne()) return
+        q.moveEntriesOf(to = r.startDate.toString(), updatedAt = now(), from = from.toString(), recurringId = r.id)
+        Recurrence.dueEntries(r.copy(paused = false), r.startDate).forEach { putOccurrence(it, SKIPPED_AT, deleted = true) }
     }
 
     private fun putRule(r: Recurring) = q.upsertRecurring(

@@ -41,10 +41,8 @@ class AskScreenTest {
                 scene.sendPointerEvent(PointerEventType.Release, Offset(240f, y))
             }
             settle(60)
-            tap(SHARE)
-            settle(5)
-            // The second tap of a double tap.
-            tap(SHARE)
+            // The second one follows at once: on a busy computer a few frames take longer than a double tap.
+            repeat(2) { tap(SHARE) }
             settle(5)
             assertEquals(listOf(false), shared.map { "Secret clinic" in it })
 

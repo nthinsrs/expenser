@@ -120,28 +120,29 @@ internal class StoredForm(
 
 /** [month] is null for the current one, which can be another one by the time the app is opened again. */
 @Serializable
-private class StoredScreens(val month: String? = null, val form: StoredForm? = null, val wasSaving: Boolean = false)
+private class StoredScreens(val month: String? = null, val forms: List<StoredForm> = emptyList(), val wasSaving: Boolean = false)
 
 /**
- * What must not be lost when Android ends the app in the background: the month on screen and the entry being typed.
+ * What must not be lost when Android ends the app in the background: the month on screen and the entries being typed.
+ * That can be more than one: the widget opens a new one over an entry that is being changed.
  * Its new [photos] are too large to go along in [text]. Those with the ids in [coming] are not ready yet.
  */
 class Unfinished(val text: String, val photos: List<NewReceipt>, val coming: Set<String>)
 
 fun Navigator.unfinished(): Unfinished {
-    val place = entryPlace
-    // Nothing was typed yet while the entry is still being read.
-    val form = (place?.kept?.get(ENTRY_FORM) as? EntryForm)?.takeIf { it.loaded }
-    val stored = form?.store((place.screen as Screen.Edit).entryId)
-    val text = Json.encodeToString(StoredScreens(chosenMonth?.text, stored, OwnPicker.isSaving))
-    return Unfinished(text, form?.receipts?.added.orEmpty(), form?.receipts?.unfinished.orEmpty())
+    val forms = entryPlaces.mapNotNull { place ->
+        // Nothing was typed yet while the entry is still being read.
+        (place.kept[ENTRY_FORM] as? EntryForm)?.takeIf { it.loaded }?.let { (place.screen as Screen.Edit).entryId to it }
+    }
+    val text = Json.encodeToString(StoredScreens(chosenMonth?.text, forms.map { (id, form) -> form.store(id) }, OwnPicker.isSaving))
+    return Unfinished(text, forms.flatMap { (_, form) -> form.receipts.added }, forms.flatMapTo(HashSet()) { (_, form) -> form.receipts.unfinished })
 }
 
 /** Opens again what [Unfinished.text] holds. [photo] gives back the photos by their id. */
 fun Navigator.resume(text: String, photo: (String) -> ByteArray?) {
     val stored = runCatching { Json.decodeFromString<StoredScreens>(text) }.getOrNull() ?: return
     stored.month?.let(MonthKey::parse)?.let { month = it }
-    stored.form?.let { push(Screen.Edit(it.entryId), hashMapOf(ENTRY_FORM to it.open(photo))) }
+    stored.forms.forEach { push(Screen.Edit(it.entryId), hashMapOf(ENTRY_FORM to it.open(photo))) }
     // The file was made by then, but it is empty.
     if (stored.wasSaving) notice = Res.string.file_not_saved
 }

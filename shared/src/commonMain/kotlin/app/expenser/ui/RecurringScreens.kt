@@ -232,8 +232,6 @@ fun RecurringEditScreen(
         categories.firstOrNull { it.id == categoryId }?.parentId?.let { openParentId = it }
     }
 
-    OnNewCategory { categoryId = it }
-
     val cents = Money.parseCents(amount)
     val canSave = loaded && cents != null && cents > 0 && categoryId != null && (end == null || end!! >= start)
 

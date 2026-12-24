@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -144,8 +142,11 @@ sealed interface Screen {
 private val Screen.isForm: Boolean
     get() = this is Screen.Edit || this is Screen.RecurringEdit || this is Screen.CategoryEdit || this is Screen.GoalEdit || this is Screen.Import || this == Screen.Ask
 
-/** A screen that was opened. Its [id] keeps what was scrolled there while other screens cover it, and [kept] what was typed and chosen. */
-class Place(val id: Int, val screen: Screen, internal val kept: HashMap<String, Any> = HashMap()) {
+/**
+ * A screen that was opened. Its [id] keeps what was scrolled there while other screens cover it, and [kept] what was typed
+ * and chosen. [from] is the id of the screen that opened it, which can be gone when a closed form is opened again.
+ */
+class Place(val id: Int, val screen: Screen, internal val kept: HashMap<String, Any> = HashMap(), internal val from: Int? = null) {
     /** A category that was made for this screen on the one over it, until it was taken. */
     internal var newCategoryId by mutableStateOf<String?>(null)
 }
@@ -204,13 +205,13 @@ class Navigator {
     /** The last one receives the keys that nothing on screen used. During a transition there are two screens. */
     val keys = mutableListOf<(KeyEvent) -> Boolean>()
 
-    fun push(screen: Screen, kept: HashMap<String, Any> = HashMap()) {
+    fun push(screen: Screen, kept: HashMap<String, Any> = HashMap(), from: Int? = place.id) {
         forward = true
-        stack.add(Place(++opened, screen, kept))
+        stack.add(Place(++opened, screen, kept, from))
     }
 
-    /** The form for an entry that is open, also when another screen covers it. */
-    internal val entryPlace: Place? get() = stack.lastOrNull { it.screen is Screen.Edit }
+    /** The forms for entries that are open, also when other screens cover them. */
+    internal val entryPlaces: List<Place> get() = stack.filter { it.screen is Screen.Edit }
 
     fun back(): Boolean {
         if (stack.size <= 1) return false
@@ -220,7 +221,20 @@ class Navigator {
     }
 
     /** Opens a screen that was closed with everything that was typed and chosen there. */
-    fun reopen(closed: Place) = push(closed.screen, closed.kept)
+    fun reopen(closed: Place) = push(closed.screen, closed.kept, closed.from)
+
+    /** Closes the form of a new category and hands the category to the form that asked for it, if that is still there. */
+    internal fun made(categoryId: String) {
+        val from = place.from
+        back()
+        if (place.id == from) place.newCategoryId = categoryId
+    }
+
+    /** Closes the form of a goal that was deleted, and the goal's own page. */
+    internal fun goalDeleted(id: String?) {
+        back()
+        if (id != null && current == Screen.GoalDetail(id)) back()
+    }
 
     /** Shows [screen] instead of the current one; going back skips the current one. */
     fun replace(screen: Screen) {
@@ -487,7 +501,7 @@ private fun AppContent(
             label = "screens",
         ) { place ->
             val back: () -> Unit = { navigator.back() }
-            CompositionLocalProvider(LocalPlace provides place, LocalMessage provides say) { states.SaveableStateProvider(place.id) { when (val screen = place.screen) {
+            CompositionLocalProvider(LocalPlace provides place, LocalMessage provides say, LocalMessages provides snackbar.takeIf { place == navigator.place }) { states.SaveableStateProvider(place.id) { when (val screen = place.screen) {
                 Screen.Month -> MonthScreen(
                     repository = repository,
                     month = navigator.month,
@@ -565,10 +579,8 @@ private fun AppContent(
                 is Screen.CategoryEdit -> CategoryEditScreen(
                     repository, screen.categoryId, screen.kind, screen.parentId, onDone = back,
                     onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
-                ) { id ->
-                    navigator.back()
-                    navigator.place.newCategoryId = id
-                }
+                    onSaved = navigator::made,
+                )
                 Screen.RecurringList -> RecurringListScreen(repository, onBack = back) { navigator.push(Screen.RecurringEdit(it)) }
                 is Screen.RecurringEdit -> RecurringEditScreen(
                     repository, screen.recurringId, onDone = back, suggestion = screen.suggestion,
@@ -594,10 +606,9 @@ private fun AppContent(
                 )
                 Screen.Goals -> GoalsScreen(repository, onBack = back, onAdd = { navigator.push(Screen.GoalEdit(null)) }) { navigator.push(Screen.GoalDetail(it)) }
                 is Screen.GoalDetail -> GoalScreen(repository, screen.goalId, onBack = back) { navigator.push(Screen.GoalEdit(screen.goalId)) }
-                // A deleted goal has no page of its own to go back to.
                 is Screen.GoalEdit -> GoalEditScreen(
                     repository, screen.goalId, onDone = back, onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
-                ) { navigator.back(); navigator.back() }
+                ) { navigator.goalDeleted(screen.goalId) }
                 is Screen.Setup -> SetupScreen(
                     repository, screen.step,
                     onStep = { navigator.push(Screen.Setup(it)) },
@@ -628,11 +639,10 @@ private fun AppContent(
         val clear = when (navigator.current) {
             Screen.Month -> 120.dp
             is Screen.CategoryDetail, is Screen.Setup, Screen.Budgets, Screen.Goals, Screen.Tags, Screen.Categories, Screen.RecurringList -> 80.dp
-            else -> if (isForm) SAVE_HEIGHT else 0.dp
+            else -> 0.dp
         }
-        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = clear), contentAlignment = Alignment.BottomCenter) {
-            SnackbarHost(snackbar, Modifier.widthIn(max = 640.dp))
-        }
+        // A form shows it itself.
+        if (!isForm) Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = clear), contentAlignment = Alignment.BottomCenter) { MessageHost(snackbar) }
     }
 }
 

@@ -1,6 +1,6 @@
 [versions]
-app-version = "0.12.0"
-app-versionCode = "13"
+app-version = "0.13.0"
+app-versionCode = "14"
 kotlin = "2.5.0"
 compose-multiplatform = "1.13.0"
 agp = "9.5.3"

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed interface UpdateState {
     data object Idle : UpdateState
@@ -83,10 +84,12 @@ class Updater(
     /** Downloads the version that was found, if that has not been done, and installs it. */
     suspend fun update() = once {
         val info = (_state.value as? UpdateState.Found)?.info ?: return@once
-        if (packages.has(info) || download(info)) install(info, mayAsk = true)
+        if (!packages.has(info) && !download(info)) return@once
+        _state.value = UpdateState.Installing(info)
+        AutoBackup.running.withLock { install(info, mayAsk = true) }
     }
 
-    /** Installs what is ready, but only if the system lets that happen without a question. */
+    /** Installs what is ready, but only if the system lets that happen without a question. For the caller to hold [AutoBackup.running]. */
     suspend fun installQuietly() = once {
         (_state.value as? UpdateState.Ready)?.let { install(it.info, mayAsk = false) }
     }

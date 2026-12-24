@@ -19,7 +19,8 @@ import kotlinx.datetime.LocalDate
 class UnfinishedTest {
     private val today = LocalDate(2026, 12, 23)
 
-    private fun Navigator.form() = entryPlace?.kept?.get(ENTRY_FORM) as? EntryForm
+    private fun Navigator.forms() = entryPlaces.map { it.kept[ENTRY_FORM] as? EntryForm }
+    private fun Navigator.form() = forms().lastOrNull()
 
     private fun typed(entryId: String?) = EntryForm(entryId, date = LocalDate(2026, 12, 20)).apply {
         before = filledIn(today)
@@ -68,6 +69,42 @@ class UnfinishedTest {
     @Test fun anotherScreenOverTheFormDoesNotHideIt() {
         val before = Navigator().apply { push(Screen.Edit(), hashMapOf(ENTRY_FORM to typed(null))); push(Screen.RecurringEdit("r")) }
         assertEquals("12+3", before.endedAndOpened().form()?.expression)
+    }
+
+    @Test fun aSecondFormOverTheFirstLosesNothing() {
+        val before = Navigator().apply { push(Screen.Edit("e"), hashMapOf(ENTRY_FORM to typed("e"))); newEntry() }
+        before.place.kept[ENTRY_FORM] = EntryForm(null).apply { expression = "7"; receipts.coming += "chosen" }
+        assertEquals(listOf("new"), before.unfinished().photos.map { it.id })
+        assertEquals(setOf("chosen"), before.unfinished().coming)
+        val after = before.endedAndOpened()
+        assertEquals(listOf("12+3", "7"), after.forms().map { it?.expression })
+        assertEquals(listOf<Screen>(Screen.Edit("e"), Screen.Edit()), after.entryPlaces.map { it.screen })
+        assertEquals(listOf("old", "new"), after.forms().first()?.receipts?.ids)
+    }
+
+    @Test fun aNewCategoryGoesToTheFormThatAskedForIt() {
+        val nav = Navigator().apply { push(Screen.Edit("e")); push(Screen.RecurringEdit("r")); push(Screen.CategoryEdit(null, Kind.EXPENSE, null)) }
+        val closed = nav.place
+        nav.back()
+        // Opened again from the same form.
+        nav.reopen(closed)
+        nav.made("new")
+        assertEquals(Screen.RecurringEdit("r") to "new", nav.current to nav.place.newCategoryId)
+        // And from the one below.
+        nav.back()
+        nav.reopen(closed)
+        nav.made("other")
+        assertEquals(Screen.Edit("e") to null, nav.current to nav.place.newCategoryId)
+    }
+
+    @Test fun aDeletedGoalLeavesNoPageOfIts() {
+        val nav = Navigator().apply { push(Screen.Goals); push(Screen.GoalDetail("g")); push(Screen.GoalEdit("g")) }
+        val closed = nav.place
+        nav.goalDeleted("g")
+        assertEquals(Screen.Goals, nav.current)
+        nav.reopen(closed)
+        nav.goalDeleted("g")
+        assertEquals(Screen.Goals, nav.current)
     }
 
     @Test fun photosThatAreNotReadyAreStillExpected() {

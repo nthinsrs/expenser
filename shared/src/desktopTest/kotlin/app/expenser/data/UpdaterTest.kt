@@ -1,7 +1,6 @@
 package app.expenser.data
 
 import app.expenser.domain.UpdateInfo
-import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.security.MessageDigest
 import kotlin.test.AfterTest
@@ -10,6 +9,9 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 
 class UpdaterTest {
     private val content = ByteArray(200_000) { (it * 7).toByte() }
@@ -37,6 +39,20 @@ class UpdaterTest {
         val metered = Updater("1", Fake(isUnmetered = false)) { UpdateResult.Available(info) }
         metered.check(fetch = true)
         assertEquals(UpdateState.Available(info), metered.state.value)
+    }
+
+    @Test fun aBackupIsNotCutOff() = runBlocking {
+        val packages = Fake()
+        val updater = Updater("1", packages) { UpdateResult.Available(info) }
+        updater.check(fetch = true)
+        AutoBackup.running.lock()
+        val update = launch { updater.update() }
+        yield()
+        assertEquals(UpdateState.Installing(info), updater.state.value)
+        assertTrue(packages.installs.isEmpty())
+        AutoBackup.running.unlock()
+        update.join()
+        assertEquals(listOf(true), packages.installs)
     }
 
     @Test fun updatingDownloadsAndInstalls() = runBlocking {

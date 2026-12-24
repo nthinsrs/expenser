@@ -19,7 +19,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -129,10 +128,11 @@ private fun ListImport(repository: ExpenserRepository, file: ImportFile, onDone:
     val ticked = rememberOnScreen("ticked") { mutableStateMapOf<Int, Boolean>() }
     var showLikely by remember { mutableStateOf(false) }
     // Read off the main thread: a file can have thousands of lines.
-    val read by produceState<ReadList?>(null, file, dayFirst, entries) {
-        val known = entries ?: return@produceState
+    var read by rememberOnScreen("read") { mutableStateOf<ReadList?>(null) }
+    LaunchedEffect(file, dayFirst, entries) {
+        val known = entries ?: return@LaunchedEffect
         val ids = repository.entryIds()
-        value = withContext(Dispatchers.Default) {
+        read = withContext(Dispatchers.Default) {
             val rows = file.rows(dayFirst)
             ReadList(rows, ImportPlan.alreadyHere(rows, known, ids), dayFirst)
         }
@@ -211,7 +211,8 @@ private fun StatementImport(
     val nameOf = categoryNameResolver()
     var dayFirst by rememberOnScreen("dayFirst") { mutableStateOf(file.isProbablyDayFirst) }
     var swap by rememberOnScreen("swap") { mutableStateOf(false) }
-    var found by remember { mutableStateOf<Found?>(null) }
+    // There at once when this screen comes back, so that its list stays where it was.
+    var found by rememberOnScreen("found") { mutableStateOf<Found?>(null) }
     // Choices made here; null stands for leaving a shop out.
     val chosen = rememberOnScreen("chosen") { mutableStateMapOf<Pair<Kind, String>, String?>() }
     // Lines that would be left out, but the user wants them.

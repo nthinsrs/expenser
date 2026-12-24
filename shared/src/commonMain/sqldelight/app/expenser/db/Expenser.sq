@@ -188,6 +188,13 @@ SELECT id FROM entry WHERE deleted = 1 AND recurring_id IS NOT NULL AND date > :
 hasEntryOn:
 SELECT EXISTS (SELECT 1 FROM entry WHERE recurring_id = :recurringId AND date = :date AND deleted = 0);
 
+moveEntriesOf:
+UPDATE entry SET date = :to, updated_at = :updatedAt
+WHERE date = :from AND deleted = 0 AND (recurring_id = :recurringId
+    -- The other parts of a split purchase do not name the recurring entry.
+    OR split_id IN (SELECT id FROM entry WHERE recurring_id = :recurringId AND date = :from AND deleted = 0));
+
+
 lastDateOfRecurring:
 SELECT MAX(date) FROM entry WHERE recurring_id = :recurringId AND deleted = 0;
 

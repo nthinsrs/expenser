@@ -97,9 +97,9 @@ import app.expenser.domain.Favourite
 import app.expenser.domain.Keypad
 import app.expenser.domain.Kind
 import app.expenser.domain.Money
+import app.expenser.domain.Recurrence
 import app.expenser.domain.Recurring
 import app.expenser.domain.Reminder
-import app.expenser.domain.isActive
 import app.expenser.resources.Res
 import app.expenser.resources.back
 import app.expenser.resources.backspace
@@ -213,10 +213,17 @@ fun EntryScreen(
         val c = categories.firstOrNull { it.id == categoryId } ?: return@LaunchedEffect
         kind = c.kind
         if (c.parentId != null) openParentId = c.parentId
+
         else if (categories.any { it.parentId == c.id } && openParentId == null && entryId == null) openParentId = c.id
     }
 
-    OnNewCategory { categoryId = it }
+    // It can have moved along with its recurring entry, on the screen that was open over this one.
+    LaunchedEffect(Unit) {
+        val before = form.before?.takeIf { entryId != null && form.recurringId != null && it.date == (form.picked ?: day) } ?: return@LaunchedEffect
+        val moved = repository.entry(form.mainId)?.date?.takeIf { it != before.date } ?: return@LaunchedEffect
+        form.picked = moved
+        form.before = before.copy(date = moved)
+    }
 
     fun press(key: Char) {
         expression = Keypad.press(if (form.isGiven && key.isDigit()) "" else expression, key)
@@ -274,9 +281,11 @@ fun EntryScreen(
             }
             // A price that went up: the next ones would go on with the old one.
             val rule = form.recurringId?.takeIf { entryId != null && parts.isEmpty() && cents.toString() != form.before?.amount }
-                ?.let { repository.recurringById(it) }?.takeIf { it.amountCents != cents && it.isActive(day) && repository.isLastOf(it.id, date) }
-            val old = favourite?.takeIf {
-                it.amountCents != null && it.amountCents != cents && parts.isEmpty() && it.categoryId == cat && it.description == main.description
+                ?.let { repository.recurringById(it) }?.takeIf { it.amountCents != cents && !it.paused && repository.isLastOf(it.id, date) }
+                ?.takeIf { Recurrence.nextOccurrence(it, maxOf(day, date.plus(1, DateTimeUnit.DAY))) != null }
+            // As it is now: it can have been removed here.
+            val old = favourites.firstOrNull { it.id == favourite?.id }?.takeIf {
+                isFavourite == null && it.amountCents != null && it.amountCents != cents && parts.isEmpty() && it.categoryId == cat && it.description == main.description
             }
             onSaved(SavedEntry(cents, crossed, rule, old))
             onDone()
@@ -418,7 +427,6 @@ fun EntryScreen(
     }
 }
 
-
 /** What there may be to say about an entry that was saved, with its amount in [cents]. */
 class SavedEntry(
     val cents: Long,
@@ -490,6 +498,9 @@ internal fun CategoryPicker(
     onNew: ((parentId: String?) -> Unit)? = null,
 ) {
     val parent = categories.firstOrNull { it.id == openParentId }
+    var made by remember { mutableStateOf<String?>(null) }
+    // It can be on another level than the one that is open.
+    OnNewCategory { onOpenParent(null); onSelect(it); made = it }
     // Going back closes a level that was just opened. An entry that was opened with its level is left at once.
     var tapped by remember { mutableStateOf(false) }
     PlatformBackHandler(enabled = tapped && parent != null) { tapped = false; onOpenParent(null) }
@@ -499,12 +510,11 @@ internal fun CategoryPicker(
                 IconButton(onClick = { tapped = false; onOpenParent(null) }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back))
                 }
-                FieldLabel(parent.displayName())
+                FieldLabel(parent.displayName(), Modifier.weight(1f))
             } else {
-                FieldLabel(stringResource(Res.string.category))
+                FieldLabel(stringResource(Res.string.category), Modifier.weight(1f))
             }
             if (onNew != null) {
-                Spacer(Modifier.weight(1f))
                 IconButton(onClick = { onNew(parent?.id) }) { Icon(Icons.Rounded.Add, stringResource(Res.string.new_category)) }
             }
         }
@@ -531,12 +541,15 @@ internal fun CategoryPicker(
                             row.forEach { (c, labelOverride) ->
                                 val hasChildren = levelParentId == null && categories.any { it.parentId == c.id }
                                 val selectedChild = categories.firstOrNull { it.id == selectedId }?.parentId == c.id
+                                val here = remember { BringIntoViewRequester() }
+                                // Once the keyboard has gone and the keypad is back in its place.
+                                if (c.id == made && !imeVisible()) LaunchedEffect(Unit) { delay(500); here.bringIntoView(); made = null }
                                 CategoryTile(
                                     category = c,
                                     label = labelOverride ?: c.displayName(),
                                     selected = c.id == selectedId || (levelParentId == null && selectedChild),
                                     showMore = hasChildren,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).bringIntoViewRequester(here),
                                 ) {
                                     tapped = hasChildren
                                     if (hasChildren) onOpenParent(c.id)
@@ -566,12 +579,16 @@ private fun CategoryTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val twoLines = label.length > ONE_LINE && label.split(' ').all { it.length <= LONGEST_WORD }
+    val density = LocalDensity.current
+    // Large text grows more than the tile does: fewer letters fit on a line, and smaller ones are needed for a long word.
+    val growth = density.fontScale.coerceIn(1f, 1.5f)
+    fun fitting(size: Int) = with(density) { minOf((size.dp * growth).toSp().value, size.toFloat()).sp }
+    val twoLines = ' ' in label && label.length > ONE_LINE / growth && label.split(' ').all { it.length <= LONGEST_WORD }
     val opens = stringResource(Res.string.show_subcategories)
     Surface(
         selected = selected,
         onClick = onClick,
-        modifier = modifier.height(80.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)).semantics {
+        modifier = modifier.height(80.dp * density.fontScale.coerceIn(1f, 1.3f)).semantics {
             role = Role.RadioButton
             if (showMore) onClick(opens, null)
         },
@@ -605,7 +622,7 @@ private fun CategoryTile(
                 ),
                 maxLines = if (twoLines) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = if (twoLines) 11.sp else 12.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = fitting(9), maxFontSize = if (twoLines) fitting(11) else 12.sp),
             )
         }
     }

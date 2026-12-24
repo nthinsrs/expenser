@@ -3,6 +3,7 @@ package app.expenser.ui
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -80,6 +81,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -92,6 +94,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +102,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -107,6 +112,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -140,9 +146,12 @@ import app.expenser.resources.skip
 import app.expenser.resources.split_title
 import app.expenser.resources.step_of
 import app.expenser.resources.tag
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -181,7 +190,7 @@ fun ListScreen(
         contentWindowInsets = screenInsets,
         topBar = { BackTopBar(title, onBack, subtitle, closes, actions) },
         floatingActionButton = { if (onAdd != null) AddButton(addLabel, onAdd) },
-        snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
+        snackbarHost = { if (snackbar != null) MessageHost(snackbar) },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding(),
@@ -241,12 +250,14 @@ fun FormScreen(
         val fields = remember(saver) {
             movableContentOf<Modifier> { modifier ->
                 // A message belongs here: the button below is needed to try again.
+                val messages = LocalMessages.current
                 Box(modifier, contentAlignment = Alignment.BottomCenter) {
                     Column(
-                        Modifier.fillMaxHeight().contentWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
+                        Modifier.fillMaxHeight().contentWidth().verticalScroll(rememberFormScroll()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) { form() }
-                    SnackbarHost(saver.snackbar)
+                    if (messages != null) MessageHost(messages)
+                    MessageHost(saver.snackbar)
                 }
             }
         }
@@ -278,14 +289,26 @@ fun FormScreen(
     }
 }
 
+/** Where a form was scrolled to before another screen covered it, also when a part of it takes a moment to be there again. */
+@Composable
+private fun rememberFormScroll(): ScrollState {
+    val scroll = rememberScrollState()
+    // Read before the form is measured for the first time, which can cut it.
+    val before = remember(scroll) { Snapshot.withoutReadObservation { scroll.value } }
+    LaunchedEffect(scroll) {
+        if (before > 0) withTimeoutOrNull(1.seconds) {
+            snapshotFlow { scroll.maxValue }.first { it in before..<Int.MAX_VALUE }
+            scroll.scrollTo(before)
+        }
+    }
+    return scroll
+}
+
 /** Shown while something takes longer. */
 @Composable
 fun BusyLine(busy: Boolean) {
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 10.dp))
 }
-
-/** The button at the bottom of a form, with the space around it. */
-internal val SAVE_HEIGHT = 68.dp
 
 /**
  * Saves a form. Only once, also while the screen closes: a double tap must not add something twice.
@@ -318,6 +341,15 @@ class Saver internal constructor(private val scope: CoroutineScope, internal val
 fun rememberSaver(showsProgress: Boolean = false): Saver {
     val scope = rememberCoroutineScope()
     return remember { Saver(scope, showsProgress) }
+}
+
+/** The messages of the whole app, for a form to show above its keypad and its button. Null on a form that is closing. */
+internal val LocalMessages = compositionLocalOf<SnackbarHostState?> { null }
+
+/** Where messages appear. With large text the button gets its own line. */
+@Composable
+internal fun MessageHost(state: SnackbarHostState) = SnackbarHost(state, Modifier.widthIn(max = 640.dp)) {
+    Snackbar(it, actionOnNewLine = LocalDensity.current.fontScale > 1.3f)
 }
 
 /** Whether what a form holds, [values], has changed since it was [loaded]. */
@@ -406,7 +438,7 @@ fun StepScreen(
                 )
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { MessageHost(snackbar) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
