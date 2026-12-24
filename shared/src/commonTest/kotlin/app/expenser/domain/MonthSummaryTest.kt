@@ -32,6 +32,16 @@ class MonthSummaryTest {
         assertEquals(listOf("t", "g", "h"), s.expenseRows.map { it.category.id }) // sorted by total, budgeted empty last
     }
 
+    @Test fun aNewCategoryGetsAColourOfItsOwn() {
+        val red = groceries.copy(id = "r", colour = 1)
+        val blue = red.copy(id = "b", colour = 2)
+        fun colour(others: List<Category>, parent: Category? = null) = Category.colourFor(Kind.EXPENSE, parent, others, listOf(1, 2, 3))
+        assertEquals(3, colour(listOf(red, blue)))
+        assertEquals(2, colour(listOf(red, blue.copy(archived = true), pay.copy(colour = 3))))
+        assertEquals(1, colour(listOf(red, blue, red.copy(id = "g", colour = 3))), "from the start again")
+        assertEquals(2, colour(listOf(red), blue))
+    }
+
     @Test fun aCategoryShowsWhatItsPartsCost() {
         fun parts(vararg entries: Entry) = MonthAggregator.partsOf("t", cats, entries.toList()).map { Triple(it.category.id, it.totalCents, it.percentOfMonth) }
         assertEquals(

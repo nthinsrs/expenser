@@ -23,7 +23,16 @@ data class Category(
     val monthlyBudgetCents: Long? = null,
     /** The month from which unused budget moves on to the next one. Null: it does not. */
     val carryFrom: MonthKey? = null,
-)
+) {
+    companion object {
+        /** For a new category: the colour of its [parent], or the one of [colours] that the others of its kind use the least. */
+        fun colourFor(kind: Kind, parent: Category?, others: Collection<Category>, colours: List<Long>): Long {
+            if (parent != null) return parent.colour
+            val used = others.filter { it.kind == kind && it.parentId == null && !it.archived }.groupingBy { it.colour }.eachCount()
+            return colours.minBy { used[it] ?: 0 }
+        }
+    }
+}
 
 data class Entry(
     val id: String,

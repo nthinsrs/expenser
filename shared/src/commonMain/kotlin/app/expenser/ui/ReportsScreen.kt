@@ -191,18 +191,6 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
         }
         if (report != null) {
             item("preview") { Preview(report) }
-            val rows = report.summary.expenseRows.filter { it.totalCents > 0 }
-            if (rows.size > 1) {
-                item("categories") {
-                    SectionCard {
-                        SectionTitle(stringResource(Res.string.by_category))
-                        rows.forEachIndexed { i, row ->
-                            if (i > 0) Divider()
-                            CategoryRow(row, stringResource(Res.string.percent, row.percentOfMonth.toString()))
-                        }
-                    }
-                }
-            }
             item("save") {
                 SectionCard {
                     val ready = report.entries.isNotEmpty() && !busy
@@ -231,6 +219,18 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
                         onClick = { save("csv", "text/csv") { it.writeAll(("\uFEFF" + Csv.export(report.entries, categories, tags, nameOf)).encodeToByteArray()) } },
                     )
                     BusyLine(busy)
+                }
+            }
+            val rows = report.summary.expenseRows.filter { it.totalCents > 0 }
+            if (rows.size > 1) {
+                item("categories") {
+                    SectionCard {
+                        SectionTitle(stringResource(Res.string.by_category))
+                        rows.forEachIndexed { i, row ->
+                            if (i > 0) Divider()
+                            CategoryRow(row, stringResource(Res.string.percent, row.percentOfMonth.toString()))
+                        }
+                    }
                 }
             }
         }

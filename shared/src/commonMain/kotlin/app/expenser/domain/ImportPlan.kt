@@ -51,7 +51,7 @@ object ImportPlan {
             val id = Uuid5.from(NAMESPACE, "category|${kind.dbValue}|${parent?.id.orEmpty()}|${CsvFile.plain(name)}")
             return created.getOrPut(id) {
                 val siblings = categories.count { it.kind == kind && it.parentId == parent?.id } + created.values.count { it.kind == kind && it.parentId == parent?.id }
-                Category(id, name, parent?.id, kind, parent?.colour ?: colours[siblings % colours.size], "label", siblings)
+                Category(id, name, parent?.id, kind, Category.colourFor(kind, parent, categories + created.values, colours), "label", siblings)
             }
         }
 

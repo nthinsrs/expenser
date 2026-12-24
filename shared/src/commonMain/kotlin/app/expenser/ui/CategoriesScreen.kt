@@ -185,7 +185,10 @@ fun CategoryEditScreen(
 
     var name by rememberOnScreen("name") { mutableStateOf("") }
     var parentId by rememberOnScreen("parentId") { mutableStateOf(presetParentId) }
-    var colour by rememberOnScreen("colour") { mutableStateOf(CategoryPalette.first()) }
+    var pickedColour by rememberOnScreen("colour") { mutableStateOf<Long?>(null) }
+    // Not again for each change of the categories: the new one is among them while this screen closes.
+    val freeColour = remember(all.isEmpty(), parentId) { Category.colourFor(kind, all.firstOrNull { it.id == parentId }, all, CategoryPalette) }
+    val colour = pickedColour ?: freeColour
     var icon by rememberOnScreen("icon") { mutableStateOf("label") }
     var budget by rememberOnScreen("budget") { mutableStateOf("") }
     var carry by rememberOnScreen("carry") { mutableStateOf(false) }
@@ -196,7 +199,7 @@ fun CategoryEditScreen(
         if (existing != null && !loaded) {
             name = builtinName ?: existing.name
             parentId = existing.parentId
-            colour = existing.colour
+            pickedColour = existing.colour
             icon = existing.icon
             budget = existing.monthlyBudgetCents?.let { Keypad.fromCents(it) }.orEmpty()
             carry = existing.carryFrom != null
@@ -244,7 +247,7 @@ fun CategoryEditScreen(
         canSave = canSave,
         saver = saver,
         onSave = ::save,
-        onUnsaved = onUnsaved.takeIf { rememberIsChanged(loaded, name, parentId, colour, icon, budget, carry, archived) && !saver.busy },
+        onUnsaved = onUnsaved.takeIf { rememberIsChanged(loaded, name, parentId, pickedColour, icon, budget, carry, archived) && !saver.busy },
         actions = {
             if (canDelete) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
         },
@@ -266,7 +269,7 @@ fun CategoryEditScreen(
             Box(
                 cell.background(Color(c), CircleShape)
                     .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                    .selectable(selected, role = Role.RadioButton) { colour = c }
+                    .selectable(selected, role = Role.RadioButton) { pickedColour = c }
                     .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White) }

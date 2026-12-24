@@ -766,7 +766,7 @@ fun CategoryMenu(
 ) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
         MenuItem(noneLabel) { onDismiss(); onSelect(null) }
-        if (onNew != null) MenuItem(stringResource(Res.string.new_category), { Icon(Icons.Rounded.Add, null) }) { onDismiss(); onNew() }
+        if (onNew != null) MenuItem(stringResource(Res.string.new_category), { Box(Modifier.size(28.dp), Alignment.Center) { Icon(Icons.Rounded.Add, null) } }) { onDismiss(); onNew() }
         categories.forEach { c -> MenuItem(c.displayName(), { CategoryBadge(c, size = 28.dp) }) { onDismiss(); onSelect(c.id) } }
     }
 }
