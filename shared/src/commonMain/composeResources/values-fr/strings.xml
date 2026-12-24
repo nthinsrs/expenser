@@ -286,6 +286,7 @@
     <string name="take_photo">Prendre une photo</string>
     <string name="choose_photo">Choisir une photo</string>
     <string name="receipt">Reçu</string>
+    <string name="add_receipt">Ajouter un reçu</string>
     <string name="remove_photo">Retirer la photo</string>
     <string name="photo_failed">Impossible d’ouvrir cette photo.</string>
 
@@ -314,6 +315,11 @@
     <string name="favourite_change">Modifier avant d’ajouter</string>
     <string name="favourite_front">Mettre en premier</string>
     <string name="remove_favourite">Retirer des favoris</string>
+    <string name="favourite_removed">Retiré des favoris</string>
+    <string name="favourite_stays">Favori toujours à %1$s</string>
+    <string name="change_favourite">Le changer aussi</string>
+    <string name="next_ones_stay">Les prochaines restent à %1$s</string>
+    <string name="change_next_ones">Les changer aussi</string>
     <string name="more_options">Autres options</string>
     <string name="entry_added">Ajouté : %1$s, %2$s</string>
     <string name="left_per_day">Reste par jour</string>
@@ -489,6 +495,7 @@
         <item quantity="other">%1$s entrées passées seront ajoutées</item>
     </plurals>
     <string name="save_failed">Impossible d’enregistrer. Le stockage est-il plein?</string>
+    <string name="file_not_saved">Fichier non enregistré. Veuillez réessayer.</string>
     <string name="password_failed">Impossible d’enregistrer le mot de passe.</string>
     <string name="import_no_file">Seuls des fichiers peuvent être importés, pas du texte ni des liens.</string>
     <string name="ask_title">Demander à une IA</string>
@@ -534,6 +541,7 @@
     <string name="icon_clothing">Vêtements</string>
     <string name="icon_books">Livres</string>
     <string name="icon_games">Jeux</string>
+    <string name="category_in_use">Vous pourrez la supprimer quand elle n’aura plus d’entrées, d’entrées récurrentes, de favoris ni de sous-catégories.</string>
     <string name="category_delete_title">Supprimer cette catégorie?</string>
     <string name="category_delete_body">Rien ne l’utilise.</string>
     <string name="restore_done_password">Sauvegarde restaurée. Les prochaines auront le même mot de passe.</string>

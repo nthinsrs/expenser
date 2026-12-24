@@ -43,8 +43,15 @@ object Reminders {
         return recurring.filter { !it.paused && Recurrence.nextOccurrence(it, tomorrow) == tomorrow }.map { Reminder.Upcoming(it, tomorrow) }
     }
 
-    /** After two whole days without an entry, given the date of the [last] one that did not add itself. */
-    fun missing(last: LocalDate?, today: LocalDate): Reminder.Missing? = last?.takeIf { it.daysUntil(today) > 2 }?.let(Reminder::Missing)
+    /**
+     * After two whole days without an entry, given the date of the [last] one that did not add itself. A statement ends some
+     * days before it is imported, so the day that entries were [changed] on counts too.
+     */
+    fun missing(last: LocalDate?, changed: LocalDate?, today: LocalDate): Reminder.Missing? {
+        fun isLongAgo(day: LocalDate) = day.daysUntil(today) > 2
+        // A change in the future was made while the phone had the wrong date.
+        return last?.takeIf { isLongAgo(it) && (changed == null || changed > today || isLongAgo(changed)) }?.let(Reminder::Missing)
+    }
 
     /**
      * The budgets that one new expense pushed over 80% or over the limit, given the month [before] and

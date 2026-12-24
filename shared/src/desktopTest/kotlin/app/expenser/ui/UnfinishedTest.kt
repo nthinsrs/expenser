@@ -1,15 +1,19 @@
 package app.expenser.ui
 
+import app.expenser.data.NewReceipt
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
-import kotlinx.datetime.LocalDate
+import app.expenser.resources.Res
+import app.expenser.resources.file_not_saved
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
 
 /** What comes back after Android ended the app in the background. */
 class UnfinishedTest {
@@ -28,12 +32,14 @@ class UnfinishedTest {
         tagIds = listOf("b", "a")
         receipts.load(listOf("old", "gone"))
         receipts.remove("gone")
-        receipts.add(byteArrayOf(1, 2, 3))
+        receipts.add(NewReceipt("new", byteArrayOf(1, 2, 3)))
     }
 
-    private fun Navigator.endedAndOpened(photos: Boolean = true): Navigator {
+    /** With [ready] photos that were finished after the state was stored. */
+    private fun Navigator.endedAndOpened(photos: Boolean = true, ready: List<String> = emptyList()): Navigator {
         val left = unfinished()
-        return Navigator().also { new -> new.resume(left.text) { id -> left.photos.firstOrNull { it.id == id }?.data.takeIf { photos } } }
+        val kept = if (photos) left.photos.associate { it.id to it.data } + ready.associateWith { byteArrayOf(4) } else emptyMap()
+        return Navigator().also { new -> new.resume(left.text, kept::get) }
     }
 
     @Test fun theFormComesBackAsItWas() {
@@ -45,6 +51,7 @@ class UnfinishedTest {
         val back = checkNotNull(after.form())
         assertEquals(form.filledIn(today), back.filledIn(today))
         assertEquals(form.before, back.before)
+        assertEquals(form.repeatId, back.repeatId)
         assertEquals(listOf(form.expression, form.kind, form.mainId, form.tagIds), listOf(back.expression, back.kind, back.mainId, back.tagIds))
         assertEquals(listOf("gone"), back.receipts.removed)
         assertContentEquals(byteArrayOf(1, 2, 3), back.receipts.added.single().data)
@@ -63,10 +70,29 @@ class UnfinishedTest {
         assertEquals("12+3", before.endedAndOpened().form()?.expression)
     }
 
-    @Test fun thePhotoBeingTakenIsStillExpected() {
-        val before = Navigator().apply { push(Screen.Edit(), hashMapOf(ENTRY_FORM to typed(null).apply { receipts.isTaking = true })) }
-        assertTrue(before.endedAndOpened().isTakingPhoto)
-        assertFalse(Navigator().isTakingPhoto)
+    @Test fun photosThatAreNotReadyAreStillExpected() {
+        // One from the gallery, one that the camera took and one that it has not taken yet.
+        val form = typed(null).apply { receipts.taking += listOf("taken", "open"); receipts.coming += listOf("chosen", "taken") }
+        val before = Navigator().apply { push(Screen.Edit(), hashMapOf(ENTRY_FORM to form)) }
+        assertEquals(setOf("taken", "open", "chosen"), before.unfinished().coming)
+        val after = checkNotNull(before.endedAndOpened(ready = listOf("taken", "chosen")).form()).receipts
+        assertEquals(setOf("old", "new", "taken", "chosen"), after.ids.toSet())
+        assertEquals(setOf("open"), after.taking)
+        assertTrue(after.coming.isEmpty())
+        // The camera still has its files, the gallery too.
+        assertEquals(setOf("taken", "open"), checkNotNull(before.endedAndOpened().form()).receipts.taking)
+    }
+
+    @Test fun aNewMonthOpensOnItself() {
+        val before = Navigator().apply { startDay(LocalDate(2020, 11, 30)); push(Screen.Edit("e"), hashMapOf(ENTRY_FORM to typed("e"))) }
+        assertEquals(MonthKey(2020, 11), before.month)
+        assertEquals(Navigator().month, before.endedAndOpened().month)
+    }
+
+    @Test fun aFileThatWasBeingSavedIsMentioned() = runBlocking {
+        assertNull(Navigator().endedAndOpened().notice)
+        OwnPicker.whileSaving { assertEquals(Res.string.file_not_saved, Navigator().endedAndOpened().notice) }
+        assertNull(Navigator().endedAndOpened().notice)
     }
 
     @Test fun nothingComesBackWhenNothingWasOpen() {

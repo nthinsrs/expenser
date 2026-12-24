@@ -26,7 +26,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +69,6 @@ import app.expenser.resources.name
 import app.expenser.resources.save
 import app.expenser.resources.undo
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -135,7 +133,7 @@ fun GoalsScreen(repository: ExpenserRepository, onBack: () -> Unit, onAdd: () ->
 fun GoalScreen(repository: ExpenserRepository, goalId: String, onBack: () -> Unit, onEdit: () -> Unit) {
     val goals by repository.goals.collectAsState(initial = emptyList())
     val deposits by remember(goalId) { repository.deposits(goalId) }.collectAsState(initial = null)
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val snackbar = remember { SnackbarHostState() }
     // True to put money aside, false to take it out.
     var moving by remember { mutableStateOf<Boolean?>(null) }
@@ -174,7 +172,7 @@ fun GoalScreen(repository: ExpenserRepository, goalId: String, onBack: () -> Uni
                         }
                         AmountText(d.amountCents, Kind.EXPENSE)
                         IconButton(onClick = {
-                            scope.launch {
+                            store {
                                 repository.setDepositDeleted(d.id, true)
                                 snackbar.currentSnackbarData?.dismiss()
                                 val answer = snackbar.showSnackbar(getString(Res.string.deleted), getString(Res.string.undo), duration = SnackbarDuration.Long)
@@ -199,7 +197,7 @@ fun GoalScreen(repository: ExpenserRepository, goalId: String, onBack: () -> Uni
             canConfirm = cents > 0 && !tooMuch,
             onConfirm = {
                 moving = null
-                scope.launch { repository.saveDeposit(Deposit(ExpenserRepository.newId(), goalId, if (put) cents else -cents, date)) }
+                store { repository.saveDeposit(Deposit(ExpenserRepository.newId(), goalId, if (put) cents else -cents, date)) }
             },
         ) {
             AmountField(
@@ -213,8 +211,8 @@ fun GoalScreen(repository: ExpenserRepository, goalId: String, onBack: () -> Uni
 }
 
 @Composable
-fun GoalEditScreen(repository: ExpenserRepository, goalId: String?, onDone: () -> Unit, onDeleted: () -> Unit) {
-    val scope = rememberCoroutineScope()
+fun GoalEditScreen(repository: ExpenserRepository, goalId: String?, onDone: () -> Unit, onUnsaved: () -> Unit = onDone, onDeleted: () -> Unit) {
+    val store = rememberStoring()
     var loaded by rememberOnScreen("loaded") { mutableStateOf(goalId == null) }
     var name by rememberOnScreen("name") { mutableStateOf("") }
     var target by rememberOnScreen("target") { mutableStateOf("") }
@@ -238,6 +236,7 @@ fun GoalEditScreen(repository: ExpenserRepository, goalId: String?, onDone: () -
         canSave = loaded && name.isNotBlank() && cents > 0,
         saver = saver,
         onSave = { saver.save { repository.saveGoal(Goal(goalId ?: ExpenserRepository.newId(), name, cents, date)); onDone() } },
+        onUnsaved = onUnsaved.takeIf { rememberIsChanged(loaded, name, target, date) && !saver.busy },
         actions = {
             if (goalId != null) IconButton(onClick = { deleting = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
         },
@@ -252,6 +251,6 @@ fun GoalEditScreen(repository: ExpenserRepository, goalId: String?, onDone: () -
         ConfirmDialog(
             stringResource(Res.string.goal_delete_title), stringResource(Res.string.goal_delete_body), stringResource(Res.string.delete),
             onDismiss = { deleting = false }, danger = true,
-        ) { scope.launch { repository.deleteGoal(goalId); onDeleted() } }
+        ) { store({ deleting = false }) { repository.deleteGoal(goalId); onDeleted() } }
     }
 }

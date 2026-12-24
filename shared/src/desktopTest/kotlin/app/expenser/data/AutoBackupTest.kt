@@ -71,6 +71,13 @@ class AutoBackupTest {
         assertEquals(AutoBackup.Outcome.UNCHANGED, AutoBackup.run(repo, folder, at(9)), "settings of this phone do not")
     }
 
+    @Test fun aWrongDateDoesNotCostTheNewBackup() = runBlocking {
+        val repo = repo().apply { add(1) }
+        val folder = Folder().apply { (1..5).forEach { files["expenser-auto-2027-12-0$it-090507.zip"] = ByteArray(1) } }
+        (1..6).forEach { repo.add(it + 1); AutoBackup.run(repo, folder, at(it)) }
+        assertEquals((2..6).map { "expenser-auto-2026-12-0$it-090507.zip" }, folder.files.keys.toList())
+    }
+
     @Test fun olderEntriesFromABackupAreSavedToo() = runBlocking {
         val other = repo().apply { add(1) }.exportLedger()
         clock = 5_000

@@ -90,6 +90,7 @@ class UpdateControl(
 fun rememberUpdateControl(updater: Updater?, repository: ExpenserRepository, appVersion: String): UpdateControl {
     val state by (updater?.state ?: NOTHING).collectAsState()
     val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val access = rememberInstallAccess()
     val stored by repository.settingFlow(ExpenserRepository.UPDATE_NEWS_KEY).collectAsState(initial = null)
     var explain by remember { mutableStateOf(false) }
@@ -97,7 +98,8 @@ fun rememberUpdateControl(updater: Updater?, repository: ExpenserRepository, app
     val language = currentLanguage()
     // Kept for after the update, when this version of the app is gone.
     LaunchedEffect((state as? UpdateState.Found)?.info, language) {
-        (state as? UpdateState.Found)?.let { repository.putSetting(ExpenserRepository.UPDATE_NEWS_KEY, it.info.version + "\n" + it.info.notes(language)) }
+        // On a full phone only the news is missing later.
+        (state as? UpdateState.Found)?.let { runCatching { repository.putSetting(ExpenserRepository.UPDATE_NEWS_KEY, it.info.version + "\n" + it.info.notes(language)) } }
     }
     if (explain) {
         FormDialog(
@@ -116,7 +118,7 @@ fun rememberUpdateControl(updater: Updater?, repository: ExpenserRepository, app
         check = { hidden = false; scope.launch { updater?.check(fetch = false) } },
         install = { if (access.isGranted()) scope.launch { updater?.update() } else explain = true },
         hide = { hidden = true },
-        dismissNews = { scope.launch { repository.putSetting(ExpenserRepository.UPDATE_NEWS_KEY, "") } },
+        dismissNews = { store { repository.putSetting(ExpenserRepository.UPDATE_NEWS_KEY, "") } },
     )
 }
 
@@ -172,7 +174,7 @@ private fun updateText(state: UpdateState): String? = when (state) {
 /** The updates card in Settings. */
 @Composable
 fun UpdateSection(repository: ExpenserRepository, control: UpdateControl) {
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val uriHandler = LocalUriHandler.current
     val automatic by repository.settingFlow(ExpenserRepository.UPDATE_AUTO_KEY).collectAsState(initial = null)
     val state = control.state
@@ -202,6 +204,6 @@ fun UpdateSection(repository: ExpenserRepository, control: UpdateControl) {
             checked = automatic != "0",
             subtitle = stringResource(Res.string.update_auto_hint),
             leading = { SettingIcon(Icons.Rounded.Sync) },
-        ) { on -> scope.launch { repository.putSetting(ExpenserRepository.UPDATE_AUTO_KEY, if (on) "1" else "0") } }
+        ) { on -> store { repository.putSetting(ExpenserRepository.UPDATE_AUTO_KEY, if (on) "1" else "0") } }
     }
 }

@@ -30,7 +30,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +88,6 @@ import app.expenser.resources.weekly
 import app.expenser.resources.weekly_short
 import app.expenser.resources.yearly
 import app.expenser.resources.yearly_short
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -115,7 +113,7 @@ fun RepeatChip(rule: RecurrenceRule?, onClick: () -> Unit) = FilterChip(
     selected = rule != null,
     onClick = onClick,
     label = { Text(rule?.let { ruleLabel(it) } ?: stringResource(Res.string.repeat)) },
-    leadingIcon = { Icon(Icons.Rounded.Repeat, null, Modifier.size(FilterChipDefaults.IconSize)) },
+    leadingIcon = { Icon(Icons.Rounded.Repeat, rule?.let { stringResource(Res.string.repeat) }, Modifier.size(FilterChipDefaults.IconSize)) },
 )
 
 /** What an entry can be repeated by with two taps. Anything else is set on the screen of the recurring entry. */
@@ -189,8 +187,15 @@ fun RecurringListScreen(repository: ExpenserRepository, onBack: () -> Unit, onEd
 }
 
 @Composable
-fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, onDone: () -> Unit, suggestion: Recurring? = null) {
-    val scope = rememberCoroutineScope()
+fun RecurringEditScreen(
+    repository: ExpenserRepository,
+    recurringId: String?,
+    onDone: () -> Unit,
+    suggestion: Recurring? = null,
+    onUnsaved: () -> Unit = onDone,
+    onNewCategory: (Kind, parentId: String?) -> Unit = { _, _ -> },
+) {
+    val store = rememberStoring()
     val categories by repository.categories.collectAsState(initial = emptyList())
     var loaded by rememberOnScreen("loaded") { mutableStateOf(recurringId == null && suggestion == null) }
     var amount by rememberOnScreen("amount") { mutableStateOf("") }
@@ -227,6 +232,8 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
         categories.firstOrNull { it.id == categoryId }?.parentId?.let { openParentId = it }
     }
 
+    OnNewCategory { categoryId = it }
+
     val cents = Money.parseCents(amount)
     val canSave = loaded && cents != null && cents > 0 && categoryId != null && (end == null || end!! >= start)
 
@@ -259,6 +266,9 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
         canSave = canSave,
         saver = saver,
         onSave = ::save,
+        onUnsaved = onUnsaved.takeIf {
+            rememberIsChanged(loaded, amount, categoryId, description, frequency, interval, start, end, paused) && !saver.busy
+        },
         actions = {
             if (recurringId != null) {
                 IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
@@ -273,6 +283,7 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
             openParentId = openParentId,
             onOpenParent = { openParentId = it },
             onSelect = { categoryId = it },
+            onNew = { onNewCategory(kind, it) },
         )
         OutlinedTextField(
             value = description,
@@ -319,7 +330,7 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
             onDismiss = { confirmDelete = false }, danger = true,
         ) {
             confirmDelete = false
-            scope.launch { repository.deleteRecurring(recurringId); onDone() }
+            store { repository.deleteRecurring(recurringId); onDone() }
         }
     }
 }

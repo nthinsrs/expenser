@@ -96,8 +96,16 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Shows what is in a file and where it will go, before anything is added. */
 @Composable
-fun ImportScreen(repository: ExpenserRepository, file: ImportFile, onDone: () -> Unit, onImported: (Int) -> Unit) =
-    if (file.isStatement) StatementImport(repository, file, onDone, onImported) else ListImport(repository, file, onDone, onImported)
+fun ImportScreen(
+    repository: ExpenserRepository,
+    file: ImportFile,
+    onDone: () -> Unit,
+    onUnsaved: () -> Unit = onDone,
+    onNewCategory: (Kind) -> Unit = {},
+    onImported: (Int) -> Unit,
+) =
+    if (file.isStatement) StatementImport(repository, file, onDone, onUnsaved, onNewCategory, onImported)
+    else ListImport(repository, file, onDone, onUnsaved, onImported)
 
 /** What to say about a file that cannot be used. */
 val ImportProblem.message: StringResource
@@ -112,7 +120,7 @@ val ImportProblem.message: StringResource
 
 /** From another app: its categories are matched with the ones here, or made. */
 @Composable
-private fun ListImport(repository: ExpenserRepository, file: ImportFile, onDone: () -> Unit, onImported: (Int) -> Unit) {
+private fun ListImport(repository: ExpenserRepository, file: ImportFile, onDone: () -> Unit, onUnsaved: () -> Unit, onImported: (Int) -> Unit) {
     val categories by repository.categories.collectAsState(initial = emptyList())
     val entries by repository.allEntries.collectAsState(initial = null)
     val nameOf = categoryNameResolver()
@@ -142,7 +150,8 @@ private fun ListImport(repository: ExpenserRepository, file: ImportFile, onDone:
     val groups = remember(taken, categories) { taken?.groups.orEmpty().sortedBy { ImportPlan.match(it.first, categories, nameOf) != null } }
 
     ImportForm(
-        repository, canImport = categories.isNotEmpty() && rows.isNotEmpty() && read?.dayFirst == dayFirst, onDone, onImported,
+        repository, canImport = categories.isNotEmpty() && rows.isNotEmpty() && read?.dayFirst == dayFirst,
+        onDone, onUnsaved.takeIf { chosen.isNotEmpty() || ticks.isNotEmpty() }, onImported,
         plan = {
             val targets = groups.mapNotNull { (group, _) -> targetOf(group)?.let { group to it.id } }.toMap()
             val list = checkNotNull(read)
@@ -189,7 +198,14 @@ private fun ListImport(repository: ExpenserRepository, file: ImportFile, onDone:
 
 /** From a bank or a card: what is new is put into categories by shop, and what is probably not spending is left out. */
 @Composable
-private fun StatementImport(repository: ExpenserRepository, file: ImportFile, onDone: () -> Unit, onImported: (Int) -> Unit) {
+private fun StatementImport(
+    repository: ExpenserRepository,
+    file: ImportFile,
+    onDone: () -> Unit,
+    onUnsaved: () -> Unit,
+    onNewCategory: (Kind) -> Unit,
+    onImported: (Int) -> Unit,
+) {
     val categories by repository.categories.collectAsState(initial = emptyList())
     val entries by repository.allEntries.collectAsState(initial = null)
     val nameOf = categoryNameResolver()
@@ -201,6 +217,13 @@ private fun StatementImport(repository: ExpenserRepository, file: ImportFile, on
     // Lines that would be left out, but the user wants them.
     val ticked = rememberOnScreen("ticked") { mutableStateMapOf<Int, Boolean>() }
     var shown by remember { mutableStateOf<Doubt?>(null) }
+    // The shop that a new category is being made for.
+    var making by rememberOnScreen("making") { mutableStateOf<Pair<Kind, String>?>(null) }
+    OnNewCategory { id -> making?.let { chosen[it] = id } }
+    fun makeCategory(shop: Shop) {
+        making = shop.kind to shop.key
+        onNewCategory(shop.kind)
+    }
 
     LaunchedEffect(file, dayFirst, swap, entries, categories) {
         val known = entries
@@ -225,7 +248,8 @@ private fun StatementImport(repository: ExpenserRepository, file: ImportFile, on
 
     ImportForm(
         // Not while the lines on screen are still from before the last change.
-        repository, canImport = taken.isNotEmpty() && found?.let { it.dayFirst == dayFirst && it.swap == swap } == true, onDone, onImported,
+        repository, canImport = taken.isNotEmpty() && found?.let { it.dayFirst == dayFirst && it.swap == swap } == true,
+        onDone, onUnsaved.takeIf { chosen.isNotEmpty() || ticked.containsValue(true) || swap }, onImported,
         plan = {
             ImportPlan.Result(emptyList(), taken.flatMap { (shop, lines) ->
                 val category = targetOf(shop) ?: return@flatMap emptyList()
@@ -268,10 +292,16 @@ private fun StatementImport(repository: ExpenserRepository, file: ImportFile, on
         }
         val fallback = StatementPlan.fallback(Kind.EXPENSE, categories)?.let(nameOf).orEmpty()
         val (known, new) = shops.partition { it.first.categoryId != null }
-        ShopCard(stringResource(Res.string.statement_unknown), stringResource(Res.string.statement_unknown_note, fallback), new, categories, ::targetOf, nameOf) { shop, id ->
+        ShopCard(
+            stringResource(Res.string.statement_unknown), stringResource(Res.string.statement_unknown_note, fallback), new, categories, ::targetOf, nameOf,
+            ::makeCategory,
+        ) { shop, id ->
             chosen[shop.kind to shop.key] = id
         }
-        ShopCard(stringResource(Res.string.statement_recognized), stringResource(Res.string.statement_recognized_note), known, categories, ::targetOf, nameOf) { shop, id ->
+        ShopCard(
+            stringResource(Res.string.statement_recognized), stringResource(Res.string.statement_recognized_note), known, categories, ::targetOf, nameOf,
+            ::makeCategory,
+        ) { shop, id ->
             chosen[shop.kind to shop.key] = id
         }
         shown?.let { doubt ->
@@ -348,6 +378,7 @@ private fun ShopCard(
     categories: List<Category>,
     targetOf: (Shop) -> Category?,
     nameOf: (Category) -> String,
+    onNew: (Shop) -> Unit,
     onChoose: (Shop, String?) -> Unit,
 ) {
     if (shops.isEmpty()) return
@@ -359,7 +390,7 @@ private fun ShopCard(
         shops.take(shown).forEachIndexed { i, (shop, lines) ->
             if (i > 0) Divider()
             val subtitle = lines.singleOrNull()?.let { "${formatDate(it.row.date)} · ${money(it.row.cents)}" } ?: countAndTotal(lines.map { it.row })
-            TargetRow(shop.name.ifEmpty { "?" }, subtitle, targetOf(shop), none, choices.getValue(shop.kind), nameOf) { onChoose(shop, it) }
+            TargetRow(shop.name.ifEmpty { "?" }, subtitle, targetOf(shop), none, choices.getValue(shop.kind), nameOf, { onNew(shop) }) { onChoose(shop, it) }
         }
         ShowMore(shops.size, shown) { shown += MORE_SHOWN }
     }
@@ -420,6 +451,8 @@ private fun ImportForm(
     repository: ExpenserRepository,
     canImport: Boolean,
     onDone: () -> Unit,
+    /** Null while nothing was chosen. */
+    onUnsaved: (() -> Unit)?,
     onImported: (Int) -> Unit,
     plan: suspend () -> ImportPlan.Result,
     content: @Composable ColumnScope.() -> Unit,
@@ -446,6 +479,7 @@ private fun ImportForm(
         saver = saver,
         onSave = ::import,
         saveLabel = stringResource(Res.string.import_button),
+        onUnsaved = onUnsaved.takeIf { !saver.busy },
         content = content,
     )
 }
@@ -492,6 +526,7 @@ private fun TargetRow(
     emptyLabel: String,
     choices: List<Category>,
     nameOf: (Category) -> String,
+    onNew: (() -> Unit)? = null,
     onChoose: (String?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -507,7 +542,7 @@ private fun TargetRow(
                 Text(target?.let(nameOf) ?: emptyLabel, Modifier.widthIn(max = 132.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Rounded.ArrowDropDown, null)
                 // Sub-categories come right after the category they belong to.
-                if (open) CategoryMenu(true, { open = false }, emptyLabel, choices.filter { it.parentId == null }.flatMap { top -> listOf(top) + choices.filter { it.parentId == top.id } }, onChoose)
+                if (open) CategoryMenu(true, { open = false }, emptyLabel, choices.filter { it.parentId == null }.flatMap { top -> listOf(top) + choices.filter { it.parentId == top.id } }, onNew, onChoose)
             }
         },
     ) { open = true }

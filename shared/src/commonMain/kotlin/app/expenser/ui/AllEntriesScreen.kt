@@ -189,6 +189,6 @@ internal fun CategoryFilterChip(categories: List<Category>, selected: String?, o
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(18.dp)) },
         )
         val tops = categories.filter { it.parentId == null }.sortedWith(compareBy({ it.kind }, { it.sortOrder }))
-        CategoryMenu(open, { open = false }, stringResource(Res.string.all_categories), tops, onSelect)
+        CategoryMenu(open, { open = false }, stringResource(Res.string.all_categories), tops, onSelect = onSelect)
     }
 }

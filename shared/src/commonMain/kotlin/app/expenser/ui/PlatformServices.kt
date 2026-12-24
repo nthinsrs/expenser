@@ -64,13 +64,12 @@ sealed interface PhotoResult {
 interface PhotoPicker {
     val hasCamera: Boolean
 
-
-    /** Both call [onPicked] once there is a photo; making it small enough to store takes a moment. */
-    suspend fun takePhoto(onPicked: () -> Unit): PhotoResult
-    suspend fun choosePhoto(onPicked: () -> Unit): PhotoResult
+    /** Both call [onPicked] once there is a photo; making it small enough to store takes a moment. [id] is new for each photo. */
+    suspend fun takePhoto(id: String, onPicked: () -> Unit): PhotoResult
+    suspend fun choosePhoto(id: String, onPicked: () -> Unit): PhotoResult
 
     /** The photo that the camera made while nothing waited for it any more. */
-    suspend fun takenPhoto(onPicked: () -> Unit): PhotoResult
+    suspend fun takenPhoto(id: String, onPicked: () -> Unit): PhotoResult
 }
 
 @Composable
@@ -84,6 +83,19 @@ object OwnPicker {
     private var open = false
 
     val isOpen: Boolean get() = open
+
+    /** The user is choosing where to save a file. */
+    var isSaving = false
+        private set
+
+    suspend fun <T> whileSaving(block: suspend () -> T): T {
+        isSaving = true
+        try {
+            return block()
+        } finally {
+            isSaving = false
+        }
+    }
 
     suspend fun <T> during(block: suspend () -> T): T {
         open = true

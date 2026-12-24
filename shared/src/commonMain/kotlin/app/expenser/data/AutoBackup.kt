@@ -1,6 +1,8 @@
 package app.expenser.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.daysUntil
@@ -27,8 +29,21 @@ object AutoBackup {
 
     fun extension(protected: Boolean): String = if (protected) "expenser" else "zip"
 
+    /**
+     * All but the newest [KEEP] of the own files among [names], the one just [written] being the newest. Their names sort by
+     * age, but one from a later day was made while the phone had the wrong date.
+     */
+    internal fun tooMany(names: List<String>, written: String): List<String> = (names - written).filter(OWN_NAME::matches)
+        .sortedWith(compareByDescending<String> { it < written }.thenByDescending { it }).drop(KEEP - 1)
+
+    /** One backup at a time. Installing an update ends the app, so that waits for it, too. */
+    val running = Mutex()
+
     /** Writes a backup if anything changed since the last one, and keeps the newest [KEEP] of its own files. */
-    suspend fun run(repository: ExpenserRepository, target: BackupTarget, now: LocalDateTime, always: Boolean = false): Outcome {
+    suspend fun run(repository: ExpenserRepository, target: BackupTarget, now: LocalDateTime, always: Boolean = false): Outcome =
+        running.withLock { runNow(repository, target, now, always) }
+
+    private suspend fun runNow(repository: ExpenserRepository, target: BackupTarget, now: LocalDateTime, always: Boolean): Outcome {
         val state = repository.backupState()
         if (!always && state == repository.setting(ExpenserRepository.AUTO_STATE_KEY)) return Outcome.UNCHANGED
         val key = BackupKey.decode(repository.setting(ExpenserRepository.PASSWORD_KEY))
@@ -48,8 +63,8 @@ object AutoBackup {
         repository.putSetting(ExpenserRepository.AUTO_STATE_KEY, state)
         repository.putSetting(ExpenserRepository.AUTO_FAILED_KEY, "0")
         repository.putSetting(ExpenserRepository.LAST_BACKUP_KEY, now.date.toString())
-        // The date and time in the name sort by age. A file that cannot be deleted is no reason to report a failure.
-        runCatching { target.names().filter(OWN_NAME::matches).sortedDescending().drop(KEEP).forEach { target.delete(it) } }
+        // A file that cannot be deleted is no reason to report a failure.
+        runCatching { tooMany(target.names(), name).forEach { target.delete(it) } }
         return Outcome.SAVED
     }
 }

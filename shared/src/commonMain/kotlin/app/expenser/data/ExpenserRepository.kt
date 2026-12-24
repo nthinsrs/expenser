@@ -1,5 +1,6 @@
 package app.expenser.data
 
+import app.cash.sqldelight.Query
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
@@ -60,25 +61,30 @@ class ExpenserRepository(
 ) {
     private val q get() = db.expenserQueries
 
-    /** For what makes the database larger. SQLDelight does not get over a commit that fails, so a full phone is noticed before. */
+    /** For what makes the database larger. A full phone is noticed before anything is written. */
     private fun <T> add(block: () -> T): T {
-        if (!hasRoom()) throw StorageFullException()
+        needRoom()
         return db.transactionWithResult { block() }
     }
+
+    private fun needRoom() {
+        if (!hasRoom()) throw StorageFullException()
+    }
+
+    /** Also turns the rows into entries off the main thread: there can be thousands. */
+    private fun Query<EntryRow>.asEntries(): Flow<List<Entry>> = asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }.flowOn(io)
 
     val categories: Flow<List<Category>> =
         q.allCategories().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
 
-    fun entriesForMonth(month: MonthKey): Flow<List<Entry>> =
-        q.entriesBetween(month.firstDay.toString(), month.lastDay.toString())
-            .asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
+    fun entriesForMonth(month: MonthKey): Flow<List<Entry>> = entriesBetween(month.firstDay, month.lastDay)
 
     suspend fun entry(id: String): Entry? = withContext(io) {
         q.entryById(id).executeAsOneOrNull()?.takeIf { !it.deleted }?.toDomain()
     }
 
     fun entriesBetween(from: LocalDate, to: LocalDate): Flow<List<Entry>> =
-        q.entriesBetween(from.toString(), to.toString()).asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
+        q.entriesBetween(from.toString(), to.toString()).asEntries()
 
     suspend fun firstEntryDate(): LocalDate? = withContext(io) { q.firstEntryDate().executeAsOneOrNull()?.MIN?.let(LocalDate::parse) }
 
@@ -99,6 +105,7 @@ class ExpenserRepository(
      *
      * With [repeat] it is also the first of a new recurring entry. That one goes on from [today]: earlier days get no entry,
      * they may well have one that was added by hand. The day of [entry] itself is skipped too, as it has an id of its own.
+     * With the same [repeatId], saving once more changes that recurring entry and does not make another one.
      */
     suspend fun saveEntry(
         entry: Entry,
@@ -106,11 +113,12 @@ class ExpenserRepository(
         removeReceipts: List<String> = emptyList(),
         parts: List<Entry> = emptyList(),
         repeat: RecurrenceRule? = null,
+        repeatId: String = newId(),
         today: LocalDate = entry.date,
     ) = withContext(io) {
         add {
             val t = now()
-            val rule = repeat?.let { Recurring(newId(), entry.amountCents, entry.kind, entry.categoryId, entry.description, it, entry.date) }
+            val rule = repeat?.let { Recurring(repeatId, entry.amountCents, entry.kind, entry.categoryId, entry.description, it, entry.date) }
             q.softDeleteSplit(updatedAt = t, splitId = entry.id)
             val splitId = entry.id.takeIf { parts.isNotEmpty() }
             (listOf(entry) + parts).forEach { e ->
@@ -193,9 +201,14 @@ class ExpenserRepository(
 
     /** Saves a favourite, new or not, in front of the others. */
     suspend fun putFavouriteFirst(f: Favourite) = withContext(io) {
-        val first = q.allFavourites().executeAsList().minOfOrNull { it.sort_order } ?: 0
-        q.upsertFavourite(f.id, f.kind.dbValue, f.categoryId, f.amountCents, f.description.trim(), first - 1, now(), false)
+        add { put(f, (q.allFavourites().executeAsList().minOfOrNull { it.sort_order } ?: 0) - 1) }
     }
+
+    /** Saves a favourite where it was, also one that was deleted. */
+    suspend fun saveFavourite(f: Favourite) = withContext(io) { add { put(f, f.sortOrder.toLong()) } }
+
+    private fun put(f: Favourite, order: Long) =
+        q.upsertFavourite(f.id, f.kind.dbValue, f.categoryId, f.amountCents, f.description.trim(), order, now(), false)
 
     suspend fun deleteFavourite(id: String) = withContext(io) { q.softDeleteFavourite(updatedAt = now(), id = id) }
 
@@ -345,10 +358,11 @@ class ExpenserRepository(
         }.flowOn(io)
     }
 
-    private fun today(): LocalDate = Instant.fromEpochMilliseconds(now()).toLocalDateTime(TimeZone.currentSystemDefault()).date
+    private fun today(): LocalDate = dayOf(now())
 
-    val allEntries: Flow<List<Entry>> =
-        q.allEntries().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
+    private fun dayOf(time: Long): LocalDate = Instant.fromEpochMilliseconds(time).toLocalDateTime(TimeZone.currentSystemDefault()).date
+
+    val allEntries: Flow<List<Entry>> = q.allEntries().asEntries()
 
     /** Says when entries were changed, without reading them. */
     val entriesChanged: Flow<Unit> = q.countEntries().asFlow().map {}
@@ -380,7 +394,11 @@ class ExpenserRepository(
 
     /** Only one that nothing uses. */
     suspend fun deleteCategory(id: String) = withContext(io) {
-        db.transaction { if (!q.isCategoryUsed(id).executeAsOne()) q.deleteCategory(now(), id) }
+        db.transaction {
+            if (q.isCategoryUsed(id).executeAsOne()) return@transaction
+            q.softDeleteFavouritesIn(now(), id)
+            q.deleteCategory(now(), id)
+        }
     }
 
     private fun bringBackCategories() {
@@ -425,20 +443,32 @@ class ExpenserRepository(
      */
     suspend fun generateRecurring(today: LocalDate) = withContext(io) { if (hasRoom()) add { addDue(today) } }
 
-    private fun addDue(today: LocalDate) = q.allRecurring().executeAsList().mapNotNull { it.toDomain() }
-        .flatMap { Recurrence.dueEntries(it, today) }.forEach { putOccurrence(it, GENERATED_AT, deleted = false) }
+    private fun addDue(today: LocalDate) = q.allRecurring().executeAsList().mapNotNull { it.toDomain() }.forEach { r ->
+        Recurrence.dueEntries(r, today).forEach {
+            // The first one can be the entry that was made to repeat, also when both were moved to another day since.
+            val isHere = it.date == r.startDate && q.hasEntryOn(r.id, it.date.toString()).executeAsOne()
+            putOccurrence(it, if (isHere) SKIPPED_AT else GENERATED_AT, deleted = isHere)
+        }
+    }
 
     private fun putOccurrence(e: Entry, at: Long, deleted: Boolean) =
         q.insertEntryIfAbsent(e.id, e.amountCents, e.kind.dbValue, e.categoryId, e.description, e.date.toString(), e.recurringId, at, deleted)
 
     suspend fun allEntriesOnce(): List<Entry> = withContext(io) { q.allEntries().executeAsList().map { it.toDomain() } }
 
+    /** Whether the recurring entry [id] has none after [date] yet. */
+    suspend fun isLastOf(id: String, date: LocalDate): Boolean = withContext(io) {
+        q.lastDateOfRecurring(id).executeAsOne().MAX.let { it == null || it <= date.toString() }
+    }
+
+    private fun skippedAfter(day: LocalDate): Set<String> = q.skippedAfter(day.toString()).executeAsList().toSet()
+
     /** What the month of [today] will probably come to. */
     fun forecast(today: LocalDate): Flow<Forecast> {
         val month = MonthKey.of(today)
         return combine(
             entriesBetween(month.plus(-Forecast.MONTHS_BACK).firstDay, month.lastDay), recurring, budgets(month),
-        ) { entries, rules, budgets -> Forecast.of(today, entries, firstEntryDate(), rules, budgets.overall?.cents) }.flowOn(io)
+        ) { entries, rules, budgets -> Forecast.of(today, entries, firstEntryDate(), rules, budgets.overall?.cents, skippedAfter(today)) }.flowOn(io)
     }
 
     // ---- Reminders ----
@@ -462,11 +492,15 @@ class ExpenserRepository(
     }
 
     suspend fun upcomingReminders(today: LocalDate): List<Reminder.Upcoming> = withContext(io) {
-        Reminders.upcoming(q.allRecurring().executeAsList().mapNotNull { it.toDomain() }, today)
+        val skipped = skippedAfter(today)
+        Reminders.upcoming(q.allRecurring().executeAsList().mapNotNull { it.toDomain() }, today).filter {
+            Uuid5.forOccurrence(it.recurring.id, it.date.toString()) !in skipped || q.hasEntryOn(it.recurring.id, it.date.toString()).executeAsOne()
+        }
     }
 
     suspend fun missingReminder(today: LocalDate): Reminder.Missing? = withContext(io) {
-        Reminders.missing(q.lastDateByHand(today.toString()).executeAsOne().MAX?.let(LocalDate::parse), today)
+        val changed = q.lastChangeOfEntries().executeAsOne().MAX?.let(::dayOf)
+        Reminders.missing(q.lastDateByHand(today.toString()).executeAsOne().MAX?.let(LocalDate::parse), changed, today)
     }
 
     /** The reminders among [reminders] that were not shown before. */
@@ -552,7 +586,8 @@ class ExpenserRepository(
 
     /**
      * Restores a ledger in one transaction. [nextReceipt] returns the photos of the backup one at a time,
-     * then null; a photo that is not wanted is skipped.
+     * then null; a photo that is not wanted is skipped. It can be larger than what is free, so that is looked at on the way:
+     * giving up still works then, when the phone is full it may not.
      */
     suspend fun importLedger(
         ledger: Ledger,
@@ -582,7 +617,8 @@ class ExpenserRepository(
             }
             val entryTimes = q.entryRows().executeAsList().associate { it.id to it.updated_at }
             val entries = ledger.entries.filter { it.updatedAt isNewerThan entryTimes[it.id] }
-            entries.forEach { e ->
+            entries.forEachIndexed { i, e ->
+                if (i % 1000 == 0) needRoom()
                 q.upsertEntry(
                     e.id, e.amountCents, e.kind, e.categoryId, e.description, e.date, e.recurringId, e.updatedAt, e.deleted, e.splitId,
                     e.tags.joinToString(" "),
@@ -620,6 +656,7 @@ class ExpenserRepository(
             gone.forEach { q.upsertReceipt(it.id, it.entryId, NO_DATA, it.updatedAt, true) }
             val missing = wanted.associateBy { it.id }.toMutableMap()
             while (missing.isNotEmpty()) {
+                needRoom()
                 val (id, data) = nextReceipt() ?: break
                 missing.remove(id)?.let { q.upsertReceipt(it.id, it.entryId, data, it.updatedAt, false) }
             }

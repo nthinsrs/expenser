@@ -50,6 +50,16 @@ class ForecastTest {
         assertEquals(94000L / 26 / 100 * 100, f.perDayCents)
     }
 
+    @Test fun whatIsPlannedCanTakeAllThatIsLeft() {
+        val rent = rule(90000, LocalDate(2026, 6, 25))
+        val f = forecast(listOf(entry(today, 20000)), listOf(rent), budget = 100000)
+        assertEquals(null to true, f.perDayCents to f.isAllPlanned)
+        assertEquals(false, forecast(listOf(entry(today, 20000)), listOf(rent), budget = 200000).isAllPlanned)
+        // Over the budget already, which the bar says.
+        assertEquals(false, forecast(listOf(entry(today, 120000)), listOf(rent), budget = 100000).isAllPlanned)
+        assertEquals(false, forecast(listOf(entry(today, 20000)), listOf(rent)).isAllPlanned)
+    }
+
     @Test fun recurringEntriesStillToComeArePlanned() {
         val rent = rule(150000, LocalDate(2026, 1, 1))
         val phone = rule(4500, LocalDate(2026, 6, 25))

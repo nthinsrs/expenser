@@ -72,7 +72,7 @@ actual fun rememberFileAccess(): FileAccess {
     return remember(context, create, open, choose) {
         object : FileAccess {
             override suspend fun save(suggestedName: String, mimeType: String, onSaved: suspend () -> Unit, write: suspend (FileOut) -> Unit): SaveResult {
-                val uri = runCatching { creating.ask(create, NewFile(suggestedName, mimeType)) }
+                val uri = runCatching { OwnPicker.whileSaving { creating.ask(create, NewFile(suggestedName, mimeType)) } }
                     .getOrElse { return it.asFailure() } ?: return SaveResult.CANCELLED
                 // From here on it is finished, also when the screen closes.
                 return withContext(Dispatchers.IO + NonCancellable) {

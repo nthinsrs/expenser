@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -128,6 +129,8 @@ fun MonthScreen(
     onOpenGoal: (String) -> Unit = {},
     onAddFavourite: (Favourite) -> Unit = {},
     onChangeFavourite: (Favourite) -> Unit = {},
+    onMoveFavourite: (Favourite) -> Unit = {},
+    onRemoveFavourite: (Favourite) -> Unit = {},
     onSearch: () -> Unit = {},
     /** All entries of the month on screen. */
     onOpenMonth: () -> Unit = {},
@@ -197,7 +200,7 @@ fun MonthScreen(
                 val pageMonth = FIRST_MONTH.plus(page)
                 MonthPage(
                     repository, pageMonth, pageMonth == current, padding.calculateBottomPadding(),
-                    onAddFavourite, onChangeFavourite, onOpenCategory, onOpenGoal, onOpenMonth, onTrends, onBudgets,
+                    onAddFavourite, onChangeFavourite, onMoveFavourite, onRemoveFavourite, onOpenCategory, onOpenGoal, onOpenMonth, onTrends, onBudgets,
                 )
             }
         }
@@ -253,7 +256,9 @@ private fun MonthDialog(shown: MonthKey, current: MonthKey, onDismiss: () -> Uni
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.next_year))
             }
         }
-        (1..12).chunked(3).forEach { row ->
+        // A phone on its side has room for three rows only, and nothing would show that there are more.
+        val isLow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+        (1..12).chunked(if (isLow) 4 else 3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { m ->
                     val month = MonthKey(year, m)
@@ -282,6 +287,8 @@ private fun MonthPage(
     bottomInset: Dp,
     onAddFavourite: (Favourite) -> Unit,
     onChangeFavourite: (Favourite) -> Unit,
+    onMoveFavourite: (Favourite) -> Unit,
+    onRemoveFavourite: (Favourite) -> Unit,
     onOpenCategory: (String) -> Unit,
     onOpenGoal: (String) -> Unit,
     onOpenEntries: () -> Unit,
@@ -291,7 +298,6 @@ private fun MonthPage(
     val categories by repository.categories.collectAsState(initial = emptyList())
     val entriesFlow = remember(month) { repository.entriesForMonth(month) }
     val entries by entriesFlow.collectAsState(initial = null)
-    val scope = rememberCoroutineScope()
     val day = LocalDay.current
     // What is carried over depends on which month it is now.
     val budgets by remember(month, MonthKey.of(day)) { repository.budgets(month) }.collectAsState(initial = null)
@@ -317,8 +323,8 @@ private fun MonthPage(
             item("favourites") {
                 FavouriteChips(
                     chips, categories, onAddFavourite, onChangeFavourite,
-                    onMoveToFront = { scope.launch { repository.putFavouriteFirst(it) } },
-                    onRemove = { scope.launch { repository.deleteFavourite(it.id) } },
+                    onMoveToFront = onMoveFavourite,
+                    onRemove = onRemoveFavourite,
                 )
             }
         }
@@ -450,8 +456,8 @@ fun AnimatedAmount(cents: Long, style: TextStyle) {
 }
 
 @Composable
-internal fun CategoryRow(row: CategoryTotal, note: String?, onClick: (() -> Unit)? = null) =
-    SpentRow({ CategoryBadge(row.category) }, row.category.displayName(), note, row.totalCents, row.budget, onClick)
+internal fun CategoryRow(row: CategoryTotal, note: String?, title: String = row.category.displayName(), onClick: (() -> Unit)? = null) =
+    SpentRow({ CategoryBadge(row.category) }, title, note, row.totalCents, row.budget, onClick)
 
 /** What was spent on something, with its budget when it has one. */
 @Composable

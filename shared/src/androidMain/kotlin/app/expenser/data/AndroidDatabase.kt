@@ -136,7 +136,7 @@ object AndroidData {
 
     private fun ready(helper: SQLiteOpenHelper, encrypted: Boolean) =
         DataState.Ready(
-            ExpenserRepository(ExpenserDatabase(AndroidSqliteDriver(helper)), hasRoom = { File(helper.writableDatabase.path!!).usableSpace > ROOM }),
+            ExpenserRepository(ExpenserDatabase(DatabaseDriver(helper)), hasRoom = { File(helper.writableDatabase.path!!).usableSpace > ROOM }),
             encrypted,
         )
 

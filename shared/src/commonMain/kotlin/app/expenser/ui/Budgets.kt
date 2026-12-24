@@ -14,7 +14,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -45,7 +44,6 @@ import app.expenser.resources.save
 import app.expenser.resources.set_budget
 import app.expenser.resources.usually_month
 import app.expenser.resources.without_budget
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** All monthly budgets in one place: the one for all spending, and one for each category. */
@@ -147,7 +145,7 @@ sealed interface BudgetOf {
 /** Sets, changes or removes one budget. [usualCents] is what such a month usually costs. */
 @Composable
 fun BudgetDialog(repository: ExpenserRepository, of: BudgetOf, usualCents: Long?, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     var before by remember { mutableStateOf<Long?>(null) }
     var text by remember { mutableStateOf("") }
     var carry by remember { mutableStateOf(false) }
@@ -163,7 +161,7 @@ fun BudgetDialog(repository: ExpenserRepository, of: BudgetOf, usualCents: Long?
     }
 
     // Saved first: closing ends this scope.
-    fun save(cents: Long?) = scope.launch {
+    fun save(cents: Long?) = store(onClose) {
         when (of) {
             BudgetOf.All -> repository.setOverallBudget(cents, carry)
             is BudgetOf.One -> repository.setBudget(of.category, cents, carry)

@@ -35,7 +35,7 @@ import org.jetbrains.compose.resources.stringResource
 /** What can still be spent per day and what the month will probably come to, as far as either is known. */
 @Composable
 fun ForecastPills(forecast: Forecast) {
-    val perDay = forecast.perDayCents
+    val perDay = forecast.perDayCents ?: 0L.takeIf { forecast.isAllPlanned }
     val total = forecast.totalCents
     if (perDay == null && total == null) return
     var explain by remember { mutableStateOf(false) }
@@ -43,7 +43,11 @@ fun ForecastPills(forecast: Forecast) {
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (perDay != null) {
-            StatPill(stringResource(Res.string.left_per_day), moneyCompact(perDay), Modifier.weight(1f), onClick = { explain = true })
+            StatPill(
+                stringResource(Res.string.left_per_day), moneyCompact(perDay), Modifier.weight(1f),
+                color = if (perDay == 0L) LocalStatusColors.current.warning else MaterialTheme.colorScheme.onSurface,
+                onClick = { explain = true },
+            )
         }
         if (total != null) {
             StatPill(

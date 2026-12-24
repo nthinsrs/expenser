@@ -5,9 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.FileNotFoundException
+import java.io.OutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * A folder or a file the user picked in the system's file picker. The app keeps the permission for exactly that
@@ -27,15 +30,32 @@ class DocumentTarget(private val context: Context, private val uri: Uri) : Backu
     override suspend fun names(): List<String> = withContext(Dispatchers.IO) { if (isFolder) children().map { it.first } else emptyList() }
 
     override suspend fun write(name: String, write: suspend (FileOut) -> Unit) = withContext(Dispatchers.IO) {
+        if (!isFolder) return@withContext replace(write)
         val type = if (name.endsWith(".zip")) "application/zip" else "application/octet-stream"
-        val file = if (isFolder) DocumentsContract.createDocument(resolver, self, type, name) ?: throw FileNotFoundException() else self
+        val file = DocumentsContract.createDocument(resolver, self, type, name) ?: throw FileNotFoundException()
         try {
-            (resolver.openOutputStream(file, "wt") ?: throw FileNotFoundException()).use { write(it) }
+            empty(file).use { write(it) }
         } catch (e: Throwable) {
-            if (isFolder) runCatching { DocumentsContract.deleteDocument(resolver, file) }
+            runCatching { DocumentsContract.deleteDocument(resolver, file) }
             throw e
         }
     }
+
+    /** Opening the file empties it, and it can be the only backup there is. So the new one is finished before that. */
+    private suspend fun replace(write: suspend (FileOut) -> Unit) {
+        val key = AndroidData.fileKey(context)
+        val part = File.createTempFile("automatic", ".part", context.filesDir)
+        try {
+            part.outputStream().let { if (key != null) Sealed.writer(it, key) else it }.use { write(it) }
+            withContext(NonCancellable) {
+                part.inputStream().let { if (key != null) Sealed.reader(it) { _, _ -> key } else it }.use { done -> empty(self).use { done.copyTo(it) } }
+            }
+        } finally {
+            part.delete()
+        }
+    }
+
+    private fun empty(file: Uri): OutputStream = resolver.openOutputStream(file, "wt") ?: throw FileNotFoundException()
 
     override suspend fun read(name: String): ReadableFile? = withContext(Dispatchers.IO) {
         find(name)?.let { file -> ReadableFile { resolver.openInputStream(file) ?: throw FileNotFoundException() } }

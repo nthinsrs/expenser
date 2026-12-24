@@ -99,6 +99,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,6 +130,7 @@ import app.expenser.resources.cancel
 import app.expenser.resources.close
 import app.expenser.resources.expense
 import app.expenser.resources.income_kind
+import app.expenser.resources.new_category
 import app.expenser.resources.receipt
 import app.expenser.resources.recurring_entry
 import app.expenser.resources.save
@@ -222,13 +224,17 @@ fun FormScreen(
     actions: @Composable RowScope.() -> Unit = {},
     saveLabel: String = stringResource(Res.string.save),
     aboveSave: (@Composable ColumnScope.(beside: Boolean) -> Unit)? = null,
+    /** Takes the place of [onClose] while there is something to lose. */
+    onUnsaved: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Before the fields: what is open in them closes first.
+    PlatformBackHandler(enabled = onUnsaved != null) { onUnsaved?.invoke() }
     Scaffold(
         Modifier.screenName(title),
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = screenInsets,
-        topBar = { BackTopBar(title, onClose, subtitle, isForm = true, actions = actions) },
+        topBar = { BackTopBar(title, onUnsaved ?: onClose, subtitle, isForm = true, actions = actions) },
     ) { padding ->
         val form by rememberUpdatedState(content)
         // Moves to the other layout with everything in it when the phone is turned, also a photo on its way.
@@ -312,6 +318,41 @@ class Saver internal constructor(private val scope: CoroutineScope, internal val
 fun rememberSaver(showsProgress: Boolean = false): Saver {
     val scope = rememberCoroutineScope()
     return remember { Saver(scope, showsProgress) }
+}
+
+/** Whether what a form holds, [values], has changed since it was [loaded]. */
+@Composable
+fun rememberIsChanged(loaded: Boolean, vararg values: Any?): Boolean {
+    var before by rememberOnScreen("before") { mutableStateOf<List<Any?>?>(null) }
+    val now = values.asList()
+    LaunchedEffect(loaded) { if (loaded && before == null) before = now }
+    return before != null && before != now
+}
+
+/** Shows a message at the bottom, whatever screen is open by then. */
+val LocalMessage = staticCompositionLocalOf<(StringResource) -> Unit> { {} }
+
+/** Starts what stores something outside a form. When that fails, on a full phone, a message says so and the app goes on. */
+class Storing internal constructor(private val scope: CoroutineScope, private val say: (StringResource) -> Unit) {
+    operator fun invoke(onFailed: () -> Unit = {}, block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onFailed()
+                say(Res.string.save_failed)
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberStoring(): Storing {
+    val scope = rememberCoroutineScope()
+    val say = LocalMessage.current
+    return remember(say) { Storing(scope, say) }
 }
 
 private const val STEP_DOUBLE_TAP_MS = 400L
@@ -715,9 +756,17 @@ fun KindChoice(selected: Kind, onSelect: (Kind) -> Unit) =
 
 /** Top-level categories in a menu, after [noneLabel] for no choice. */
 @Composable
-fun CategoryMenu(open: Boolean, onDismiss: () -> Unit, noneLabel: String, categories: List<Category>, onSelect: (String?) -> Unit) {
+fun CategoryMenu(
+    open: Boolean,
+    onDismiss: () -> Unit,
+    noneLabel: String,
+    categories: List<Category>,
+    onNew: (() -> Unit)? = null,
+    onSelect: (String?) -> Unit,
+) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
         MenuItem(noneLabel) { onDismiss(); onSelect(null) }
+        if (onNew != null) MenuItem(stringResource(Res.string.new_category), { Icon(Icons.Rounded.Add, null) }) { onDismiss(); onNew() }
         categories.forEach { c -> MenuItem(c.displayName(), { CategoryBadge(c, size = 28.dp) }) { onDismiss(); onSelect(c.id) } }
     }
 }

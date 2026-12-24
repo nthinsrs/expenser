@@ -376,6 +376,13 @@ class StatementTest {
         assertEquals(listOf(Doubt.ALREADY_HERE, null), StatementPlan.lines(listOf(bank(9, 1_699, "NETFLIX.COM"), bank(1, 1_699, "NETFLIX.COM")), listOf(netflix), emptySet()).map { it.doubt })
     }
 
+    @Test fun anImportedEntryThatRepeatsIsStillOneFromAFile() {
+        val first = StatementPlan.lines(listOf(bank(1, 2_000, "SWIMMING")), emptyList(), emptySet()).single().let { StatementPlan.entry(it, it.name, Seed.idFor("other")) }
+        val next = (listOf(8, 15, 22)).map { bank(it, 2_000, "SWIMMING") }
+        val known = setOf(first.id, Uuid5.forOccurrence("rule", first.date.toString()))
+        assertEquals(listOf(null, null, null), StatementPlan.lines(next, listOf(first.copy(recurringId = "rule")), known).map { it.doubt })
+    }
+
     @Test fun theSamePeriodInAnotherKindOfFile() {
         val csv = listOf(bank(1, 4_567, "METRO"), bank(10, 1_200, "IGA"), bank(12, 900, "SUBWAY"))
         val entries = StatementPlan.lines(csv, emptyList(), emptySet()).map { StatementPlan.entry(it, it.name, Seed.idFor("groceries")) }

@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +58,7 @@ import app.expenser.resources.budget_value
 import app.expenser.resources.categories
 import app.expenser.resources.category_delete_body
 import app.expenser.resources.category_delete_title
+import app.expenser.resources.category_in_use
 import app.expenser.resources.colour
 import app.expenser.resources.colour_number
 import app.expenser.resources.delete
@@ -69,7 +69,6 @@ import app.expenser.resources.new_category
 import app.expenser.resources.none_top_level
 import app.expenser.resources.parent_category
 import app.expenser.resources.sub_count
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -79,7 +78,7 @@ fun CategoriesScreen(
     onBack: () -> Unit,
     onEdit: (categoryId: String?, kind: Kind, parentId: String?) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val all by repository.categories.collectAsState(initial = emptyList())
     var kind by rememberSaveable { mutableStateOf(Kind.EXPENSE) }
     val ofKind = all.filter { it.kind == kind }
@@ -88,7 +87,7 @@ fun CategoriesScreen(
     val archivedTops = tops.filter { it.archived }
 
     val list = rememberLazyListState()
-    val reorder: (List<String>) -> Unit = { scope.launch { repository.reorderCategories(it) } }
+    val reorder: (List<String>) -> Unit = { store { repository.reorderCategories(it) } }
 
     ListScreen(
         stringResource(Res.string.categories), onBack,
@@ -175,8 +174,11 @@ fun CategoryEditScreen(
     kind: Kind,
     presetParentId: String?,
     onDone: () -> Unit,
+    onUnsaved: () -> Unit = onDone,
+    /** Gets the id of the category. */
+    onSaved: (String) -> Unit = { onDone() },
 ) {
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val all by repository.categories.collectAsState(initial = emptyList())
     val existing = all.firstOrNull { it.id == categoryId }
     var loaded by rememberOnScreen("loaded") { mutableStateOf(categoryId == null) }
@@ -211,9 +213,8 @@ fun CategoryEditScreen(
     val budgetCents = budget.takeIf { hasBudget }?.let { Money.parseCents(it) }?.takeIf { it > 0 }
     val budgetValid = !hasBudget || budget.isBlank() || Money.parseCents(budget) != null
     // One that has entries can only be archived. The last one stays, so that there is always a category to choose.
-    val canDelete by produceState(false, existing?.id, all) {
-        value = existing != null && all.any { it.kind == kind && it.parentId == null && !it.archived && it.id != existing.id } && !repository.isCategoryUsed(existing.id)
-    }
+    val isUsed by produceState<Boolean?>(null, existing?.id, all) { value = existing?.let { repository.isCategoryUsed(it.id) } }
+    val canDelete = isUsed == false && all.any { it.kind == kind && it.parentId == null && !it.archived && it.id != categoryId }
     var confirmDelete by remember { mutableStateOf(false) }
     val canSave = loaded && name.isNotBlank() && budgetValid
 
@@ -234,7 +235,7 @@ fun CategoryEditScreen(
             carryFrom = Budgets.carryStart(existing?.carryFrom, carry && budgetCents != null, today()),
         )
         repository.saveCategory(c)
-        onDone()
+        onSaved(c.id)
     }
 
     FormScreen(
@@ -243,6 +244,7 @@ fun CategoryEditScreen(
         canSave = canSave,
         saver = saver,
         onSave = ::save,
+        onUnsaved = onUnsaved.takeIf { rememberIsChanged(loaded, name, parentId, colour, icon, budget, carry, archived) && !saver.busy },
         actions = {
             if (canDelete) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
         },
@@ -291,6 +293,7 @@ fun CategoryEditScreen(
 
         if (existing != null) {
             SwitchRow(stringResource(Res.string.archive), archived, subtitle = stringResource(Res.string.archive_hint)) { archived = it }
+            if (isUsed == true) Note(stringResource(Res.string.category_in_use))
         }
     }
 
@@ -300,7 +303,7 @@ fun CategoryEditScreen(
             onDismiss = { confirmDelete = false }, danger = true,
         ) {
             confirmDelete = false
-            scope.launch { repository.deleteCategory(existing.id); onDone() }
+            store { repository.deleteCategory(existing.id); onDone() }
         }
     }
 }
@@ -321,7 +324,7 @@ private fun ParentChooser(choices: List<Category>, selectedId: String?, onSelect
                 Text(selected?.displayName() ?: stringResource(Res.string.none_top_level), modifier = Modifier.weight(1f))
                 Icon(Icons.Rounded.KeyboardArrowDown, null)
             }
-            CategoryMenu(open, { open = false }, stringResource(Res.string.none_top_level), choices, onSelect)
+            CategoryMenu(open, { open = false }, stringResource(Res.string.none_top_level), choices, onSelect = onSelect)
         }
     }
 }

@@ -40,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,7 +97,6 @@ import app.expenser.resources.what_changed
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -140,10 +138,10 @@ fun TrendsScreen(
         value = withContext(Dispatchers.Default) { Insights.of(list, rules, categories, today, hidden) }
     }
 
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val snackbar = remember { SnackbarHostState() }
 
-    fun hide(insight: Insight.Regular) = scope.launch {
+    fun hide(insight: Insight.Regular) = store {
         repository.setNotRegular(insight.key, true)
         snackbar.currentSnackbarData?.dismiss()
         val answer = snackbar.showSnackbar(getString(Res.string.insight_hidden), getString(Res.string.undo), duration = SnackbarDuration.Long)

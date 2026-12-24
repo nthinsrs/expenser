@@ -24,20 +24,17 @@ import app.expenser.data.AndroidData
 import app.expenser.data.AndroidUpdates
 import app.expenser.data.AppInFront
 import app.expenser.data.ExpenserRepository
-import app.expenser.data.NewReceipt
 import app.expenser.data.ReadableFile
 import app.expenser.domain.ImportProblem
 import app.expenser.domain.Kind
 import app.expenser.ui.App
-import app.expenser.ui.CAMERA_FOLDER
 import app.expenser.ui.DataGate
 import app.expenser.ui.DataState
 import app.expenser.ui.Navigator
-import app.expenser.ui.isTakingPhoto
+import app.expenser.ui.UnfinishedPhotos
 import app.expenser.ui.readImport
 import app.expenser.ui.resume
 import app.expenser.ui.unfinished
-import java.io.File
 import java.io.FileNotFoundException
 import java.io.InputStream
 import kotlinx.coroutines.Job
@@ -53,33 +50,25 @@ import kotlinx.coroutines.launch
 class OpenScreens(app: Application, state: SavedStateHandle) : AndroidViewModel(app) {
     val navigator = Navigator()
 
-    /** New photos of that entry. They are too large for the state that Android keeps. */
-    private val photos = File(app.cacheDir, "unfinished")
-
     init {
-        state.get<Bundle>(UNFINISHED)?.getString(UNFINISHED)?.let { text ->
-            navigator.resume(text) { id -> File(photos, id).takeIf { it.isFile }?.readBytes() }
+        state.get<Bundle>(UNFINISHED)?.let { kept ->
+            kept.getString(PHOTO_KEY)?.let { UnfinishedPhotos.key = it }
+            navigator.resume(kept.getString(UNFINISHED).orEmpty()) { UnfinishedPhotos.read(app, it) }
         }
-        photos.deleteRecursively()
-        if (!navigator.isTakingPhoto) File(app.cacheDir, CAMERA_FOLDER).deleteRecursively()
+        UnfinishedPhotos.keepOnly(app, navigator.unfinished())
         state.setSavedStateProvider(UNFINISHED) {
             val open = navigator.unfinished()
-            // On a full phone only the photos are missing later.
-            runCatching { keep(open.photos) }
-            Bundle().apply { putString(UNFINISHED, open.text) }
+            UnfinishedPhotos.keepOnly(app, open)
+            Bundle().apply {
+                putString(UNFINISHED, open.text)
+                putString(PHOTO_KEY, UnfinishedPhotos.key)
+            }
         }
-    }
-
-    private fun keep(new: List<NewReceipt>) {
-        val ids = new.map { it.id }
-        photos.listFiles().orEmpty().forEach { if (it.name !in ids) it.delete() }
-        if (new.isEmpty()) return
-        photos.mkdirs()
-        new.forEach { photo -> File(photos, photo.id).let { if (!it.exists()) it.writeBytes(photo.data) } }
     }
 
     private companion object {
         const val UNFINISHED = "unfinished"
+        const val PHOTO_KEY = "photo_key"
     }
 }
 
@@ -89,10 +78,17 @@ class MainActivity : FragmentActivity() {
     private val screens by viewModels<OpenScreens>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Extras count as saved state when there is none, and any app can send some.
+        intent.replaceExtras(null as Bundle?)
         installSplashScreen()
         enableEdgeToEdge()
         useOwnLanguage()
         super.onCreate(savedInstanceState)
+        // Opened from the launcher while the camera or a file picker lies over the app, which was started from the widget: go back there.
+        if (savedInstanceState == null && !isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish()
+            return
+        }
         // A recreated activity gets its first intent again, which has been dealt with already.
         if (savedInstanceState == null) open(intent)
         ReminderReceiver.schedule(this)
@@ -142,8 +138,11 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         AppInFront.set(true)
-        // Said once in a notification, which is not needed any more.
-        getSystemService(NotificationManager::class.java).cancel(ReminderReceiver.UPDATED, 1)
+        // Notifications that are not needed any more.
+        getSystemService(NotificationManager::class.java).run {
+            cancel(ReminderReceiver.UPDATED, 1)
+            cancel(ReminderReceiver.MISSING, 1)
+        }
     }
 
     override fun onPause() {

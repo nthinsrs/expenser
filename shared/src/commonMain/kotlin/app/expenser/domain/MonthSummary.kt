@@ -122,6 +122,22 @@ object MonthAggregator {
         }.sortedWith(compareByDescending<CategoryTotal> { it.totalCents }.thenBy { it.category.sortOrder })
     }
 
+    /**
+     * What each sub-category comes to, for [entries] that all roll up into [rootId], largest first. The entries that are in none
+     * of them stand under the top-level category itself. Empty when everything is in one place.
+     */
+    fun partsOf(rootId: String, categories: List<Category>, entries: List<Entry>): List<CategoryTotal> {
+        val byId = categories.associateBy { it.id }
+        val root = byId[rootId] ?: return emptyList()
+        val total = entries.sumOf { it.amountCents }
+        val groups = entries.groupBy { it.categoryId }
+        if (groups.size < 2) return emptyList()
+        return groups.map { (id, list) ->
+            val cents = list.sumOf { it.amountCents }
+            CategoryTotal(byId[id] ?: root, cents, Money.percent(cents, total), list.size, budget = null)
+        }.sortedWith(compareByDescending<CategoryTotal> { it.totalCents }.thenBy { it.category.sortOrder })
+    }
+
     /** Entries of one top-level category (and its sub-categories) in a month, newest first. */
     fun entriesForRoot(rootId: String, categories: List<Category>, entries: List<Entry>): List<Entry> {
         val byId = categories.associateBy { it.id }

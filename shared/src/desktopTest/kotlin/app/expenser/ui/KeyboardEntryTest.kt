@@ -12,13 +12,17 @@ import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
+import app.expenser.domain.RecurrenceRule
+import app.expenser.domain.Recurring
 import app.expenser.domain.Seed
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.LocalDate
 import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
 
 @OptIn(InternalComposeUiApi::class)
 class KeyboardEntryTest {
@@ -28,12 +32,13 @@ class KeyboardEntryTest {
     ).also { runBlocking { it.seedIfNeeded() } }
 
     /** Opens the form, types [text] and saves with Enter. */
-    private fun fillIn(entryId: String?, favourite: Favourite? = null, text: String = "") {
+    private fun fillIn(entryId: String?, favourite: Favourite? = null, text: String = ""): SavedEntry {
         val keys = mutableListOf<(KeyEvent) -> Boolean>()
         var done = false
+        var saved: SavedEntry? = null
         val scene = ImageComposeScene(480, 900) {
             ExpenserTheme {
-                EntryScreen(repository, entryId, groceries, onDone = { done = true }, favourite = favourite, keyHandlers = keys)
+                EntryScreen(repository, entryId, groceries, onDone = { done = true }, favourite = favourite, onSaved = { saved = it }, keyHandlers = keys)
             }
         }
         try {
@@ -66,6 +71,31 @@ class KeyboardEntryTest {
             scene.close()
         }
         assertEquals(true, done, "the form was saved")
+        return checkNotNull(saved)
+    }
+
+    @Test fun aNewPriceIsOfferedForWhatGoesOn() {
+        val today = today()
+        fun save(rule: Recurring) = runBlocking { repository.saveRecurring(rule, today) }
+        val rule = Recurring(
+            "11111111-2222-4333-8444-555555555555", 1799, Kind.EXPENSE, groceries, "Music", RecurrenceRule(RecurrenceRule.Frequency.WEEKLY),
+            today.minus(7, DateTimeUnit.DAY),
+        )
+        save(rule)
+        val (last, first) = runBlocking { repository.allEntriesOnce() }.sortedByDescending { it.date }
+        assertEquals(null, fillIn(last.id).rule, "nothing changed")
+        assertEquals(null, fillIn(first.id, text = "18,99").rule, "a later one has the old price")
+        val saved = fillIn(last.id, text = "18,99")
+        assertEquals(1799L to 1899L, saved.rule?.amountCents to saved.cents)
+        save(rule.copy(amountCents = 1899))
+        assertEquals(null, fillIn(last.id, text = "18,99").rule)
+        save(rule.copy(paused = true))
+        assertEquals(null, fillIn(last.id, text = "20").rule, "it does not go on")
+
+        val coffee = Favourite("f", Kind.EXPENSE, groceries, 250, "Coffee")
+        assertEquals(null, fillIn(null, coffee).favourite)
+        assertEquals(coffee, fillIn(null, coffee, text = "2,75").favourite)
+        assertEquals(null, fillIn(null, coffee.copy(amountCents = null), text = "2,75").favourite)
     }
 
     @Test fun anExpenseCanBeTypedAndSavedWithEnter() {

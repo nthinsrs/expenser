@@ -66,6 +66,8 @@ import app.expenser.resources.all_spending
 import app.expenser.resources.budget_alert_near
 import app.expenser.resources.budget_alert_over
 import app.expenser.resources.budget_alert_over_private
+import app.expenser.resources.change_favourite
+import app.expenser.resources.change_next_ones
 import app.expenser.resources.changes_not_saved
 import app.expenser.resources.due_tomorrow
 import app.expenser.resources.entries_changed
@@ -73,11 +75,14 @@ import app.expenser.resources.entries_deleted
 import app.expenser.resources.entries_imported
 import app.expenser.resources.entry_added
 import app.expenser.resources.entry_not_saved
+import app.expenser.resources.favourite_removed
+import app.expenser.resources.favourite_stays
 import app.expenser.resources.import_nothing
 import app.expenser.resources.keep_editing
 import app.expenser.resources.missing_since
 import app.expenser.resources.missing_since_hint
 import app.expenser.resources.months
+import app.expenser.resources.next_ones_stay
 import app.expenser.resources.undo
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -140,7 +145,20 @@ private val Screen.isForm: Boolean
     get() = this is Screen.Edit || this is Screen.RecurringEdit || this is Screen.CategoryEdit || this is Screen.GoalEdit || this is Screen.Import || this == Screen.Ask
 
 /** A screen that was opened. Its [id] keeps what was scrolled there while other screens cover it, and [kept] what was typed and chosen. */
-class Place(val id: Int, val screen: Screen, internal val kept: HashMap<String, Any> = HashMap())
+class Place(val id: Int, val screen: Screen, internal val kept: HashMap<String, Any> = HashMap()) {
+    /** A category that was made for this screen on the one over it, until it was taken. */
+    internal var newCategoryId by mutableStateOf<String?>(null)
+}
+
+/** Takes the category that was made for this form, on a screen that it opened. */
+@Composable
+internal fun OnNewCategory(onTake: (String) -> Unit) {
+    val place = LocalPlace.current ?: return
+    LaunchedEffect(place.newCategoryId) {
+        onTake(place.newCategoryId ?: return@LaunchedEffect)
+        place.newCategoryId = null
+    }
+}
 
 private val LocalPlace = staticCompositionLocalOf<Place?> { null }
 
@@ -161,6 +179,9 @@ class Navigator {
         private set
     var month by mutableStateOf(MonthKey.of(today()))
     private var currentMonth = month
+
+    /** Null while the current month is on screen. */
+    internal val chosenMonth: MonthKey? get() = month.takeIf { it != currentMonth }
 
     /** Null until it is known whether the app starts locked. */
     internal var locked by mutableStateOf<Boolean?>(null)
@@ -220,13 +241,13 @@ class Navigator {
         stack.filter { it.screen is Screen.Setup }.forEach { stack.remove(it); onClosed(it) }
     }
 
-    /** Why a file that another app shared cannot be used, until it was said. */
-    var refused by mutableStateOf<ImportProblem?>(null)
+    /** What went wrong outside the app, until it was said. */
+    internal var notice by mutableStateOf<StringResource?>(null)
 
     /** Shows what is in a file that another app shared. */
     fun receive(result: ImportResult) = when (result) {
         is ImportReady -> if (current is Screen.Import) replace(Screen.Import(result.file)) else push(Screen.Import(result.file))
-        is ImportProblem -> refused = result
+        is ImportProblem -> notice = result.message
     }
 
     /** Opens the form for a new entry, unless one is open already and may have been filled in. */
@@ -385,14 +406,41 @@ private fun AppContent(
         scope.launch { offer(getString(message), Res.string.keep_editing) { navigator.reopen(form) } }
     }
 
-    fun showBudgets(crossed: List<Reminder.Budget>) {
-        if (crossed.isEmpty()) return
-        scope.launch {
-            // Shown here, so tomorrow's notification does not have to repeat it.
-            repository.markReminded(crossed)
-            snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(crossed.map { budgetText(it, language, nameOf) }.joinToString("\n"), duration = SnackbarDuration.Long)
+    // The screens can be gone by the time that something fails.
+    val say: (StringResource) -> Unit = remember {
+        { text ->
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(getString(text), duration = SnackbarDuration.Long)
+            }
         }
+    }
+    val store = remember { Storing(scope, say) }
+
+    /** The budgets that an entry crossed, and whether an amount that goes on should change with it. */
+    fun afterSaving(saved: SavedEntry) = store {
+        // Shown here, so tomorrow's notification does not have to repeat it.
+        if (saved.budgets.isNotEmpty()) repository.markReminded(saved.budgets)
+        val lines = saved.budgets.map { budgetText(it, language, nameOf) }
+        val rule = saved.rule
+        val favourite = saved.favourite
+        if (rule != null) {
+            offer((lines + getString(Res.string.next_ones_stay, Money.format(rule.amountCents, language))).joinToString("\n"), Res.string.change_next_ones) {
+                repository.recurringById(rule.id)?.let { repository.saveRecurring(it.copy(amountCents = saved.cents), today()) }
+            }
+        } else if (favourite?.amountCents != null) {
+            offer((lines + getString(Res.string.favourite_stays, Money.format(favourite.amountCents, language))).joinToString("\n"), Res.string.change_favourite) {
+                repository.saveFavourite(favourite.copy(amountCents = saved.cents))
+            }
+        } else if (lines.isNotEmpty()) {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(lines.joinToString("\n"), duration = SnackbarDuration.Long)
+        }
+    }
+
+    fun removeFavourite(f: Favourite) = store {
+        repository.deleteFavourite(f.id)
+        offerUndo(getString(Res.string.favourite_removed)) { repository.saveFavourite(f) }
     }
 
     var lastAdded by remember { mutableStateOf(0L) }
@@ -403,7 +451,7 @@ private fun AppContent(
         val time = sinceBootMs()
         if (time - lastAdded < DOUBLE_TAP_MS) return
         lastAdded = time
-        scope.launch {
+        store {
             val entry = Entry(ExpenserRepository.newId(), cents, f.kind, f.categoryId, f.description, today())
             val crossed = repository.budgetsCrossedBy { repository.saveEntry(entry) }
             if (crossed.isNotEmpty()) repository.markReminded(crossed)
@@ -413,18 +461,18 @@ private fun AppContent(
         }
     }
 
-    LaunchedEffect(navigator.refused) {
-        val problem = navigator.refused ?: return@LaunchedEffect
+    LaunchedEffect(navigator.notice) {
+        val text = navigator.notice ?: return@LaunchedEffect
         snackbar.currentSnackbarData?.dismiss()
-        snackbar.showSnackbar(getString(problem.message), duration = SnackbarDuration.Long)
-        navigator.refused = null
+        snackbar.showSnackbar(getString(text), duration = SnackbarDuration.Long)
+        navigator.notice = null
     }
 
     SideEffect {
         navigator.onClosed = {
             states.removeState(it.id)
             // Going back from the first step is a way to say no, too.
-            if (it.screen == Screen.Setup(SetupStep.entries.first())) scope.launch { repository.putSetting(ExpenserRepository.SETUP_KEY, "1") }
+            if (it.screen == Screen.Setup(SetupStep.entries.first())) store { repository.putSetting(ExpenserRepository.SETUP_KEY, "1") }
         }
     }
 
@@ -439,7 +487,7 @@ private fun AppContent(
             label = "screens",
         ) { place ->
             val back: () -> Unit = { navigator.back() }
-            CompositionLocalProvider(LocalPlace provides place) { states.SaveableStateProvider(place.id) { when (val screen = place.screen) {
+            CompositionLocalProvider(LocalPlace provides place, LocalMessage provides say) { states.SaveableStateProvider(place.id) { when (val screen = place.screen) {
                 Screen.Month -> MonthScreen(
                     repository = repository,
                     month = navigator.month,
@@ -449,6 +497,8 @@ private fun AppContent(
                     onOpenGoal = { navigator.push(Screen.GoalDetail(it)) },
                     onAddFavourite = ::addFavourite,
                     onChangeFavourite = { navigator.push(Screen.Edit(favourite = it)) },
+                    onMoveFavourite = { store { repository.putFavouriteFirst(it) } },
+                    onRemoveFavourite = ::removeFavourite,
                     onSearch = { navigator.push(Screen.AllEntries()) },
                     onOpenMonth = { navigator.push(Screen.AllEntries(navigator.month)) },
                     onTrends = { navigator.push(Screen.Trends) },
@@ -457,7 +507,7 @@ private fun AppContent(
                     onBackups = { navigator.push(Screen.Settings(atData = true)) },
                     updates = updates,
                     advice = advice,
-                    onDismissAdvice = { scope.launch { repository.putSetting(ExpenserRepository.BACKUP_ADVICE_KEY, day.toString()) } },
+                    onDismissAdvice = { store { repository.putSetting(ExpenserRepository.BACKUP_ADVICE_KEY, day.toString()) } },
                 )
                 is Screen.Edit -> EntryScreen(
                     repository, screen.entryId, screen.presetCategoryId,
@@ -468,9 +518,10 @@ private fun AppContent(
                     presetDate = screen.date,
                     onUnsaved = { leaveUnsaved(place, if (screen.entryId == null) Res.string.entry_not_saved else Res.string.changes_not_saved) },
                     onDuplicate = { navigator.replace(Screen.Edit(copyOfId = it)) },
-                    onDeleted = { scope.launch { offerUndoOfDelete(listOf(it)) } },
+                    onDeleted = { store { offerUndoOfDelete(listOf(it)) } },
                     onOpenRecurring = { navigator.push(Screen.RecurringEdit(it)) },
-                    onBudgetsCrossed = ::showBudgets,
+                    onNewCategory = { kind, parent -> navigator.push(Screen.CategoryEdit(null, kind, parent)) },
+                    onSaved = ::afterSaving,
                     keyHandlers = navigator.keys,
                 )
                 Screen.Trends -> TrendsScreen(
@@ -511,20 +562,29 @@ private fun AppContent(
                 Screen.Categories -> CategoriesScreen(repository, onBack = back) { id, kind, parent ->
                     navigator.push(Screen.CategoryEdit(id, kind, parent))
                 }
-                is Screen.CategoryEdit -> CategoryEditScreen(repository, screen.categoryId, screen.kind, screen.parentId, onDone = back)
+                is Screen.CategoryEdit -> CategoryEditScreen(
+                    repository, screen.categoryId, screen.kind, screen.parentId, onDone = back,
+                    onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
+                ) { id ->
+                    navigator.back()
+                    navigator.place.newCategoryId = id
+                }
                 Screen.RecurringList -> RecurringListScreen(repository, onBack = back) { navigator.push(Screen.RecurringEdit(it)) }
-                is Screen.RecurringEdit -> RecurringEditScreen(repository, screen.recurringId, onDone = back, suggestion = screen.suggestion)
+                is Screen.RecurringEdit -> RecurringEditScreen(
+                    repository, screen.recurringId, onDone = back, suggestion = screen.suggestion,
+                    onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
+                ) { kind, parent -> navigator.push(Screen.CategoryEdit(null, kind, parent)) }
                 is Screen.Entries -> EntriesScreen(repository, screen.title, screen.ids, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
                 is Screen.AllEntries -> AllEntriesScreen(
                     repository, screen.month, onBack = back,
                     onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
                     onChange = { before, after ->
-                        scope.launch {
+                        store {
                             repository.changeEntries(after)
                             offerUndo(getPluralString(Res.plurals.entries_changed, after.size, after.size.toString())) { repository.changeEntries(before) }
                         }
                     },
-                    onDelete = { ids -> scope.launch { offerUndoOfDelete(repository.deleteEntries(ids)) } },
+                    onDelete = { ids -> store { offerUndoOfDelete(repository.deleteEntries(ids)) } },
                 )
                 Screen.Tags -> TagsScreen(repository, onBack = back) { navigator.push(Screen.TagDetail(it)) }
                 is Screen.TagDetail -> TagScreen(
@@ -535,7 +595,9 @@ private fun AppContent(
                 Screen.Goals -> GoalsScreen(repository, onBack = back, onAdd = { navigator.push(Screen.GoalEdit(null)) }) { navigator.push(Screen.GoalDetail(it)) }
                 is Screen.GoalDetail -> GoalScreen(repository, screen.goalId, onBack = back) { navigator.push(Screen.GoalEdit(screen.goalId)) }
                 // A deleted goal has no page of its own to go back to.
-                is Screen.GoalEdit -> GoalEditScreen(repository, screen.goalId, onDone = back) { navigator.back(); navigator.back() }
+                is Screen.GoalEdit -> GoalEditScreen(
+                    repository, screen.goalId, onDone = back, onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
+                ) { navigator.back(); navigator.back() }
                 is Screen.Setup -> SetupScreen(
                     repository, screen.step,
                     onStep = { navigator.push(Screen.Setup(it)) },
@@ -544,7 +606,11 @@ private fun AppContent(
                     onImport = { navigator.push(Screen.Import(it)) },
                     onBudgets = { navigator.push(Screen.Budgets) },
                 )
-                is Screen.Import -> ImportScreen(repository, screen.file, onDone = back) { count ->
+                is Screen.Import -> ImportScreen(
+                    repository, screen.file, onDone = back,
+                    onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
+                    onNewCategory = { navigator.push(Screen.CategoryEdit(null, it, null)) },
+                ) { count ->
                     scope.launch {
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(

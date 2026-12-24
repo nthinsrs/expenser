@@ -32,6 +32,16 @@ class MonthSummaryTest {
         assertEquals(listOf("t", "g", "h"), s.expenseRows.map { it.category.id }) // sorted by total, budgeted empty last
     }
 
+    @Test fun aCategoryShowsWhatItsPartsCost() {
+        fun parts(vararg entries: Entry) = MonthAggregator.partsOf("t", cats, entries.toList()).map { Triple(it.category.id, it.totalCents, it.percentOfMonth) }
+        assertEquals(
+            listOf(Triple("f", 6_000L, 60), Triple("p", 2_500L, 25), Triple("t", 1_500L, 15)),
+            parts(e(4_000, fuel), e(1_500, transport), e(2_500, parking), e(2_000, fuel)),
+        )
+        assertEquals(emptyList(), parts(e(4_000, fuel), e(2_000, fuel)), "the total says the same")
+        assertEquals(emptyList(), parts())
+    }
+
     @Test fun budgetedCategoryShownEvenWhenEmpty() {
         val s = MonthAggregator.summarize(cats, listOf(e(2_000, groceries)), Budgets.of(MonthKey(2026, 12), cats, null))
         val h = s.expenseRows.first { it.category.id == "h" }

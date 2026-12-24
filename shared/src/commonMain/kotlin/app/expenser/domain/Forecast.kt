@@ -32,6 +32,9 @@ data class Forecast(
             return if (perDay <= 0) null else if (perDay >= 1000) perDay / 100 * 100 else perDay
         }
 
+    /** Something is left so far, but what is still planned takes all of it. */
+    val isAllPlanned: Boolean get() = perDayCents == null && availableCents != null && spentCents < availableCents
+
     companion object {
         /** Earlier months that the everyday spending is taken from. */
         const val MONTHS_BACK = 3
@@ -46,16 +49,18 @@ data class Forecast(
             recurring: List<Recurring>,
             /** With what was carried over from earlier months. */
             overallBudgetCents: Long?,
+            /** The ids of recurring entries to come that will not be added. */
+            skipped: Set<String> = emptySet(),
         ): Forecast {
             val month = MonthKey.of(today)
             val lastDay = month.lastDay
             val current = entries.filter { it.date in month.firstDay..lastDay }
             val known = current.mapTo(HashSet()) { it.id }
             // The entry that a recurring one was made from has an id of its own.
-            val taken = current.mapNotNullTo(HashSet()) { e -> e.recurringId?.let { it to e.date } }
-            val coming = recurring.flatMap { Recurrence.dueEntries(it, lastDay) }
-                .filter { it.date > today && it.id !in known && (it.recurringId to it.date) !in taken } +
-                current.filter { it.date > today }
+            fun isHere(r: Recurring) = current.any { it.recurringId == r.id && it.date == r.startDate }
+            val coming = recurring.flatMap { r ->
+                Recurrence.dueEntries(r, lastDay).filter { it.date > today && it.id !in known && it.id !in skipped && !(it.date == r.startDate && isHere(r)) }
+            } + current.filter { it.date > today }
             val spent = current.filter { it.kind == Kind.EXPENSE && it.date <= today }.sumOf { it.amountCents }
 
             // One-off purchases already planned for later are part of the usual spending, not on top of it.

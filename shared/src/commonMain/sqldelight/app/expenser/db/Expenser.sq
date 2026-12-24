@@ -131,7 +131,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 isCategoryUsed:
 SELECT EXISTS (SELECT 1 FROM entry WHERE category_id = :id AND deleted = 0)
     OR EXISTS (SELECT 1 FROM recurring WHERE category_id = :id AND deleted = 0)
-    OR EXISTS (SELECT 1 FROM favourite WHERE category_id = :id AND deleted = 0)
+    -- Favourites of an archived category are not shown anywhere.
+    OR EXISTS (SELECT 1 FROM favourite JOIN category ON category.id = category_id WHERE category_id = :id AND favourite.deleted = 0 AND archived = 0)
     OR EXISTS (SELECT 1 FROM category WHERE parent_id = :id AND deleted = 0);
 
 deleteCategory:
@@ -173,9 +174,22 @@ SELECT * FROM entry WHERE split_id = ? AND deleted = 0 ORDER BY rowid;
 firstEntryDate:
 SELECT MIN(date) FROM entry WHERE deleted = 0;
 
--- Not the ones that a recurring entry adds by itself.
+-- Not the ones that a recurring entry adds by itself: their ids are made from it (version 5).
 lastDateByHand:
-SELECT MAX(date) FROM entry WHERE deleted = 0 AND recurring_id IS NULL AND date <= :today;
+SELECT MAX(date) FROM entry WHERE deleted = 0 AND (recurring_id IS NULL OR substr(id, 15, 1) != '5') AND date <= :today;
+
+lastChangeOfEntries:
+SELECT MAX(updated_at) FROM entry WHERE deleted = 0;
+
+-- Days to come that a recurring entry adds nothing on.
+skippedAfter:
+SELECT id FROM entry WHERE deleted = 1 AND recurring_id IS NOT NULL AND date > :today;
+
+hasEntryOn:
+SELECT EXISTS (SELECT 1 FROM entry WHERE recurring_id = :recurringId AND date = :date AND deleted = 0);
+
+lastDateOfRecurring:
+SELECT MAX(date) FROM entry WHERE recurring_id = :recurringId AND deleted = 0;
 
 softDeleteSplit:
 UPDATE entry SET deleted = 1, updated_at = :updatedAt WHERE split_id = :splitId AND deleted = 0;
@@ -247,6 +261,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 softDeleteFavourite:
 UPDATE favourite SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+softDeleteFavouritesIn:
+UPDATE favourite SET deleted = 1, updated_at = :updatedAt WHERE category_id = :categoryId AND deleted = 0;
 
 favouriteRows:
 SELECT * FROM favourite;

@@ -3,6 +3,7 @@ package app.expenser.data
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.db.ExpenserDatabase
 import app.expenser.domain.Budget
+import app.expenser.domain.Category
 import app.expenser.domain.CsvFile
 import app.expenser.domain.Deposit
 import app.expenser.domain.Entry
@@ -22,6 +23,7 @@ import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +100,86 @@ class RepositoryTest {
         assertEquals(listOf(LocalDate(2026, 12, 28), LocalDate(2027, 1, 28)), days(LocalDate(2026, 12, 28), LocalDate(2027, 2, 1)))
     }
 
+    private val music = Entry("99999999-2222-4333-8444-555555555555", 1500, Kind.EXPENSE, housing, "Music", LocalDate(2026, 12, 28))
+
+    /** An entry of December 28 that repeats, saved on [today]. */
+    private suspend fun withMusic(today: LocalDate): ExpenserRepository = repo().also {
+        it.seedIfNeeded()
+        it.saveEntry(music, repeat = RecurrenceRule(RecurrenceRule.Frequency.MONTHLY), repeatId = "rule", today = today)
+    }
+
+    @Test fun aRepeatedEntryThatMovedIsNeitherPlannedNorAnnouncedTwice() = runBlocking {
+        val today = LocalDate(2026, 12, 23)
+        val r = withMusic(today)
+        val dayBefore = LocalDate(2026, 12, 27)
+        suspend fun ExpenserRepository.planned() = forecast(today).first().plannedCents
+        assertEquals(1500, r.planned())
+        assertEquals("Music", r.upcomingReminders(dayBefore).single().recurring.description)
+        val moved = checkNotNull(r.entry(music.id))
+        r.saveEntry(moved.copy(date = today))
+        assertEquals(0, r.planned())
+        assertEquals(emptyList(), r.upcomingReminders(dayBefore))
+        r.saveEntry(moved.copy(date = LocalDate(2026, 12, 30)))
+        assertEquals(1500, r.planned())
+        r.deleteEntry(music.id)
+        assertEquals(0, r.planned())
+        assertEquals(1, r.upcomingReminders(LocalDate(2027, 1, 27)).size)
+    }
+
+    @Test fun theFirstEntryAndItsRuleCanBothMove() = runBlocking {
+        val today = LocalDate(2026, 12, 23)
+        for (ruleFirst in listOf(true, false)) for (day in listOf(LocalDate(2026, 12, 30), today)) {
+            val r = withMusic(today)
+            val changes: List<suspend () -> Unit> = listOf(
+                { r.saveRecurring(checkNotNull(r.recurringById("rule")).copy(startDate = day), today) },
+                { r.saveEntry(checkNotNull(r.entry(music.id)).copy(date = day)) },
+            )
+            // On the day itself it is added as soon as the rule moves there, which is before the entry does.
+            if (ruleFirst && day == today) continue
+            (if (ruleFirst) changes else changes.reversed()).forEach { it() }
+            r.generateRecurring(LocalDate(2027, 1, 2))
+            assertEquals(listOf(music.id to day), r.allEntriesOnce().map { it.id to it.date })
+        }
+    }
+
+    @Test fun savingARepeatedEntryAgainMakesNoSecondRule() = runBlocking {
+        val today = LocalDate(2026, 12, 28)
+        val r = withMusic(today)
+        r.saveEntry(music.copy(amountCents = 1700), repeat = RecurrenceRule(RecurrenceRule.Frequency.MONTHLY), repeatId = "rule", today = today)
+        assertEquals(1700, r.recurring.first().single().amountCents)
+        r.generateRecurring(LocalDate(2027, 1, 28))
+        assertEquals(2, r.allEntriesOnce().size)
+    }
+
+    @Test fun aFavouriteOfAnArchivedCategoryDoesNotKeepIt() = runBlocking {
+        val r = repo()
+        r.seedIfNeeded()
+        val pets = Category("pets", "Pets", null, Kind.EXPENSE, 0, "pets")
+        r.saveCategory(pets)
+        r.putFavouriteFirst(Favourite("f", Kind.EXPENSE, "pets", 500, ""))
+        assertTrue(r.isCategoryUsed("pets"))
+        r.saveCategory(pets.copy(archived = true))
+        assertFalse(r.isCategoryUsed("pets"))
+        r.deleteCategory("pets")
+        assertTrue(r.categories.first().none { it.id == "pets" })
+        assertEquals(emptyList(), r.favourites.first())
+    }
+
+    @Test fun aRestoreThatDoesNotFitChangesNothing() = runBlocking {
+        val photos = (1..3).map { NewReceipt("p$it", byteArrayOf(it.toByte())) }
+        val ledger = repo().also { it.seedIfNeeded(); it.saveEntry(music, addReceipts = photos) }.exportLedger()
+        var room = 100
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), ExpenserDatabase.Schema)
+        val r = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined, hasRoom = { --room >= 0 })
+        r.seedIfNeeded()
+        r.saveEntry(music.copy(id = "mine"))
+        val left = photos.toMutableList()
+        room = 4
+        assertFailsWith<StorageFullException> { r.importLedger(ledger, RestoreMode.REPLACE) { left.removeFirstOrNull()?.let { it.id to it.data } } }
+        assertEquals(listOf("mine"), r.allEntriesOnce().map { it.id })
+        assertEquals(emptyMap(), r.receiptsByEntry())
+    }
+
     @Test fun onlyEntriesAddedByHandCountAgainstTheReminder() = runBlocking {
         val r = repo()
         r.seedIfNeeded()
@@ -108,6 +190,9 @@ class RepositoryTest {
         r.saveEntry(Entry(ExpenserRepository.newId(), 500, Kind.EXPENSE, housing, "", LocalDate(2026, 11, 28)))
         r.saveEntry(Entry(ExpenserRepository.newId(), 500, Kind.EXPENSE, housing, "", LocalDate(2026, 12, 24)))
         assertEquals(LocalDate(2026, 11, 28), r.missingReminder(today)?.since)
+        // Also one that is the first of a recurring entry.
+        r.saveEntry(music.copy(date = LocalDate(2026, 11, 30)), repeat = RecurrenceRule(RecurrenceRule.Frequency.MONTHLY), today = today)
+        assertEquals(LocalDate(2026, 11, 30), r.missingReminder(today)?.since)
     }
 
     /** The days that have an entry of the rule. */
@@ -335,6 +420,11 @@ class RepositoryTest {
         r.putFavouriteFirst(coffee)
         assertEquals(listOf(id(1), id(2)), r.favourites.first().map { it.id })
         assertEquals(null, r.favourites.first().last().amountCents)
+        val last = r.favourites.first().last()
+        r.deleteFavourite(last.id)
+        assertEquals(listOf(id(1)), r.favourites.first().map { it.id })
+        r.saveFavourite(last)
+        assertEquals(listOf(id(1), id(2)), r.favourites.first().map { it.id }, "back where it was")
         r.deleteFavourite(id(1))
         assertEquals(listOf(id(2)), r.favourites.first().map { it.id })
     }

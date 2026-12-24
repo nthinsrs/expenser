@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -58,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -93,7 +97,9 @@ import app.expenser.domain.Favourite
 import app.expenser.domain.Keypad
 import app.expenser.domain.Kind
 import app.expenser.domain.Money
+import app.expenser.domain.Recurring
 import app.expenser.domain.Reminder
+import app.expenser.domain.isActive
 import app.expenser.resources.Res
 import app.expenser.resources.back
 import app.expenser.resources.backspace
@@ -107,6 +113,7 @@ import app.expenser.resources.edit_entry
 import app.expenser.resources.favourite
 import app.expenser.resources.favourite_hint
 import app.expenser.resources.general
+import app.expenser.resources.new_category
 import app.expenser.resources.new_entry
 import app.expenser.resources.photo_failed
 import app.expenser.resources.show_subcategories
@@ -143,11 +150,12 @@ fun EntryScreen(
     onDeleted: (String) -> Unit = {},
     /** Opens the recurring entry that this one belongs to. */
     onOpenRecurring: (String) -> Unit = {},
-    /** Budgets that this entry pushed over 80% or over the limit. */
-    onBudgetsCrossed: (List<Reminder.Budget>) -> Unit = {},
+    onNewCategory: (Kind, parentId: String?) -> Unit = { _, _ -> },
+    onSaved: (SavedEntry) -> Unit = {},
     keyHandlers: MutableList<(KeyEvent) -> Boolean> = mutableListOf(),
 ) {
     val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val categories by repository.categories.collectAsState(initial = emptyList())
 
     val day = LocalDay.current
@@ -175,6 +183,7 @@ fun EntryScreen(
     // On a trip, the next entry probably gets the same tag.
     var recentTags by remember { mutableStateOf(emptyList<String>()) }
     var tagging by remember { mutableStateOf(false) }
+    val nextDay = remember { BringIntoViewRequester() }
     LaunchedEffect(Unit) { recentTags = repository.recentTagIds(today().minus(RECENT_TAG_DAYS, DateTimeUnit.DAY)) }
 
     LaunchedEffect(entryId, copyOfId) {
@@ -207,6 +216,8 @@ fun EntryScreen(
         else if (categories.any { it.parentId == c.id } && openParentId == null && entryId == null) openParentId = c.id
     }
 
+    OnNewCategory { categoryId = it }
+
     fun press(key: Char) {
         expression = Keypad.press(if (form.isGiven && key.isDigit()) "" else expression, key)
         form.isGiven = false
@@ -222,16 +233,16 @@ fun EntryScreen(
     val amount = Calculator.evaluate(expression)
     // What the main category gets: everything the other parts do not take.
     val rest = amount?.let { it - parts.sumOf { p -> p.cents } }
-    val canSave = form.loaded && receipts.coming == 0 && rest != null && rest in 1..Money.MAX_CENTS && categoryId != null
+    val canSave = form.loaded && receipts.coming.isEmpty() && rest != null && rest in 1..Money.MAX_CENTS && categoryId != null
     val isFavourite = favourites.firstOrNull {
         it.kind == kind && it.categoryId == categoryId && it.amountCents == amount?.takeIf { a -> a > 0 } &&
             it.description.equals(description.trim(), ignoreCase = true)
     }
 
-    fun toggleFavourite() = scope.launch {
+    fun toggleFavourite() = store {
         if (isFavourite != null) repository.deleteFavourite(isFavourite.id)
         else repository.putFavouriteFirst(
-            Favourite(ExpenserRepository.newId(), kind, categoryId ?: return@launch, amount?.takeIf { it > 0 }, description.trim()),
+            Favourite(ExpenserRepository.newId(), kind, categoryId ?: return@store, amount?.takeIf { it > 0 }, description.trim()),
         )
     }
 
@@ -257,20 +268,26 @@ fun EntryScreen(
                     removeReceipts = receipts.removed,
                     parts = parts.map { main.copy(id = it.id, amountCents = it.cents, categoryId = it.categoryId, recurringId = null) },
                     repeat = form.repeat,
+                    repeatId = form.repeatId,
                     today = day,
                 )
             }
-            onBudgetsCrossed(crossed)
+            // A price that went up: the next ones would go on with the old one.
+            val rule = form.recurringId?.takeIf { entryId != null && parts.isEmpty() && cents.toString() != form.before?.amount }
+                ?.let { repository.recurringById(it) }?.takeIf { it.amountCents != cents && it.isActive(day) && repository.isLastOf(it.id, date) }
+            val old = favourite?.takeIf {
+                it.amountCents != null && it.amountCents != cents && parts.isEmpty() && it.categoryId == cat && it.description == main.description
+            }
+            onSaved(SavedEntry(cents, crossed, rule, old))
             onDone()
         }
     }
 
-    val hasPhotos = receipts.ids.isNotEmpty() || receipts.coming > 0
-    val isChanged = form.before != null && (form.filledIn(day) != form.before || receipts.coming > 0)
+    val hasPhotos = receipts.ids.isNotEmpty() || receipts.coming.isNotEmpty()
+    val isChanged = form.before != null && (form.filledIn(day) != form.before || receipts.coming.isNotEmpty())
     // A category or a day alone is quickly chosen again.
     val isUnsaved = isChanged && !saver.busy &&
         (entryId != null || expression.isNotEmpty() || description.isNotBlank() || tagIds.isNotEmpty() || hasPhotos)
-    PlatformBackHandler(enabled = isUnsaved, onUnsaved)
 
     // Typing on a real keyboard works like the keypad, unless a text field has the focus.
     val keys by rememberUpdatedState { event: KeyEvent ->
@@ -292,7 +309,8 @@ fun EntryScreen(
 
     FormScreen(
         title = stringResource(if (entryId == null) Res.string.new_entry else Res.string.edit_entry),
-        onClose = if (isUnsaved) onUnsaved else onDone,
+        onClose = onDone,
+        onUnsaved = onUnsaved.takeIf { isUnsaved },
         canSave = canSave,
         saver = saver,
         onSave = ::save,
@@ -306,7 +324,7 @@ fun EntryScreen(
                 }
                 // No question first: the message that follows offers an undo.
                 IconButton(onClick = {
-                    scope.launch {
+                    store {
                         repository.deleteEntry(entryId)
                         onDeleted(entryId)
                         onDone()
@@ -351,6 +369,7 @@ fun EntryScreen(
             openParentId = openParentId,
             onOpenParent = { openParentId = it },
             onSelect = { categoryId = it },
+            onNew = { onNewCategory(kind, it) },
         )
 
         DescriptionField(repository, categoryId, description) { description = it }
@@ -369,10 +388,16 @@ fun EntryScreen(
                 )
             }
             if (rule != null) RepeatChip(rule.rule) { onOpenRecurring(rule.id) }
-            else if (parts.isEmpty() && rules != null) RepeatMenu(form.repeat) { form.repeat = it }
+            else if (parts.isEmpty() && rules != null) RepeatMenu(form.repeat) {
+                form.repeat = it
+                // The day it goes on from appears below what is in sight.
+                if (it != null) scope.launch { repeat(2) { withFrameNanos {} }; nextDay.bringIntoView() }
+            }
             TagChips(tags, tagIds, recentTags, onAdd = { tagIds = tagIds + it }) { tagging = true }
         }
-        form.repeat?.let { Note(nextLabel(it, date, null, paused = false, from = maxOf(day, date.plus(1, DateTimeUnit.DAY)))) }
+        form.repeat?.let {
+            Note(nextLabel(it, date, null, paused = false, from = maxOf(day, date.plus(1, DateTimeUnit.DAY))), Modifier.bringIntoViewRequester(nextDay))
+        }
     }
 
     if (tagging) TagDialog(repository, tags, tagIds, onDismiss = { tagging = false }) { tagIds = it; tagging = false }
@@ -393,6 +418,17 @@ fun EntryScreen(
     }
 }
 
+
+/** What there may be to say about an entry that was saved, with its amount in [cents]. */
+class SavedEntry(
+    val cents: Long,
+    /** Pushed over 80% or over the limit by this entry. */
+    val budgets: List<Reminder.Budget>,
+    /** Goes on with another amount than its last entry has now. */
+    val rule: Recurring?,
+    /** What the entry was made from, with another amount. */
+    val favourite: Favourite?,
+)
 
 /** Tags used in the last days are offered with one tap. */
 private const val RECENT_TAG_DAYS = 7
@@ -450,6 +486,8 @@ internal fun CategoryPicker(
     openParentId: String?,
     onOpenParent: (String?) -> Unit,
     onSelect: (String) -> Unit,
+    /** Makes a new one, in the category whose sub-categories are shown. */
+    onNew: ((parentId: String?) -> Unit)? = null,
 ) {
     val parent = categories.firstOrNull { it.id == openParentId }
     // Going back closes a level that was just opened. An entry that was opened with its level is left at once.
@@ -464,6 +502,10 @@ internal fun CategoryPicker(
                 FieldLabel(parent.displayName())
             } else {
                 FieldLabel(stringResource(Res.string.category))
+            }
+            if (onNew != null) {
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { onNew(parent?.id) }) { Icon(Icons.Rounded.Add, stringResource(Res.string.new_category)) }
             }
         }
         Spacer(Modifier.height(8.dp))

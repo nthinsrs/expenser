@@ -30,9 +30,14 @@ class RemindersTest {
 
     @Test fun missingAfterTwoWholeDays() {
         val today = LocalDate(2026, 12, 23)
-        assertEquals(LocalDate(2026, 12, 20), Reminders.missing(LocalDate(2026, 12, 20), today)?.since)
-        assertEquals(null, Reminders.missing(LocalDate(2026, 12, 21), today))
-        assertEquals(null, Reminders.missing(null, today))
+        val long = LocalDate(2026, 12, 20)
+        assertEquals(long, Reminders.missing(long, long, today)?.since)
+        assertEquals(long, Reminders.missing(long, null, today)?.since)
+        assertEquals(null, Reminders.missing(LocalDate(2026, 12, 21), long, today))
+        assertEquals(null, Reminders.missing(null, null, today))
+        // A statement that ends on the 20th was imported yesterday.
+        assertEquals(null, Reminders.missing(long, LocalDate(2026, 12, 22), today))
+        assertEquals(long, Reminders.missing(long, LocalDate(2027, 12, 22), today)?.since)
     }
 
     @Test fun upcomingLooksAtTomorrowOnly() {

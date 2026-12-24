@@ -30,8 +30,11 @@ import app.expenser.domain.MonthBudgets
 import app.expenser.domain.MonthKey
 import app.expenser.resources.Res
 import app.expenser.resources.add_entry
+import app.expenser.resources.by_category
 import app.expenser.resources.entries_count
+import app.expenser.resources.general
 import app.expenser.resources.no_entries
+import app.expenser.resources.percent
 import app.expenser.resources.set_budget
 import app.expenser.resources.total
 import org.jetbrains.compose.resources.pluralStringResource
@@ -55,6 +58,7 @@ fun CategoryScreen(
     val entries = remember(categories, monthEntries, rootId) {
         MonthAggregator.entriesForRoot(rootId, categories, monthEntries.orEmpty())
     }
+    val parts = remember(categories, entries) { MonthAggregator.partsOf(rootId, categories, entries) }
     // Budgets compare against expenses only; income never counts toward a budget.
     val expenseTotal = entries.filter { it.kind == Kind.EXPENSE }.sumOf { it.amountCents }
     val total = if (root?.kind == Kind.INCOME) entries.filter { it.kind == Kind.INCOME }.sumOf { it.amountCents } else expenseTotal
@@ -94,6 +98,20 @@ fun CategoryScreen(
                 } else if (canSet) {
                     Spacer(Modifier.height(12.dp))
                     SecondaryButton(stringResource(Res.string.set_budget), { editBudget = true }, Modifier.fillMaxWidth())
+                }
+            }
+        }
+        if (parts.isNotEmpty()) {
+            item("parts") {
+                SectionCard {
+                    SectionTitle(stringResource(Res.string.by_category))
+                    parts.forEachIndexed { i, row ->
+                        if (i > 0) Divider()
+                        CategoryRow(
+                            row, stringResource(Res.string.percent, row.percentOfMonth.toString()),
+                            title = if (row.category.id == rootId) stringResource(Res.string.general) else row.category.displayName(),
+                        )
+                    }
                 }
             }
         }

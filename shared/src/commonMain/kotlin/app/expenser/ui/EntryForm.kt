@@ -12,6 +12,8 @@ import app.expenser.domain.Keypad
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
+import app.expenser.resources.Res
+import app.expenser.resources.file_not_saved
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -45,6 +47,10 @@ class EntryForm(
     /** Makes a recurring entry of this one when it is saved. */
     var repeat by mutableStateOf<RecurrenceRule?>(null)
 
+    /** The id of that recurring entry, so that saving twice does not make two. */
+    var repeatId = ExpenserRepository.newId()
+        internal set
+
     /** For a split purchase, the id of its main entry, whichever part was opened. */
     var mainId by mutableStateOf(entryId ?: ExpenserRepository.newId())
     val parts = mutableStateListOf<SplitPart>()
@@ -60,7 +66,7 @@ class EntryForm(
     )
 
     internal fun store(entryId: String?) = StoredForm(
-        entryId, expression, isGiven, kind, categoryId, openParentId, description, picked, recurringId, repeat, mainId,
+        entryId, expression, isGiven, kind, categoryId, openParentId, description, picked, recurringId, repeat, repeatId, mainId,
         parts.toList(), tagIds, receipts.store(), before,
     )
 }
@@ -90,6 +96,7 @@ internal class StoredForm(
     private val picked: LocalDate?,
     private val recurringId: String?,
     private val repeat: RecurrenceRule?,
+    private val repeatId: String,
     private val mainId: String,
     private val parts: List<SplitPart>,
     private val tagIds: List<String>,
@@ -102,6 +109,7 @@ internal class StoredForm(
         it.openParentId = openParentId
         it.recurringId = recurringId
         it.repeat = repeat
+        it.repeatId = repeatId
         it.mainId = mainId
         it.parts += parts
         it.tagIds = tagIds
@@ -110,31 +118,32 @@ internal class StoredForm(
     }
 }
 
+/** [month] is null for the current one, which can be another one by the time the app is opened again. */
 @Serializable
-private class StoredScreens(val month: String, val form: StoredForm?)
+private class StoredScreens(val month: String? = null, val form: StoredForm? = null, val wasSaving: Boolean = false)
 
 /**
  * What must not be lost when Android ends the app in the background: the month on screen and the entry being typed.
- * Its new [photos] are too large to go along in [text].
+ * Its new [photos] are too large to go along in [text]. Those with the ids in [coming] are not ready yet.
  */
-class Unfinished(val text: String, val photos: List<NewReceipt>)
+class Unfinished(val text: String, val photos: List<NewReceipt>, val coming: Set<String>)
 
 fun Navigator.unfinished(): Unfinished {
     val place = entryPlace
     // Nothing was typed yet while the entry is still being read.
     val form = (place?.kept?.get(ENTRY_FORM) as? EntryForm)?.takeIf { it.loaded }
     val stored = form?.store((place.screen as Screen.Edit).entryId)
-    return Unfinished(Json.encodeToString(StoredScreens(month.text, stored)), form?.receipts?.added.orEmpty())
+    val text = Json.encodeToString(StoredScreens(chosenMonth?.text, stored, OwnPicker.isSaving))
+    return Unfinished(text, form?.receipts?.added.orEmpty(), form?.receipts?.unfinished.orEmpty())
 }
 
 /** Opens again what [Unfinished.text] holds. [photo] gives back the photos by their id. */
 fun Navigator.resume(text: String, photo: (String) -> ByteArray?) {
     val stored = runCatching { Json.decodeFromString<StoredScreens>(text) }.getOrNull() ?: return
-    MonthKey.parse(stored.month)?.let { month = it }
+    stored.month?.let(MonthKey::parse)?.let { month = it }
     stored.form?.let { push(Screen.Edit(it.entryId), hashMapOf(ENTRY_FORM to it.open(photo))) }
+    // The file was made by then, but it is empty.
+    if (stored.wasSaving) notice = Res.string.file_not_saved
 }
-
-/** True while the camera has the photo for the open form. */
-val Navigator.isTakingPhoto: Boolean get() = (entryPlace?.kept?.get(ENTRY_FORM) as? EntryForm)?.receipts?.isTaking == true
 
 internal const val ENTRY_FORM = "form"

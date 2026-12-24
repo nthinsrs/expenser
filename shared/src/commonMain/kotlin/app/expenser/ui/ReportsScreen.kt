@@ -60,6 +60,7 @@ import app.expenser.resources.list_every_entry
 import app.expenser.resources.months
 import app.expenser.resources.next
 import app.expenser.resources.page_of
+import app.expenser.resources.percent
 import app.expenser.resources.previous
 import app.expenser.resources.receipts
 import app.expenser.resources.report_custom
@@ -190,6 +191,18 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
         }
         if (report != null) {
             item("preview") { Preview(report) }
+            val rows = report.summary.expenseRows.filter { it.totalCents > 0 }
+            if (rows.size > 1) {
+                item("categories") {
+                    SectionCard {
+                        SectionTitle(stringResource(Res.string.by_category))
+                        rows.forEachIndexed { i, row ->
+                            if (i > 0) Divider()
+                            CategoryRow(row, stringResource(Res.string.percent, row.percentOfMonth.toString()))
+                        }
+                    }
+                }
+            }
             item("save") {
                 SectionCard {
                     val ready = report.entries.isNotEmpty() && !busy

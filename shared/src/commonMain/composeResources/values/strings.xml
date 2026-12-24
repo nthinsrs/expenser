@@ -287,6 +287,7 @@
     <string name="take_photo">Take a photo</string>
     <string name="choose_photo">Choose a photo</string>
     <string name="receipt">Receipt</string>
+    <string name="add_receipt">Add a receipt</string>
     <string name="remove_photo">Remove photo</string>
     <string name="photo_failed">Couldn’t open that photo.</string>
 
@@ -315,6 +316,11 @@
     <string name="favourite_change">Edit before adding</string>
     <string name="favourite_front">Move to the front</string>
     <string name="remove_favourite">Remove from favourites</string>
+    <string name="favourite_removed">Removed from favourites</string>
+    <string name="favourite_stays">Favourite still %1$s</string>
+    <string name="change_favourite">Change it too</string>
+    <string name="next_ones_stay">Next ones stay at %1$s</string>
+    <string name="change_next_ones">Change them too</string>
     <string name="more_options">More options</string>
     <string name="entry_added">Added: %1$s, %2$s</string>
     <string name="left_per_day">Left per day</string>
@@ -490,6 +496,7 @@
         <item quantity="other">%1$s past entries will be added</item>
     </plurals>
     <string name="save_failed">Couldn’t save. Is the storage full?</string>
+    <string name="file_not_saved">File not saved. Please try again.</string>
     <string name="password_failed">Couldn’t save the password.</string>
     <string name="import_no_file">Only files can be imported, not text or links.</string>
     <string name="ask_title">Ask an AI</string>
@@ -535,6 +542,7 @@
     <string name="icon_clothing">Clothing</string>
     <string name="icon_books">Books</string>
     <string name="icon_games">Games</string>
+    <string name="category_in_use">You can delete it once it has no entries, recurring entries, favourites or sub-categories.</string>
     <string name="category_delete_title">Delete this category?</string>
     <string name="category_delete_body">Nothing uses it.</string>
     <string name="restore_done_password">Backup restored. New backups will use the same password.</string>

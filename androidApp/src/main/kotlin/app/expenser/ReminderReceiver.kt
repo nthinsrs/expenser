@@ -1,6 +1,7 @@
 package app.expenser
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -14,6 +15,7 @@ import app.expenser.data.AndroidUpdates
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.MonthKey
 import app.expenser.domain.Reminder
+import app.expenser.ui.UnfinishedPhotos
 import app.expenser.ui.budgetText
 import app.expenser.ui.loadCategoryNames
 import app.expenser.ui.missingText
@@ -47,6 +49,8 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             ACTION_REMIND -> {
                 schedule(context)
+                // Nothing that is still open can come back.
+                if (context.getSystemService(ActivityManager::class.java).appTasks.isEmpty()) UnfinishedPhotos.keepOnly(context, null)
                 runAsync {
                     remind(context)
                     SpendingWidget.refresh(context)
@@ -60,6 +64,9 @@ class ReminderReceiver : BroadcastReceiver() {
         private const val CHANNEL = "reminders"
         private const val UPDATE_CHANNEL = "updates"
         const val UPDATED = "updated"
+
+        /** The same for all of them, so that a new one takes the place of the last. */
+        const val MISSING = "missing"
         private val TIME = LocalTime.of(9, 0)
 
         fun schedule(context: Context) {
@@ -108,7 +115,8 @@ class ReminderReceiver : BroadcastReceiver() {
                     is Reminder.Upcoming -> upcomingText(reminder, language, categories, hideAmounts)
                     is Reminder.Missing -> missingText(reminder, language)
                 }
-                show(context, manager, reminder.key, title, text, action = if (reminder is Reminder.Missing) MainActivity.ACTION_NEW_EXPENSE else Intent.ACTION_MAIN)
+                if (reminder is Reminder.Missing) show(context, manager, MISSING, title, text, action = MainActivity.ACTION_NEW_EXPENSE)
+                else show(context, manager, reminder.key, title, text)
             }
             repository.markReminded(new)
         }

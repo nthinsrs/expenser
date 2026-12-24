@@ -25,7 +25,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +57,6 @@ import app.expenser.resources.tag_exists
 import app.expenser.resources.tag_new
 import app.expenser.resources.tag_none
 import app.expenser.resources.tags
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -80,13 +78,13 @@ fun TagChips(tags: List<Tag>, selected: List<String>, recent: List<String>, onAd
 /** Chooses the tags of an entry. A new one is made when a name is typed. */
 @Composable
 fun TagDialog(repository: ExpenserRepository, tags: List<Tag>, selected: List<String>, onDismiss: () -> Unit, onDone: (List<String>) -> Unit) {
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     var name by remember { mutableStateOf("") }
     var chosen by remember { mutableStateOf(selected.toSet()) }
     FormDialog(
         stringResource(Res.string.tags), stringResource(Res.string.ok), onDismiss,
         onConfirm = {
-            scope.launch {
+            store(onDismiss) {
                 val typed = name.trim()
                 val new = typed.takeIf { it.isNotEmpty() }?.let { t ->
                     tags.firstOrNull { it.name.equals(t, ignoreCase = true) } ?: Tag(ExpenserRepository.newId(), t).also { repository.saveTag(it) }
@@ -155,7 +153,7 @@ fun TagScreen(repository: ExpenserRepository, tagId: String, onBack: () -> Unit,
     val all by repository.allEntries.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
     val withReceipt by repository.entriesWithReceipts.collectAsState(initial = emptySet())
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val tag = tags.firstOrNull { it.id == tagId }
@@ -208,20 +206,20 @@ fun TagScreen(repository: ExpenserRepository, tagId: String, onBack: () -> Unit,
         ConfirmDialog(
             stringResource(Res.string.tag_delete_title), stringResource(Res.string.tag_delete_body), stringResource(Res.string.delete),
             onDismiss = { deleting = false }, danger = true,
-        ) { scope.launch { repository.deleteTag(tagId); onBack() } }
+        ) { store({ deleting = false }) { repository.deleteTag(tagId); onBack() } }
     }
 }
 
 /** Names a new tag or renames [tag]. */
 @Composable
 private fun TagNameDialog(repository: ExpenserRepository, tag: Tag?, tags: List<Tag>, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     var name by remember { mutableStateOf(tag?.name.orEmpty()) }
     val taken = tags.any { it.id != tag?.id && it.name.equals(name.trim(), ignoreCase = true) }
     FormDialog(
         stringResource(if (tag == null) Res.string.tag_new else Res.string.tag_edit), stringResource(Res.string.save), onDismiss,
         canConfirm = name.isNotBlank() && !taken,
-        onConfirm = { scope.launch { repository.saveTag(Tag(tag?.id ?: ExpenserRepository.newId(), name)); onDismiss() } },
+        onConfirm = { store(onDismiss) { repository.saveTag(Tag(tag?.id ?: ExpenserRepository.newId(), name)); onDismiss() } },
     ) {
         NameField(name, { name = it }, stringResource(Res.string.name), error = if (taken) stringResource(Res.string.tag_exists) else null)
     }

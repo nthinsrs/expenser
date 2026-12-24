@@ -64,9 +64,9 @@ actual fun rememberNotificationAccess() = object : NotificationAccess {
 @Composable
 actual fun rememberPhotoPicker(): PhotoPicker = object : PhotoPicker {
     override val hasCamera = false
-    override suspend fun takePhoto(onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
-    override suspend fun choosePhoto(onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
-    override suspend fun takenPhoto(onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
+    override suspend fun takePhoto(id: String, onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
+    override suspend fun choosePhoto(id: String, onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
+    override suspend fun takenPhoto(id: String, onPicked: () -> Unit): PhotoResult = PhotoResult.Cancelled
 }
 
 @Composable

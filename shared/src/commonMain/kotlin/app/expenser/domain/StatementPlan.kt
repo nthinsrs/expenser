@@ -53,7 +53,7 @@ object StatementPlan {
         val shops = open.associateWith { i -> names.getOrPut(rows[i].description) { Merchant.name(rows[i].description).let { it to Merchant.key(it) } } }
         // An entry that a line of this file made already is that line, and nothing else.
         val others = entries.filter { (it.splitId ?: it.id) !in idsInFile }
-        val twins = twins(open.filter { rows[it].doubt != Doubt.TRANSFER && it !in again }, rows, { shops.getValue(it).second }, others)
+        val twins = twins(open.filter { rows[it].doubt != Doubt.TRANSFER && it !in again }, rows, { shops.getValue(it).second }, others) { isFromFile(it, knownIds) }
         val byId = if (again.isEmpty()) emptyMap() else entries.associateBy { it.id }
         val used = if (again.isEmpty()) hashSetOf() else (knownIds + idsInFile).toHashSet()
         return open.map { i ->
@@ -65,8 +65,10 @@ object StatementPlan {
     }
 
     /** What is already there for the same amount around the same day. Every entry stands for one line only. */
-    private fun twins(lines: List<Int>, rows: List<ImportRow>, keyOf: (Int) -> String, entries: List<Entry>): Map<Int, Entry> {
+    private fun twins(lines: List<Int>, rows: List<ImportRow>, keyOf: (Int) -> String, entries: List<Entry>, isFromFile: (Entry) -> Boolean): Map<Int, Entry> {
         if (lines.isEmpty()) return emptyMap()
+        val imported = entries.filter(isFromFile)
+        val importedIds = imported.mapTo(HashSet()) { it.id }
         val first = rows.minOf { it.posted ?: it.date }
         val last = rows.maxOf { it.posted ?: it.date }
         // A split purchase is one line on the statement.
@@ -76,7 +78,7 @@ object StatementPlan {
         val keys = HashMap<String, String>()
 
         class Pair(val line: Int, val entry: Entry, val isSameShop: Boolean, val days: Int, val isSameAmount: Boolean = true, val round: Int = 1, val isClose: Boolean = false)
-        val recurring = entries.filter { it.recurringId != null && it.description.isNotBlank() }
+        val recurring = entries.filter { it.recurringId != null && it.description.isNotBlank() && it.id !in importedIds }
         val pairs = lines.flatMap { i ->
             val row = rows[i]
             purchases[row.kind to row.cents].orEmpty().mapNotNull { e ->
@@ -84,7 +86,7 @@ object StatementPlan {
                 if (days !in -DAYS_LATER..DAYS_LATER) return@mapNotNull null
                 val keyOfEntry = keys.getOrPut(e.description) { Merchant.key(e.description) }
                 val isSameShop = e.description.isNotBlank() && Merchant.areAlike(keyOfEntry, keyOf(i))
-                if (!isFromFile(e)) return@mapNotNull if (days >= -DAYS_EARLIER) Pair(i, e, isSameShop, abs(days)) else null
+                if (e.id !in importedIds) return@mapNotNull if (days >= -DAYS_EARLIER) Pair(i, e, isSameShop, abs(days)) else null
                 // One file gives the day of the purchase, the other the day it was posted, and each has its own words for it.
                 val apart = minOf(abs(days), row.posted?.let { abs(e.date.daysUntil(it)) } ?: abs(days))
                 val isLikely = isSameShop || apart <= 1 && Merchant.shareWord(keyOfEntry, keyOf(i))
@@ -99,7 +101,7 @@ object StatementPlan {
             }
         }.sortedWith(compareBy({ !it.isSameAmount }, { !it.isSameShop }, { it.days }))
         // Whether these days were imported before. If not, a fare of a day or two earlier is another ride.
-        val days = entries.filter(::isFromFile).map { it.date }.let { all -> if (all.isEmpty()) null else all.min()..all.max() }
+        val days = imported.map { it.date }.let { all -> if (all.isEmpty()) null else all.min()..all.max() }
         val again = lines.filter { days != null && rows[it].date in days }
         val close = pairs.filter { it.isClose }.map { it.line }.toSet()
         val isHere = again.isNotEmpty() && again.count { it in close } * 2 >= again.size
@@ -110,16 +112,20 @@ object StatementPlan {
         // One from last month's file is not the same as this month's coffee for the same price. But when the same period is here
         // already, from another kind of file, its first and last lines can lie just outside.
         match(1)
-        if (found.values.none(::isFromFile)) return found
+        if (found.values.none { it.id in importedIds }) return found
         match(2)
         // When most of the file is here, so is the rest, whatever it is called and even when it was posted later. Without that,
         // the same fare a few days later was paid with another card.
-        if (found.values.count(::isFromFile) * 2 > lines.size) match(3)
+        if (found.values.count { it.id in importedIds } * 2 > lines.size) match(3)
         return found
     }
 
-    /** Entries typed by hand have random ids (version 4). Imported ones have ids made from the file (version 5). */
-    private fun isFromFile(e: Entry) = e.recurringId == null && e.id.getOrNull(14) == '5'
+    /**
+     * Entries typed by hand have random ids (version 4). Imported ones have ids made from the file (version 5), and those of a
+     * recurring entry are made from it. One that was imported and then made to repeat stands beside the id for its day.
+     */
+    private fun isFromFile(e: Entry, knownIds: Set<String>) = e.id.getOrNull(14) == '5' &&
+        (e.recurringId == null || Uuid5.forOccurrence(e.recurringId, e.date.toString()).let { it != e.id && it in knownIds })
 
     /** Shops that nothing is known about come first, then the largest. */
     fun shops(lines: List<StatementLine>, entries: List<Entry>, categories: List<Category>): List<Shop> {

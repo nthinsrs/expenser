@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,7 +51,6 @@ import app.expenser.resources.settings
 import app.expenser.resources.tags
 import app.expenser.resources.tags_hint
 import app.expenser.resources.version
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -153,7 +151,7 @@ fun SettingsScreen(
 
 @Composable
 fun AppLockRow(repository: ExpenserRepository) {
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val authenticator = rememberAuthenticator()
     val value by repository.settingFlow(ExpenserRepository.LOCK_KEY).collectAsState(initial = null)
     val available = authenticator.availability()
@@ -168,7 +166,7 @@ fun AppLockRow(repository: ExpenserRepository) {
     ) { on ->
         // Turning the lock on or off both require a successful unlock first.
         authenticator.authenticate(title) { ok ->
-            if (ok) scope.launch { repository.putSetting(ExpenserRepository.LOCK_KEY, if (on) "1" else "0") }
+            if (ok) store { repository.putSetting(ExpenserRepository.LOCK_KEY, if (on) "1" else "0") }
         }
     }
 }
@@ -181,12 +179,12 @@ fun BudgetAlertsRow(repository: ExpenserRepository, snackbar: SnackbarHostState)
 
 @Composable
 private fun ReminderRow(repository: ExpenserRepository, snackbar: SnackbarHostState, key: String, icon: ImageVector, title: String, hint: String) {
-    val scope = rememberCoroutineScope()
+    val store = rememberStoring()
     val notifications = rememberNotificationAccess()
     val value by repository.settingFlow(key).collectAsState(initial = null)
     val isBlocked = value == "1" && !notifications.isAllowed()
     SwitchRow(title, checked = value == "1", subtitle = if (isBlocked) stringResource(Res.string.notifications_blocked) else hint, leading = { SettingIcon(icon) }) { on ->
-        scope.launch {
+        store {
             if (!on || notifications.request()) repository.putSetting(key, if (on) "1" else "0")
             else snackbar.showSnackbar(getString(Res.string.notifications_blocked))
         }
