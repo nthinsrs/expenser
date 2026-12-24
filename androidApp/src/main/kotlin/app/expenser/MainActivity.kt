@@ -67,7 +67,7 @@ class MainActivity : FragmentActivity() {
                 repository.settingFlow(ExpenserRepository.UPDATE_AUTO_KEY).collect { UpdateJob.schedule(this@MainActivity, on = it != "0") }
             }
             combine(
-                repository.allEntries,
+                repository.entriesChanged,
                 repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY),
                 repository.settingFlow(ExpenserRepository.BUDGET_CARRY_KEY),
                 repository.settingFlow(ExpenserRepository.LOCK_KEY),
@@ -113,7 +113,7 @@ class MainActivity : FragmentActivity() {
 
     /** For tablets, Chromebooks and phones with a real keyboard. Text fields get the keys first. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        navigator.keys?.invoke(ComposeKeyEvent(event)) == true || super.onKeyDown(keyCode, event)
+        navigator.keys.lastOrNull()?.invoke(ComposeKeyEvent(event)) == true || super.onKeyDown(keyCode, event)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

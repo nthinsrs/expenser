@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -27,6 +28,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Keypad
@@ -241,6 +247,7 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         )
 
         FieldLabel(stringResource(Res.string.repeats))
@@ -251,7 +258,7 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.interval), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             IconButton(onClick = { if (interval > 1) interval-- }, enabled = interval > 1) { Icon(Icons.Rounded.Remove, stringResource(Res.string.less)) }
-            Text(interval.toString(), style = MaterialTheme.typography.titleMedium.merge(Tabular))
+            Text(interval.toString(), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium.merge(Tabular))
             IconButton(onClick = { if (interval < 52) interval++ }) { Icon(Icons.Rounded.Add, stringResource(Res.string.more)) }
         }
         val past = if (paused) 0 else Recurrence.pastDates(rule, start, end, savedStart, today()).size
@@ -265,8 +272,8 @@ fun RecurringEditScreen(repository: ExpenserRepository, recurringId: String?, on
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DateField(stringResource(Res.string.start_date), start, Modifier.weight(1f)) { start = it }
-            DateField(stringResource(Res.string.end_date), end, Modifier.weight(1f), none = stringResource(Res.string.never)) { end = it }
+            DateField(stringResource(Res.string.start_date), start, Modifier.weight(1f)) { start = it; end = end?.coerceAtLeast(it) }
+            DateField(stringResource(Res.string.end_date), end, Modifier.weight(1f), none = stringResource(Res.string.never), earliest = start) { end = it }
         }
         if (end != null) TextButton(onClick = { end = null }) { Text(stringResource(Res.string.no_end_date)) }
         SwitchRow(stringResource(Res.string.paused), paused) { paused = it }

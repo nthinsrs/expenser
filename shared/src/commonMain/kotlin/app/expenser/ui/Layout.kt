@@ -92,9 +92,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -106,6 +108,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -169,6 +172,7 @@ fun ListScreen(
     content: LazyListScope.() -> Unit,
 ) {
     Scaffold(
+        Modifier.screenName(title),
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = screenInsets,
         topBar = { BackTopBar(title, onBack, subtitle, closes, actions) },
@@ -185,6 +189,9 @@ fun ListScreen(
         )
     }
 }
+
+/** Screen readers say it when the screen opens. Some have no title until their data is there. */
+internal fun Modifier.screenName(title: String): Modifier = if (title.isBlank()) this else semantics { paneTitle = title }
 
 /** The space around the cards of a list, with [bottom] kept free below the last one. */
 @Composable
@@ -209,40 +216,49 @@ fun FormScreen(
     canSave: Boolean,
     saver: Saver,
     onSave: () -> Unit,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     saveLabel: String = stringResource(Res.string.save),
     aboveSave: (@Composable ColumnScope.(beside: Boolean) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
+        Modifier.screenName(title),
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = screenInsets,
-        topBar = { BackTopBar(title, onClose, isForm = true, actions = actions) },
+        topBar = { BackTopBar(title, onClose, subtitle, isForm = true, actions = actions) },
     ) { padding ->
-        // Measured without the keyboard, so that the form does not jump to another layout when it opens.
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            val beside = aboveSave != null && maxHeight < 480.dp && maxWidth > maxHeight
-            val fields: @Composable (Modifier) -> Unit = {
+        val form by rememberUpdatedState(content)
+        // Moves to the other layout with everything in it when the phone is turned, also a photo on its way.
+        val fields = remember(saver) {
+            movableContentOf<Modifier> { modifier ->
                 // A message belongs here: the button below is needed to try again.
-                Box(it, contentAlignment = Alignment.BottomCenter) {
+                Box(modifier, contentAlignment = Alignment.BottomCenter) {
                     Column(
                         Modifier.fillMaxHeight().contentWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
-                        content = content,
-                    )
+                    ) { form() }
                     SnackbarHost(saver.snackbar)
                 }
             }
+        }
+        // Measured without the keyboard, so that the form does not jump to another layout when it opens.
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            val beside = aboveSave != null && maxHeight < 480.dp && maxWidth > maxHeight
+
             val controls: @Composable (Modifier) -> Unit = {
                 Column(it.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.Bottom) {
                     aboveSave?.invoke(this, beside)
+                    if (saver.showsProgress) BusyLine(saver.busy)
                     PrimaryButton(saveLabel, onSave, enabled = canSave && !saver.busy)
                 }
             }
             if (beside) {
+                // A split screen or the outside of a flip phone is wider than high, too, but not by much.
+                val side = minOf(320.dp, maxWidth / 2)
                 Row(Modifier.fillMaxSize().imePadding()) {
                     fields(Modifier.weight(1f))
-                    controls(Modifier.width(320.dp).fillMaxHeight())
+                    controls(Modifier.width(side).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -254,6 +270,12 @@ fun FormScreen(
     }
 }
 
+/** Shown while something takes longer. */
+@Composable
+fun BusyLine(busy: Boolean) {
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 10.dp))
+}
+
 /** The button at the bottom of a form, with the space around it. */
 internal val SAVE_HEIGHT = 68.dp
 
@@ -262,7 +284,7 @@ internal val SAVE_HEIGHT = 68.dp
  * When it fails, the form stays with everything in it and a message says so.
  */
 @Stable
-class Saver internal constructor(private val scope: CoroutineScope) {
+class Saver internal constructor(private val scope: CoroutineScope, internal val showsProgress: Boolean) {
     val snackbar = SnackbarHostState()
     var busy by mutableStateOf(false)
         private set
@@ -283,10 +305,11 @@ class Saver internal constructor(private val scope: CoroutineScope) {
     }
 }
 
+/** [showsProgress] is for what can take a while. */
 @Composable
-fun rememberSaver(): Saver {
+fun rememberSaver(showsProgress: Boolean = false): Saver {
     val scope = rememberCoroutineScope()
-    return remember { Saver(scope) }
+    return remember { Saver(scope, showsProgress) }
 }
 
 private const val STEP_DOUBLE_TAP_MS = 400L
@@ -319,6 +342,7 @@ fun StepScreen(
         isReady = true
     }
     Scaffold(
+        Modifier.screenName(title),
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = screenInsets,
         topBar = {
@@ -359,7 +383,7 @@ private fun BackTopBar(title: String, onBack: () -> Unit, subtitle: String? = nu
     TopAppBar(
         title = {
             Column {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) {
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -415,10 +439,10 @@ fun SectionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.
 
 /** The heading of a card. [action] is a way to something that belongs to all of it. */
 @Composable
-fun SectionTitle(text: String, note: String? = null, action: String? = null, onAction: () -> Unit = {}) {
+fun SectionTitle(text: String, note: String? = null, action: String? = null, maxLines: Int = 1, onAction: () -> Unit = {}) {
     Row(Modifier.padding(bottom = if (action == null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            FieldLabel(text)
+            FieldLabel(text, maxLines = maxLines)
             if (note != null) Note(note)
         }
         if (action != null) TextButton(onClick = onAction) { Text(action) }
@@ -427,13 +451,13 @@ fun SectionTitle(text: String, note: String? = null, action: String? = null, onA
 
 /** The heading of a part of a form. */
 @Composable
-fun FieldLabel(text: String, modifier: Modifier = Modifier) {
+fun FieldLabel(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) {
     Text(
         text,
         modifier.semantics { heading() },
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
 }
@@ -606,7 +630,8 @@ fun StatPill(
     onClick: (() -> Unit)? = null,
 ) {
     Surface(
-        modifier = modifier.clip(MaterialTheme.shapes.medium).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        modifier = modifier.clip(MaterialTheme.shapes.medium)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}),
         shape = MaterialTheme.shapes.medium,
         color = if (emphasised) color.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -635,14 +660,16 @@ fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, color
     )
 }
 
-/** A name to type. */
+/** A name to type. [error] says why it cannot be used. */
 @Composable
-fun NameField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+fun NameField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, error: String? = null) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(it.take(40)) },
         label = { Text(label) },
         singleLine = true,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
@@ -749,7 +776,7 @@ fun FormSheet(title: String, onDismiss: () -> Unit, canSave: Boolean, onSave: ()
 @Composable
 fun TotalLine(label: String, amount: String, strong: Boolean = false) {
     val style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}) {
         Text(label, style = style, color = if (strong) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         Text(amount, style = (if (strong) style else MaterialTheme.typography.titleMedium).merge(Tabular))

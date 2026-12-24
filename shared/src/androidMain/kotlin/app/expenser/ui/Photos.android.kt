@@ -19,6 +19,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
@@ -26,11 +28,12 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import app.expenser.data.ReceiptImage
 import app.expenser.domain.Jpeg
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Uses the camera app and the system photo picker, so the app needs no camera or storage permission. */
 @Composable
@@ -82,7 +85,8 @@ private fun decode(context: Context, uri: Uri): Bitmap =
 
 private suspend fun load(context: Context, uri: Uri, onPicked: () -> Unit): PhotoResult {
     onPicked()
-    return withContext(Dispatchers.IO) { shrink(decode(context, uri)) }
+    // Finished even when the form is closed by then: it can be opened again.
+    return withContext(NonCancellable) { withContext(Dispatchers.IO) { shrink(decode(context, uri)) } }
 }
 
 private fun shrink(decoded: Bitmap): PhotoResult {
@@ -105,6 +109,8 @@ actual fun rememberNotificationAccess(): NotificationAccess {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asking.answer(it) }
     return remember(context, launcher) {
         object : NotificationAccess {
+            override val areAllowed get() = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
             override suspend fun request(): Boolean {
                 val manager = NotificationManagerCompat.from(context)
                 if (manager.areNotificationsEnabled()) return true
@@ -121,6 +127,12 @@ actual object ReceiptDecoder {
         BitmapFactory.decodeByteArray(photo, 0, photo.size, bounds)
         check(bounds.outWidth > 0 && bounds.outHeight > 0)
         return bounds.outWidth to bounds.outHeight
+    }
+
+    actual fun preview(photo: ByteArray, minEdge: Int): ImageBitmap {
+        val (width, height) = size(photo)
+        val options = BitmapFactory.Options().apply { inSampleSize = (minOf(width, height) / minEdge).coerceAtLeast(1).takeHighestOneBit() }
+        return checkNotNull(BitmapFactory.decodeByteArray(photo, 0, photo.size, options)).asImageBitmap()
     }
 
     actual fun toJpeg(photo: ByteArray, maxEdge: Int): Jpeg {

@@ -2,6 +2,7 @@ package app.expenser.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.db.ExpenserDatabase
+import app.expenser.domain.Category
 import app.expenser.domain.Deposit
 import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
@@ -117,6 +118,34 @@ class BackupTest {
         clock = 20; a.saveEntry(entry(1, 111)); a.deleteEntry(id(2)); a.saveEntry(entry(4, 400))
         BackupFile.restore(a, file, RestoreMode.MERGE)
         assertEquals(mapOf(id(1) to 111L, id(3) to 300L, id(4) to 400L), a.allEntriesOnce().associate { it.id to it.amountCents })
+    }
+
+    @Test fun aCategoryIsOnlyDeletedWhileNothingUsesIt() = runBlocking {
+        val repo = repo()
+        val pets = Category(id(1), "Pets", null, Kind.EXPENSE, 0, "pets")
+        val food = Category(id(2), "Food", pets.id, Kind.EXPENSE, 0, "pets")
+        suspend fun names() = repo.categories.first().filter { it.id == pets.id || it.id == food.id }.map { it.name }.sorted()
+        repo.saveCategory(pets)
+        repo.saveCategory(food)
+        repo.saveEntry(entry(3).copy(categoryId = food.id))
+        val backup = repo.backup()
+        repo.deleteCategory(pets.id)
+        repo.deleteCategory(food.id)
+        assertEquals(listOf("Food", "Pets"), names())
+        repo.deleteEntry(id(3))
+        repo.deleteCategory(food.id)
+        repo.deleteCategory(pets.id)
+        assertEquals(emptyList(), names())
+        // An entry that comes back needs its category, and that one the category it belongs to.
+        repo.restoreEntries(listOf(id(3)))
+        assertEquals(listOf("Food", "Pets"), names())
+        val other = repo()
+        other.saveCategory(pets)
+        other.saveCategory(food)
+        other.deleteCategory(food.id)
+        other.deleteCategory(pets.id)
+        BackupFile.restore(other, backup, RestoreMode.MERGE)
+        assertEquals(setOf(pets.id, food.id), other.categories.first().map { it.id }.filterTo(HashSet()) { it == pets.id || it == food.id })
     }
 
     @Test fun aRemovedBudgetStaysRemoved() = runBlocking {

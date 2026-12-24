@@ -11,6 +11,7 @@ import app.expenser.db.ExpenserDatabase
 import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
 import app.expenser.domain.Kind
+import app.expenser.domain.MonthKey
 import app.expenser.domain.Seed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -28,11 +29,11 @@ class KeyboardEntryTest {
 
     /** Opens the form, types [text] and saves with Enter. */
     private fun fillIn(entryId: String?, favourite: Favourite? = null, text: String = "") {
-        var keys: ((KeyEvent) -> Boolean)? = null
+        val keys = mutableListOf<(KeyEvent) -> Boolean>()
         var done = false
         val scene = ImageComposeScene(480, 900) {
             ExpenserTheme {
-                EntryScreen(repository, entryId, groceries, onDone = { done = true }, favourite = favourite, onKeys = { keys = it })
+                EntryScreen(repository, entryId, groceries, onDone = { done = true }, favourite = favourite, keyHandlers = keys)
             }
         }
         try {
@@ -48,10 +49,10 @@ class KeyboardEntryTest {
             // Like the window: what the screen does not use goes to the form.
             fun press(key: Key, char: Char = '\u0000') {
                 val event = KeyEvent(key, KeyEventType.KeyDown, char.code)
-                if (!scene.sendKeyEvent(event)) keys?.invoke(event)
+                if (!scene.sendKeyEvent(event)) keys.last()(event)
                 settle { true }
             }
-            settle { keys != null && time > 1_000_000_000L }
+            settle { keys.isNotEmpty() && time > 1_000_000_000L }
             text.forEach { c ->
                 when (c) {
                     '<' -> press(Key.Backspace, '\b')
@@ -78,12 +79,40 @@ class KeyboardEntryTest {
         val main = Entry(id(1), 5000, Kind.EXPENSE, groceries, "Costco", LocalDate(2026, 12, 10))
         val part = main.copy(id = id(2), amountCents = 3000, categoryId = Seed.idFor("health"))
         runBlocking { repository.saveEntry(main, parts = listOf(part)) }
-        // The total of $80 becomes $800; the part keeps its amount and the main category gets the rest.
-        fillIn(id(2), text = "0")
+        // The first digit starts a new total. The part keeps its amount and the main category gets the rest.
+        fillIn(id(2), text = "800")
         val saved = runBlocking { repository.purchase(id(2)) }
         assertEquals(listOf(id(1) to 77000L, id(2) to 3000L), saved.map { it.id to it.amountCents })
         assertEquals(listOf(main.date), saved.map { it.date }.distinct())
         assertEquals(2, runBlocking { repository.allEntriesOnce() }.size)
+    }
+
+    @Test fun anAmountCanBeCorrectedOrReplaced() {
+        val id = "00000000-0000-4000-9000-000000000001"
+        fun amountAfter(text: String): Long {
+            runBlocking { repository.saveEntry(Entry(id, 1250, Kind.EXPENSE, groceries, "", LocalDate(2026, 12, 10))) }
+            fillIn(id, text = text)
+            return runBlocking { repository.allEntriesOnce() }.single().amountCents
+        }
+        assertEquals(900, amountAfter("9"))
+        assertEquals(1290, amountAfter("<9"), "what is deleted from is not replaced")
+        assertEquals(1200, amountAfter("<<"))
+    }
+
+    @Test fun aFormThatWasClosedOpensAsItWas() {
+        val navigator = Navigator()
+        navigator.push(Screen.Edit(presetCategoryId = groceries, date = LocalDate(2026, 11, 30)))
+        val closed = navigator.place
+        val kept = closed.kept.getOrPut("something") { "typed" }
+        navigator.back()
+        assertEquals(Screen.Month, navigator.current)
+        navigator.reopen(closed)
+        assertEquals(closed.screen to kept, navigator.current to navigator.place.kept["something"])
+    }
+
+    @Test fun anEntryIsAddedInTheMonthOnScreen() {
+        val today = LocalDate(2026, 12, 23)
+        assertEquals(listOf(LocalDate(2026, 11, 30), null, LocalDate(2027, 1, 1)), listOf(11, 12, 13).map { dayIn(MonthKey(2026, 1).plus(it - 1), today) })
     }
 
     @Test fun aFavouriteWithoutAnAmountOnlyNeedsTheAmount() {

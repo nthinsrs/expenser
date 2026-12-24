@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -52,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,13 +85,14 @@ import app.expenser.resources.income
 import app.expenser.resources.income_sources
 import app.expenser.resources.left
 import app.expenser.resources.next_month
+import app.expenser.resources.no_entries
 import app.expenser.resources.no_expenses_body
 import app.expenser.resources.no_expenses_title
 import app.expenser.resources.overall_budget
-import app.expenser.resources.percent_of_month
+import app.expenser.resources.percent
 import app.expenser.resources.previous_month
 import app.expenser.resources.settings
-import app.expenser.resources.spent_this_month
+import app.expenser.resources.spent
 import app.expenser.resources.trends
 import app.expenser.resources.update_later
 import kotlinx.coroutines.flow.flowOf
@@ -110,6 +115,8 @@ fun MonthScreen(
     onAddFavourite: (Favourite) -> Unit = {},
     onChangeFavourite: (Favourite) -> Unit = {},
     onSearch: () -> Unit = {},
+    /** All entries of the month on screen. */
+    onOpenMonth: () -> Unit = {},
     onTrends: () -> Unit = {},
     onBudgets: () -> Unit = {},
     onSettings: () -> Unit = {},
@@ -132,6 +139,7 @@ fun MonthScreen(
     val shown = FIRST_MONTH.plus(pager.currentPage)
 
     Scaffold(
+        Modifier.screenName(monthTitle(shown)),
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = screenInsets,
         floatingActionButton = {
@@ -175,7 +183,7 @@ fun MonthScreen(
                 val pageMonth = FIRST_MONTH.plus(page)
                 MonthPage(
                     repository, pageMonth, pageMonth == current, padding.calculateBottomPadding(),
-                    onAddFavourite, onChangeFavourite, onOpenCategory, onOpenGoal, onTrends, onBudgets,
+                    onAddFavourite, onChangeFavourite, onOpenCategory, onOpenGoal, onOpenMonth, onTrends, onBudgets,
                 )
             }
         }
@@ -222,6 +230,7 @@ private fun MonthPage(
     onChangeFavourite: (Favourite) -> Unit,
     onOpenCategory: (String) -> Unit,
     onOpenGoal: (String) -> Unit,
+    onOpenEntries: () -> Unit,
     onTrends: () -> Unit,
     onBudgets: () -> Unit,
 ) {
@@ -249,7 +258,7 @@ private fun MonthPage(
         val chips = favourites ?: return@LazyColumn
         val open = goals?.filter { !it.isReached } ?: return@LazyColumn
         if (summary == null) return@LazyColumn
-        item("hero") { HeroCard(summary, forecast, onTrends, onBudgets) }
+        item("hero") { HeroCard(summary, forecast, isCurrent, onOpenEntries.takeIf { !entries.isNullOrEmpty() }, onTrends, onBudgets) }
         if (chips.isNotEmpty()) {
             item("favourites") {
                 FavouriteChips(
@@ -266,7 +275,7 @@ private fun MonthPage(
                     SectionTitle(stringResource(Res.string.by_category), action = stringResource(Res.string.budgets), onAction = onBudgets)
                     visibleRows.forEachIndexed { i, row ->
                         if (i > 0) Divider()
-                        CategoryRow(row, stringResource(Res.string.percent_of_month, row.percentOfMonth.toString())) { onOpenCategory(row.category.id) }
+                        CategoryRow(row, stringResource(Res.string.percent, row.percentOfMonth.toString())) { onOpenCategory(row.category.id) }
                     }
                 }
             }
@@ -287,7 +296,15 @@ private fun MonthPage(
 }
 
 @Composable
-private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () -> Unit, onBudgets: () -> Unit) {
+private fun HeroCard(
+    summary: MonthSummary,
+    forecast: Forecast?,
+    isCurrent: Boolean,
+    /** Null when there are none. */
+    onOpenEntries: (() -> Unit)?,
+    onTrends: () -> Unit,
+    onBudgets: () -> Unit,
+) {
     val slices = summary.expenseRows.filter { it.totalCents > 0 }
         .map { DonutSlice(it.category.id, it.totalCents, it.category.color) }
     SectionCard {
@@ -298,15 +315,18 @@ private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () ->
             ) {
                 // Large text takes two lines, which moves the amount to where the ring is narrower.
                 val room = if (LocalDensity.current.fontScale > 1.3f) 148.dp else 168.dp
-                Column(Modifier.widthIn(max = room), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        stringResource(Res.string.spent_this_month),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    AnimatedAmount(summary.spentCents, MaterialTheme.typography.headlineLarge.merge(Tabular).copy(fontWeight = FontWeight.SemiBold))
+                val tap = onOpenEntries?.let { Modifier.clickable(onClickLabel = stringResource(Res.string.all_entries), onClick = it) }
+                    ?: Modifier.semantics(mergeDescendants = true) {}
+                Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(CircleShape).then(tap), Alignment.Center) {
+                    Column(Modifier.widthIn(max = room), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            stringResource(Res.string.spent),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        AnimatedAmount(summary.spentCents, MaterialTheme.typography.headlineLarge.merge(Tabular).copy(fontWeight = FontWeight.SemiBold))
+                    }
                 }
             }
             // The corner beside the ring is free on every screen width.
@@ -318,12 +338,12 @@ private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () ->
             is Headline.SpentOnly -> if (h.spentCents == 0L) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(Res.string.no_expenses_title),
+                    stringResource(if (isCurrent) Res.string.no_expenses_title else Res.string.no_entries),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
-                Text(
+                if (isCurrent) Text(
                     stringResource(Res.string.no_expenses_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -350,7 +370,6 @@ private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () ->
                 }
             }
         }
-        if (forecast != null) ForecastPills(forecast)
         if (summary.overall != null) {
             Spacer(Modifier.height(8.dp))
             Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onBudgets).padding(vertical = 8.dp)) {
@@ -363,6 +382,8 @@ private fun HeroCard(summary: MonthSummary, forecast: Forecast?, onTrends: () ->
                 BudgetBar(summary.overall)
             }
         }
+        // Below the budget, because that is what the amount per day is taken from.
+        if (forecast != null) ForecastPills(forecast)
     }
 }
 
@@ -399,6 +420,7 @@ internal fun SpentRow(leading: @Composable () -> Unit, title: String, note: Stri
                 )
                 if (note != null) Note(note)
             }
+            Spacer(Modifier.width(12.dp))
             Text(money(cents), style = MaterialTheme.typography.titleMedium.merge(Tabular))
         }
         AnimatedVisibility(budget != null) {

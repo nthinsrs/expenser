@@ -106,7 +106,10 @@ class RepositoryTest {
         val r = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined, hasRoom = { room }) { 100 }
         r.saveRecurring(rent, LocalDate(2026, 10, 1))
         room = false
-        assertFailsWith<StorageFullException> { r.generateRecurring(LocalDate(2026, 12, 20)) }
+        val before = r.allEntriesOnce()
+        r.generateRecurring(LocalDate(2026, 12, 20))
+        assertEquals(before, r.allEntriesOnce(), "what is due waits, and reminders and restoring go on")
+        assertFailsWith<StorageFullException> { r.saveEntry(before.first().copy(amountCents = 1)) }
         // Deleting still works, and makes room.
         r.deleteEntry(Uuid5.forOccurrence(rent.id, "2026-10-01"))
         room = true
@@ -361,8 +364,8 @@ class RepositoryTest {
         val r = repo()
         r.seedIfNeeded()
         val rows = CsvFile.read("date,amount,category\n2026-12-01,-5,Pets\n2026-12-01,-5,Pets\n2026-12-02,-7,Food\n")!!.rows()
-        suspend fun import() = ImportPlan.build(rows, emptyMap(), r.categories.first(), listOf(1)) { it.name }.let { r.importEntries(it.newCategories, it.entries) }
-        val plan = ImportPlan.build(rows, emptyMap(), r.categories.first(), listOf(1)) { it.name }
+        suspend fun import() = ImportPlan.build(rows, emptyMap(), r.categories.first(), listOf(1), { it.name }).let { r.importEntries(it.newCategories, it.entries) }
+        val plan = ImportPlan.build(rows, emptyMap(), r.categories.first(), listOf(1), { it.name })
         assertTrue(plan.entries.none { it.id in r.entryIds() })
         assertEquals(3, import())
         assertTrue(plan.entries.all { it.id in r.entryIds() })

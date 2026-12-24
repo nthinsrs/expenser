@@ -26,6 +26,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,16 +62,19 @@ import app.expenser.domain.Recurring
 import app.expenser.domain.Reminder
 import app.expenser.domain.Trends
 import app.expenser.resources.Res
+import app.expenser.resources.all_spending
 import app.expenser.resources.budget_alert_near
 import app.expenser.resources.budget_alert_over
 import app.expenser.resources.budget_alert_over_private
+import app.expenser.resources.changes_not_saved
 import app.expenser.resources.due_tomorrow
 import app.expenser.resources.entries_changed
 import app.expenser.resources.entries_deleted
 import app.expenser.resources.entries_imported
 import app.expenser.resources.entry_added
+import app.expenser.resources.entry_not_saved
 import app.expenser.resources.import_nothing
-import app.expenser.resources.overall_budget
+import app.expenser.resources.keep_editing
 import app.expenser.resources.undo
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -84,6 +88,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 
@@ -96,6 +101,8 @@ sealed interface Screen {
         val copyOfId: String? = null,
         /** Starts with what this favourite holds. */
         val favourite: Favourite? = null,
+        /** The day of a new entry; null for today. */
+        val date: LocalDate? = null,
     ) : Screen
     data object Trends : Screen
     data object Ask : Screen
@@ -111,7 +118,8 @@ sealed interface Screen {
     data class RecurringEdit(val recurringId: String?, val suggestion: Recurring? = null) : Screen
     /** The entries behind a fact in Trends. */
     data class Entries(val title: String, val ids: Set<String>) : Screen
-    data object AllEntries : Screen
+    /** [month] starts with the entries of that month. */
+    data class AllEntries(val month: MonthKey? = null) : Screen
     data object Tags : Screen
     data class TagDetail(val tagId: String) : Screen
     data object Goals : Screen
@@ -128,9 +136,7 @@ private val Screen.isForm: Boolean
     get() = this is Screen.Edit || this is Screen.RecurringEdit || this is Screen.CategoryEdit || this is Screen.GoalEdit || this is Screen.Import || this == Screen.Ask
 
 /** A screen that was opened. Its [id] keeps what was scrolled there while other screens cover it, and [kept] what was typed and chosen. */
-class Place(val id: Int, val screen: Screen) {
-    internal val kept = HashMap<String, Any>()
-}
+class Place(val id: Int, val screen: Screen, internal val kept: HashMap<String, Any> = HashMap())
 
 private val LocalPlace = staticCompositionLocalOf<Place?> { null }
 
@@ -170,8 +176,8 @@ class Navigator {
     var onClosed: (Place) -> Unit = {}
     val canGoBack: Boolean get() = stack.size > 1
 
-    /** Receives the keys that nothing on screen used. Set by the screen that wants them. */
-    var keys: ((KeyEvent) -> Boolean)? = null
+    /** The last one receives the keys that nothing on screen used. During a transition there are two screens. */
+    val keys = mutableListOf<(KeyEvent) -> Boolean>()
 
     fun push(screen: Screen) {
         forward = true
@@ -183,6 +189,12 @@ class Navigator {
         forward = false
         onClosed(stack.removeAt(stack.lastIndex))
         return true
+    }
+
+    /** Opens a screen that was closed with everything that was typed and chosen there. */
+    fun reopen(closed: Place) {
+        forward = true
+        stack.add(Place(++opened, closed.screen, closed.kept))
     }
 
     /** Shows [screen] instead of the current one; going back skips the current one. */
@@ -221,6 +233,10 @@ class Navigator {
 }
 
 fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
+
+/** The day of an entry that is added while [month] is on screen: the one closest to [today]. Null for today itself. */
+internal fun dayIn(month: MonthKey, today: LocalDate): LocalDate? =
+    if (month.contains(today)) null else today.coerceIn(month.firstDay, month.lastDay)
 
 /** The current day. When it changes, everything on screen is drawn again. */
 val LocalDay = staticCompositionLocalOf { today() }
@@ -281,7 +297,7 @@ fun App(
             repository.seedIfNeeded()
             repository.dropOldReceipts()
         }
-        snapshotFlow { day }.collect { unlessFull { repository.generateRecurring(it) } }
+        snapshotFlow { day }.collect { repository.generateRecurring(it) }
     }
     LaunchedEffect(day) { navigator.startDay(day) }
     // The first known value of the setting decides whether we start locked.
@@ -309,7 +325,7 @@ fun App(
     }
 
     // Kept here, so that the app lock leaves every screen as it was.
-    val states = rememberSaveableStateHolder()
+    val states = key(navigator) { rememberSaveableStateHolder() }
 
     HideInRecents(hidden = lockSetting == "1")
 
@@ -348,14 +364,22 @@ private fun AppContent(
     val day = LocalDay.current
     val advice by remember(repository, day) { repository.backupAdvice(day) }.collectAsState(initial = null)
 
-    suspend fun offerUndo(message: String, undo: suspend () -> Unit) {
+    suspend fun offer(message: String, action: StringResource, onAction: suspend () -> Unit) {
         snackbar.currentSnackbarData?.dismiss()
-        val answer = snackbar.showSnackbar(message, getString(Res.string.undo), duration = SnackbarDuration.Long)
-        if (answer == SnackbarResult.ActionPerformed) undo()
+        val answer = snackbar.showSnackbar(message, getString(action), duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) onAction()
     }
+
+    suspend fun offerUndo(message: String, undo: suspend () -> Unit) = offer(message, Res.string.undo, undo)
 
     suspend fun offerUndoOfDelete(ids: List<String>) =
         offerUndo(getPluralString(Res.plurals.entries_deleted, ids.size, ids.size.toString())) { repository.restoreEntries(ids) }
+
+    /** Leaves a form that was filled in, with a way back to it. */
+    fun leaveUnsaved(form: Place, message: StringResource) {
+        navigator.back()
+        scope.launch { offer(getString(message), Res.string.keep_editing) { navigator.reopen(form) } }
+    }
 
     fun showBudgets(crossed: List<Reminder.Budget>) {
         if (crossed.isEmpty()) return
@@ -416,12 +440,13 @@ private fun AppContent(
                     repository = repository,
                     month = navigator.month,
                     onMonthChange = { navigator.month = it },
-                    onAdd = { navigator.push(Screen.Edit()) },
+                    onAdd = { navigator.push(Screen.Edit(date = dayIn(navigator.month, day))) },
                     onOpenCategory = { navigator.push(Screen.CategoryDetail(it, navigator.month)) },
                     onOpenGoal = { navigator.push(Screen.GoalDetail(it)) },
                     onAddFavourite = ::addFavourite,
                     onChangeFavourite = { navigator.push(Screen.Edit(favourite = it)) },
-                    onSearch = { navigator.push(Screen.AllEntries) },
+                    onSearch = { navigator.push(Screen.AllEntries()) },
+                    onOpenMonth = { navigator.push(Screen.AllEntries(navigator.month)) },
                     onTrends = { navigator.push(Screen.Trends) },
                     onBudgets = { navigator.push(Screen.Budgets) },
                     onSettings = { navigator.push(Screen.Settings()) },
@@ -436,10 +461,12 @@ private fun AppContent(
                     presetKind = screen.presetKind,
                     copyOfId = screen.copyOfId,
                     favourite = screen.favourite,
+                    presetDate = screen.date,
+                    onUnsaved = { leaveUnsaved(place, if (screen.entryId == null) Res.string.entry_not_saved else Res.string.changes_not_saved) },
                     onDuplicate = { navigator.replace(Screen.Edit(copyOfId = it)) },
                     onDeleted = { scope.launch { offerUndoOfDelete(listOf(it)) } },
                     onBudgetsCrossed = ::showBudgets,
-                    onKeys = { navigator.keys = it },
+                    keyHandlers = navigator.keys,
                 )
                 Screen.Trends -> TrendsScreen(
                     repository,
@@ -458,7 +485,7 @@ private fun AppContent(
                     month = screen.month,
                     onBack = back,
                     onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
-                    onAdd = { navigator.push(Screen.Edit(presetCategoryId = screen.rootId)) },
+                    onAdd = { navigator.push(Screen.Edit(presetCategoryId = screen.rootId, date = dayIn(screen.month, day))) },
                 )
                 is Screen.Settings -> SettingsScreen(
                     repository = repository,
@@ -483,8 +510,8 @@ private fun AppContent(
                 Screen.RecurringList -> RecurringListScreen(repository, onBack = back) { navigator.push(Screen.RecurringEdit(it)) }
                 is Screen.RecurringEdit -> RecurringEditScreen(repository, screen.recurringId, onDone = back, suggestion = screen.suggestion)
                 is Screen.Entries -> EntriesScreen(repository, screen.title, screen.ids, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
-                Screen.AllEntries -> AllEntriesScreen(
-                    repository, onBack = back,
+                is Screen.AllEntries -> AllEntriesScreen(
+                    repository, screen.month, onBack = back,
                     onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
                     onChange = { before, after ->
                         scope.launch {
@@ -526,7 +553,7 @@ private fun AppContent(
         // Above the round button of the screens that have one.
         val isForm = navigator.current.isForm
         // A message about something else would lie over the keypad.
-        LaunchedEffect(navigator.place) { if (isForm) snackbar.currentSnackbarData?.dismiss() }
+        LaunchedEffect(navigator.place) { if (isForm && navigator.forward) snackbar.currentSnackbarData?.dismiss() }
         val clear = when (navigator.current) {
             Screen.Month -> 120.dp
             is Screen.CategoryDetail, is Screen.Setup, Screen.Budgets, Screen.Goals, Screen.Tags, Screen.Categories, Screen.RecurringList -> 80.dp
@@ -548,7 +575,7 @@ suspend fun upcomingText(reminder: Reminder.Upcoming, language: String, categori
 
 /** "Groceries: 85% of the budget used" or "Groceries: $12 over budget". */
 suspend fun budgetText(reminder: Reminder.Budget, language: String, nameOf: (Category) -> String, hideAmounts: Boolean = false): String {
-    val name = reminder.category?.let(nameOf) ?: getString(Res.string.overall_budget)
+    val name = reminder.category?.let(nameOf) ?: getString(Res.string.all_spending)
     val status = reminder.status
     return when {
         !reminder.exceeded -> getString(Res.string.budget_alert_near, name, Money.percent(status.spentCents, status.budgetCents).toString())

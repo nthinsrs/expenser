@@ -1,11 +1,9 @@
 <resources>
-    <string name="spent_this_month">Spent this month</string>
     <string name="income">Income</string>
     <string name="spent">Spent</string>
     <string name="left">Left</string>
     <string name="by_category">By category</string>
     <string name="income_sources">Income</string>
-    <string name="percent_of_month">%1$s% of month</string>
     <string name="budget_of">%1$s of %2$s</string>
     <string name="budget_over">%1$s over</string>
     <string name="budget_left">%1$s left</string>
@@ -34,7 +32,7 @@
         <item quantity="one">%1$s entry</item>
         <item quantity="other">%1$s entries</item>
     </plurals>
-    <string name="no_entries">No entries this month.</string>
+    <string name="no_entries">No entries.</string>
     <string name="total">Total</string>
     <string name="budget">Budget</string>
     <string name="previous_month">Previous month</string>
@@ -55,6 +53,7 @@
     <string name="monthly_budget">Monthly budget</string>
     <string name="no_budget_hint">Leave empty for no budget</string>
     <string name="archived">Archived</string>
+    <string name="archived_one">Archived</string>
     <string name="archive">Archive</string>
     <string name="archive_hint">You won’t see it when adding entries. Past entries don’t change.</string>
     <string name="move_up">Move up</string>
@@ -65,6 +64,7 @@
     </plurals>
     <string name="budget_value">Budget %1$s</string>
     <string name="overall_budget">Overall monthly budget</string>
+    <string name="all_spending">All spending</string>
     <string name="overall_budget_hint">For all your spending in a month.</string>
     <string name="not_set">Not set</string>
     <string name="clear">Clear</string>
@@ -191,8 +191,9 @@
     <string name="backup_done">Backup saved.</string>
     <string name="backup_failed">Couldn’t save the backup.</string>
     <string name="restore">Restore a backup</string>
-    <string name="restore_hint">From a backup file.</string>
+    <string name="restore_hint">Made on this phone or another one.</string>
     <string name="files_not_encrypted">Backups and reports aren’t encrypted. Keep them somewhere safe.</string>
+    <string name="setup_backup_note">Without a password, backups aren’t encrypted. You can set one in Settings.</string>
     <string name="restore_title">Restore this backup?</string>
     <string name="restore_from">Saved on %1$s, with:</string>
     <plurals name="photos_count">
@@ -254,7 +255,7 @@
     <!-- Encrypted data -->
     <string name="data_encrypted">Your data is encrypted on this phone.</string>
     <string name="data_not_encrypted">Your data isn’t encrypted yet. Close the app and open it again to retry.</string>
-    <string name="data_preparing">Encrypting your data…</string>
+    <string name="data_preparing">Opening your data…</string>
     <string name="data_unreadable_title">Your data can’t be opened</string>
     <string name="data_unreadable_body">The key is missing on this phone, or the file is damaged.\n\nIf you just changed phones, set a password in the app’s settings on the old one. Then transfer again, or restore a backup here.</string>
     <string name="try_again">Try again</string>
@@ -382,7 +383,7 @@
     <string name="import_skipped">Skipped lines (incomplete or pending): %1$s</string>
     <string name="import_categories">Choose categories</string>
     <string name="import_nothing">Nothing new. These entries were already added.</string>
-    <string name="tag_unused">No entries yet.</string>
+    <string name="entries_none">No entries yet.</string>
     <string name="planning_section">Planning</string>
     <string name="goal_of">of %1$s</string>
     <string name="created_on">Created on %1$s</string>
@@ -412,7 +413,7 @@
     <string name="update_blocked">Android blocked the update.</string>
     <string name="update_no_space">Not enough space for the update.</string>
     <string name="import_pdf">No transactions found in this PDF. Try your bank’s OFX, QFX or CSV download.</string>
-    <string name="import_spreadsheet">Excel files can’t be imported. Save it as CSV first, or download OFX or CSV from your bank.</string>
+    <string name="import_spreadsheet">This is an Excel file. Save it as CSV first, or download a PDF, OFX or CSV from your bank.</string>
     <string name="statement_known">Already imported: %1$s</string>
     <string name="statement_currency">Amounts in this file are in %1$s. They won’t be converted.</string>
     <string name="statement_swap">Swap expenses and income</string>
@@ -425,10 +426,10 @@
     <string name="statement_refunds">Refunds</string>
     <string name="statement_twin">Matches %1$s, %2$s</string>
     <string name="select_all">Select all</string>
-    <string name="statement_unknown">Not recognised</string>
-    <string name="statement_unknown_note">Added to %1$s unless you pick a category. Your choices will be saved.</string>
-    <string name="statement_recognised">Recognised</string>
-    <string name="statement_recognised_note">Tap to change the category.</string>
+    <string name="statement_unknown">Not recognized</string>
+    <string name="statement_unknown_note">Added to %1$s unless you pick a category. Your choices are used again next time.</string>
+    <string name="statement_recognized">Recognized</string>
+    <string name="statement_recognized_note">Tap to change the category.</string>
     <string name="statement_leave_out">Don’t import</string>
     <string name="show_all">Show all (%1$s)</string>
     <string name="insights">Highlights</string>
@@ -446,7 +447,7 @@
     <string name="insight_category">%1$s: %2$s in %3$s</string>
     <string name="insight_category_high">Highest in %1$s months, usually about %2$s</string>
     <string name="insight_category_low">Lowest in %1$s months, usually about %2$s</string>
-    <string name="insight_fixed">Recurring entries: about %1$s a month</string>
+    <string name="insight_fixed">Recurring expenses: about %1$s a month</string>
     <string name="insight_fixed_note">Everything else is usually about %1$s</string>
     <string name="insight_left">You kept %1$s of your income</string>
     <string name="insight_left_note">%1$s over the last %2$s full months</string>
@@ -502,4 +503,32 @@
     <string name="ask_times">%1$s times</string>
     <string name="ask_rest">The rest (%1$s)</string>
     <string name="ask_line">%1$s: %2$s</string>
+    <string name="entry_not_saved">Entry not saved</string>
+    <string name="changes_not_saved">Changes not saved</string>
+    <string name="keep_editing">Keep editing</string>
+    <string name="show_subcategories">Show sub-categories</string>
+    <string name="tag_exists">This tag already exists.</string>
+    <string name="colour_number">Colour %1$s</string>
+    <string name="icon_pets">Pets</string>
+    <string name="icon_school">School</string>
+    <string name="icon_travel">Travel</string>
+    <string name="icon_flight">Flight</string>
+    <string name="icon_gift">Gift</string>
+    <string name="icon_kids">Kids</string>
+    <string name="icon_fitness">Fitness</string>
+    <string name="icon_phone">Phone</string>
+    <string name="icon_internet">Internet</string>
+    <string name="icon_insurance">Insurance</string>
+    <string name="icon_bank">Bank</string>
+    <string name="icon_work">Work</string>
+    <string name="icon_repairs">Repairs</string>
+    <string name="icon_beauty">Beauty</string>
+    <string name="icon_clothing">Clothing</string>
+    <string name="icon_books">Books</string>
+    <string name="icon_games">Games</string>
+    <string name="category_delete_title">Delete this category?</string>
+    <string name="category_delete_body">Nothing uses it.</string>
+    <string name="restore_done_password">Backup restored. New backups will use the same password.</string>
+    <string name="statement_refunds_note">Added as income. To lower your spending instead, subtract it from the purchase.</string>
+
 </resources>

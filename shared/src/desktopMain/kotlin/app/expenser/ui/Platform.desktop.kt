@@ -2,11 +2,13 @@ package app.expenser.ui
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.window.DialogProperties
 import app.expenser.data.BackupKey
 import app.expenser.data.FileOut
 import app.expenser.data.ReadableFile
 import app.expenser.domain.Jpeg
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.FilterMipmap
 import org.jetbrains.skia.FilterMode
@@ -56,6 +58,7 @@ actual fun rememberInstallAccess() = object : InstallAccess {
 @Composable
 actual fun rememberNotificationAccess() = object : NotificationAccess {
     override suspend fun request() = false
+    override val areAllowed = true
 }
 
 @Composable
@@ -78,6 +81,8 @@ actual fun rememberFileAccess(): FileAccess = object : FileAccess {
 
 actual object ReceiptDecoder {
     actual fun size(photo: ByteArray): Pair<Int, Int> = Image.makeFromEncoded(photo).let { it.width to it.height }
+
+    actual fun preview(photo: ByteArray, minEdge: Int): ImageBitmap = photo.decodeToImageBitmap()
 
     actual fun toJpeg(photo: ByteArray, maxEdge: Int): Jpeg {
         val image = Image.makeFromEncoded(photo)

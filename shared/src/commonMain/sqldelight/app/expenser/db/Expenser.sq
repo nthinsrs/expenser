@@ -127,6 +127,28 @@ upsertCategory:
 INSERT OR REPLACE INTO category (id, name, parent_id, kind, colour, icon, sort_order, archived, monthly_budget_cents, updated_at, deleted, carry_from)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+-- Anything that still exists and is in this category.
+isCategoryUsed:
+SELECT EXISTS (SELECT 1 FROM entry WHERE category_id = :id AND deleted = 0)
+    OR EXISTS (SELECT 1 FROM recurring WHERE category_id = :id AND deleted = 0)
+    OR EXISTS (SELECT 1 FROM favourite WHERE category_id = :id AND deleted = 0)
+    OR EXISTS (SELECT 1 FROM category WHERE parent_id = :id AND deleted = 0);
+
+deleteCategory:
+UPDATE category SET deleted = 1, updated_at = :updatedAt WHERE id = :id;
+
+-- A backup can bring back what was in a category that was deleted since.
+bringBackUsedCategories:
+UPDATE category SET deleted = 0, updated_at = :updatedAt WHERE deleted = 1 AND (
+    id IN (SELECT category_id FROM entry WHERE deleted = 0)
+    OR id IN (SELECT category_id FROM recurring WHERE deleted = 0)
+    OR id IN (SELECT category_id FROM favourite WHERE deleted = 0)
+);
+
+bringBackParents:
+UPDATE category SET deleted = 0, updated_at = :updatedAt
+WHERE deleted = 1 AND id IN (SELECT parent_id FROM category WHERE deleted = 0 AND parent_id IS NOT NULL);
+
 countCategories:
 SELECT COUNT(*) FROM category;
 

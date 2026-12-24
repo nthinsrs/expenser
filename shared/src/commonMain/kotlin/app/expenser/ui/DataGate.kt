@@ -99,7 +99,7 @@ private fun EnterPassword(state: DataState.NeedsPassword, onPassword: (String) -
     }
 }
 
-/** Opening takes a moment only once, when the database of an older version is encrypted. */
+/** Opening can take a moment: a large database, or one of an older version that is encrypted now. */
 @Composable
 private fun Preparing() {
     var slow by remember { mutableStateOf(false) }

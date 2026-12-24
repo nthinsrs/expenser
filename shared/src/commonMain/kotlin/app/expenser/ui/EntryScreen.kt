@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -72,11 +74,18 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Calculator
@@ -91,6 +100,7 @@ import app.expenser.resources.Res
 import app.expenser.resources.back
 import app.expenser.resources.backspace
 import app.expenser.resources.category
+import app.expenser.resources.clear
 import app.expenser.resources.delete
 import app.expenser.resources.description
 import app.expenser.resources.description_hint
@@ -101,6 +111,7 @@ import app.expenser.resources.favourite_hint
 import app.expenser.resources.general
 import app.expenser.resources.new_entry
 import app.expenser.resources.photo_failed
+import app.expenser.resources.show_subcategories
 import app.expenser.resources.split
 import app.expenser.resources.sum_preview
 import app.expenser.resources.today
@@ -125,21 +136,30 @@ fun EntryScreen(
     copyOfId: String? = null,
     /** Starts a new entry with what this favourite holds. */
     favourite: Favourite? = null,
+    /** The day of a new entry; null for today. */
+    presetDate: LocalDate? = null,
+    /** Going back without saving what was typed. */
+    onUnsaved: () -> Unit = onDone,
     onDuplicate: (String) -> Unit = {},
     onDeleted: (String) -> Unit = {},
     /** Budgets that this entry pushed over 80% or over the limit. */
     onBudgetsCrossed: (List<Reminder.Budget>) -> Unit = {},
-    onKeys: (((KeyEvent) -> Boolean)?) -> Unit = {},
+    keyHandlers: MutableList<(KeyEvent) -> Boolean> = mutableListOf(),
 ) {
     val scope = rememberCoroutineScope()
     val categories by repository.categories.collectAsState(initial = emptyList())
 
     var loaded by rememberOnScreen("loaded") { mutableStateOf(entryId == null && copyOfId == null) }
     var expression by rememberOnScreen("expression") { mutableStateOf(favourite?.amountCents?.let(Keypad::fromCents).orEmpty()) }
+    // An amount that was there already: the first digit starts a new one.
+    var isGiven by rememberOnScreen("isGiven") { mutableStateOf(favourite?.amountCents != null) }
     var kind by rememberOnScreen("kind") { mutableStateOf(favourite?.kind ?: presetKind) }
     var categoryId by rememberOnScreen("categoryId") { mutableStateOf(favourite?.categoryId ?: presetCategoryId) }
     var description by rememberOnScreen("description") { mutableStateOf(favourite?.description.orEmpty()) }
-    var date by rememberOnScreen("date") { mutableStateOf(today()) }
+    val day = LocalDay.current
+    // Null stands for today, also when that changes while the form is open.
+    var picked by rememberOnScreen<MutableState<LocalDate?>>("picked") { mutableStateOf(presetDate) }
+    val date = picked ?: day
     var openParentId by rememberOnScreen("openParentId") { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     var recurringId by rememberOnScreen("recurringId") { mutableStateOf<String?>(null) }
@@ -157,12 +177,19 @@ fun EntryScreen(
     var tagging by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { recentTags = repository.recentTagIds(today().minus(RECENT_TAG_DAYS, DateTimeUnit.DAY)) }
 
+    fun filledIn() = FilledIn(
+        Calculator.evaluate(expression)?.toString() ?: expression, categoryId, description.trim(), picked ?: day, parts.toList(), tagIds.toSet(), receipts.ids,
+    )
+    // What was there before anything was changed.
+    var before by rememberOnScreen<MutableState<FilledIn?>>("before") { mutableStateOf(if (loaded) filledIn() else null) }
+
     LaunchedEffect(entryId, copyOfId) {
         val sourceId = entryId ?: copyOfId ?: return@LaunchedEffect
         if (loaded) return@LaunchedEffect
         val purchase = repository.purchase(sourceId)
         purchase.firstOrNull()?.let { e ->
             expression = Keypad.fromCents(purchase.sumOf { it.amountCents })
+            isGiven = true
             kind = e.kind
             categoryId = e.categoryId
             description = e.description
@@ -170,11 +197,12 @@ fun EntryScreen(
             purchase.drop(1).forEach { parts += SplitPart(if (entryId != null) it.id else ExpenserRepository.newId(), it.categoryId, it.amountCents) }
             if (entryId != null) {
                 mainId = e.id
-                date = e.date
+                picked = e.date
                 recurringId = e.recurringId
                 receipts.load(repository.receiptIds(e.id))
             }
         }
+        before = filledIn()
         loaded = true
     }
     // Preset or loaded category decides the kind and which sub-category level is open.
@@ -183,6 +211,15 @@ fun EntryScreen(
         kind = c.kind
         if (c.parentId != null) openParentId = c.parentId
         else if (categories.any { it.parentId == c.id } && openParentId == null && entryId == null) openParentId = c.id
+    }
+
+    fun press(key: Char) {
+        expression = Keypad.press(if (isGiven && key.isDigit()) "" else expression, key)
+        isGiven = false
+    }
+    fun backspace() {
+        expression = Keypad.backspace(expression)
+        isGiven = false
     }
 
     val amount = Calculator.evaluate(expression)
@@ -229,6 +266,13 @@ fun EntryScreen(
         }
     }
 
+    val hasPhotos = receipts.ids.isNotEmpty() || receipts.coming > 0
+    val isChanged = before != null && (filledIn() != before || receipts.coming > 0)
+    // A category or a day alone is quickly chosen again.
+    val isUnsaved = isChanged && !saver.busy &&
+        (entryId != null || expression.isNotEmpty() || description.isNotBlank() || tagIds.isNotEmpty() || hasPhotos)
+    PlatformBackHandler(enabled = isUnsaved, onUnsaved)
+
     // Typing on a real keyboard works like the keypad, unless a text field has the focus.
     val keys by rememberUpdatedState { event: KeyEvent ->
         val char = event.utf16CodePoint.toChar()
@@ -236,25 +280,29 @@ fun EntryScreen(
             event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> false
             showDatePicker || partSheet != null || tagging || receipts.viewing != null -> false
             event.key == Key.Enter || event.key == Key.NumPadEnter -> canSave.also { save() }
-            event.key == Key.Backspace -> { expression = Keypad.backspace(expression); true }
+            event.key == Key.Backspace -> { backspace(); true }
             event.key == Key.Delete -> { expression = ""; true }
-            else -> Keypad.keyFor(char)?.let { expression = Keypad.press(expression, it) } != null
+            else -> Keypad.keyFor(char)?.let(::press) != null
         }
     }
     DisposableEffect(Unit) {
-        onKeys { keys(it) }
-        onDispose { onKeys(null) }
+        val own = { event: KeyEvent -> keys(event) }
+        keyHandlers += own
+        onDispose { keyHandlers -= own }
     }
 
     FormScreen(
         title = stringResource(if (entryId == null) Res.string.new_entry else Res.string.edit_entry),
-        onClose = onDone,
+        onClose = if (isUnsaved) onUnsaved else onDone,
         canSave = canSave,
         saver = saver,
         onSave = ::save,
+        // The row with the day can be out of sight.
+        subtitle = if (date == day) null else formatDate(date, withYear = date.year != day.year),
         actions = {
             if (entryId != null) {
-                IconButton(onClick = { onDuplicate(entryId) }) {
+                // The copy is made of what is stored.
+                IconButton(onClick = { onDuplicate(entryId) }, enabled = loaded && !isChanged) {
                     Icon(Icons.Rounded.ContentCopy, stringResource(Res.string.duplicate))
                 }
                 // No question first: the message that follows offers an undo.
@@ -271,8 +319,8 @@ fun EntryScreen(
             // The calculator keypad steps aside while the text keyboard is up.
             AnimatedVisibility(!imeVisible(), if (beside) Modifier.weight(1f) else Modifier) {
                 CalculatorKeypad(
-                    onKey = { expression = Keypad.press(expression, it) },
-                    onBackspace = { expression = Keypad.backspace(expression) },
+                    onKey = ::press,
+                    onBackspace = ::backspace,
                     onClear = { expression = "" },
                     modifier = Modifier.padding(bottom = 8.dp),
                     fill = beside,
@@ -308,7 +356,7 @@ fun EntryScreen(
 
         DescriptionField(repository, categoryId, description) { description = it }
 
-        DateRow(date, onPick = { date = it }, onOpenPicker = { showDatePicker = true })
+        DateRow(date, onPick = { picked = it.takeIf { d -> d != day } }, onOpenPicker = { showDatePicker = true })
         ReceiptStrip(repository, receipts, onFailed = { scope.launch { saver.snackbar.showSnackbar(getString(Res.string.photo_failed)) } }) {
             if (parts.isEmpty()) {
                 AssistChip(
@@ -324,7 +372,7 @@ fun EntryScreen(
 
     if (tagging) TagDialog(repository, tags, tagIds, onDismiss = { tagging = false }) { tagIds = it; tagging = false }
 
-    if (showDatePicker) PickDateDialog(date, onPick = { date = it }) { showDatePicker = false }
+    if (showDatePicker) PickDateDialog(date, onPick = { picked = it.takeIf { d -> d != day } }) { showDatePicker = false }
     partSheet?.let { edit ->
         PartSheet(
             part = edit.part,
@@ -339,6 +387,17 @@ fun EntryScreen(
         }
     }
 }
+
+/** What a form holds, to know whether anything was changed. */
+private data class FilledIn(
+    val amount: String,
+    val categoryId: String?,
+    val description: String,
+    val date: LocalDate,
+    val parts: List<SplitPart>,
+    val tagIds: Set<String>,
+    val receipts: List<String>,
+)
 
 /** Tags used in the last days are offered with one tap. */
 private const val RECENT_TAG_DAYS = 7
@@ -357,17 +416,19 @@ private fun AmountDisplay(
 ) {
     val hasOperator = Calculator.hasOperator(expression)
     val accent = if (kind == Kind.INCOME) LocalStatusColors.current.positive else MaterialTheme.colorScheme.onSurface
+    val typed = if (currentLanguage() == "fr") expression.replace('.', ',') else expression
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val shown = when {
             expression.isEmpty() -> money(0)
-            hasOperator -> expression
-            else -> amount?.let { if (expression.endsWith(".")) null else money(it) } ?: expression
+            hasOperator -> typed
+            else -> amount?.let { if (expression.endsWith(".")) null else money(it) } ?: typed
         }
-        Box(Modifier.fillMaxWidth(), Alignment.Center) {
+        // As high as the star, which is only there once a category is chosen.
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), Alignment.Center) {
             FitText(
                 shown,
                 MaterialTheme.typography.displaySmall.merge(Tabular),
-                Modifier.padding(horizontal = 52.dp),
+                Modifier.padding(horizontal = 52.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 if (expression.isEmpty()) MaterialTheme.colorScheme.outline else accent,
             )
             if (favourite != null) {
@@ -455,6 +516,10 @@ internal fun CategoryPicker(
     }
 }
 
+/** Longer names get two lines, if no word is too long for that. */
+private const val ONE_LINE = 14
+private const val LONGEST_WORD = 11
+
 @Composable
 private fun CategoryTile(
     category: Category,
@@ -464,9 +529,15 @@ private fun CategoryTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val twoLines = label.length > ONE_LINE && label.split(' ').all { it.length <= LONGEST_WORD }
+    val opens = stringResource(Res.string.show_subcategories)
     Surface(
+        selected = selected,
         onClick = onClick,
-        modifier = modifier.height(80.dp),
+        modifier = modifier.height(80.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)).semantics {
+            role = Role.RadioButton
+            if (showMore) onClick(opens, null)
+        },
         shape = MaterialTheme.shapes.medium,
         color = if (selected) category.color.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerLow,
         border = if (selected) BorderStroke(2.dp, category.color) else null,
@@ -487,16 +558,17 @@ private fun CategoryTile(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(if (twoLines) 3.dp else 6.dp))
             BasicText(
                 label,
                 style = MaterialTheme.typography.labelMedium.copy(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
+                    lineHeight = if (twoLines) 1.15.em else MaterialTheme.typography.labelMedium.lineHeight,
                 ),
-                maxLines = 1,
+                maxLines = if (twoLines) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = if (twoLines) 11.sp else 12.sp),
             )
         }
     }
@@ -547,7 +619,7 @@ private fun DescriptionField(
 
 @Composable
 private fun DateRow(date: LocalDate, onPick: (LocalDate) -> Unit, onOpenPicker: () -> Unit) {
-    val todayDate = today()
+    val todayDate = LocalDay.current
     val yesterday = todayDate.minus(1, DateTimeUnit.DAY)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = date == todayDate, onClick = { onPick(todayDate) }, label = { Text(stringResource(Res.string.today)) })
@@ -616,7 +688,7 @@ private fun KeypadKey(
 ) {
     Surface(modifier = modifier.fillMaxHeight(), shape = MaterialTheme.shapes.medium, color = container) {
         Box(
-            Modifier.fillMaxSize().combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            Modifier.fillMaxSize().combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClick?.let { stringResource(Res.string.clear) }),
             contentAlignment = Alignment.Center,
         ) { content() }
     }

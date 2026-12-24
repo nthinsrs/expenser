@@ -1,9 +1,7 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Description
@@ -12,7 +10,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,14 +97,10 @@ fun DataSection(repository: ExpenserRepository, tools: DataTools, onReports: () 
         }
         Spacer(Modifier.height(8.dp))
         Note(stringResource(if (hasPassword) Res.string.files_reports_not_encrypted else Res.string.files_not_encrypted))
-        BusyLine(tools)
+        BusyLine(tools.busy)
     }
 }
 
-@Composable
-fun BusyLine(tools: DataTools) {
-    if (tools.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-}
 
 @Composable
 fun AutoBackupRow(repository: ExpenserRepository, tools: DataTools) {

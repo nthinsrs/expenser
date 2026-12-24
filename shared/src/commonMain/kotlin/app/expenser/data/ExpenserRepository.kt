@@ -170,6 +170,7 @@ class ExpenserRepository(
                 q.undeleteEntry(updatedAt = t, id = id)
                 if (row.split_id != null) q.undeleteSplit(updatedAt = t, splitId = row.split_id, deletedAt = row.updated_at)
             }
+            bringBackCategories()
         }
     }
 
@@ -270,9 +271,10 @@ class ExpenserRepository(
     }
 
     /** Whether the setup is still to come: nothing was ever entered here, and it was not closed before. */
-    suspend fun isNew(): Boolean = withContext(io) {
-        q.settingValue(SETUP_KEY).executeAsOneOrNull() == null && q.hasRows().executeAsOne() == 0L
-    }
+    suspend fun isNew(): Boolean = withContext(io) { q.settingValue(SETUP_KEY).executeAsOneOrNull() == null } && isEmpty()
+
+    /** Whether nothing was ever added here. */
+    suspend fun isEmpty(): Boolean = withContext(io) { q.hasRows().executeAsOne() == 0L }
 
     /** Inserts the starter categories once per seed version. */
     suspend fun seedIfNeeded() = withContext(io) {
@@ -336,6 +338,9 @@ class ExpenserRepository(
     val allEntries: Flow<List<Entry>> =
         q.allEntries().asFlow().mapToList(io).map { rows -> rows.map { it.toDomain() } }
 
+    /** Says when entries were changed, without reading them. */
+    val entriesChanged: Flow<Unit> = q.countEntries().asFlow().map {}
+
     val recurring: Flow<List<Recurring>> =
         q.allRecurring().asFlow().mapToList(io).map { rows -> rows.mapNotNull { it.toDomain() } }
 
@@ -357,6 +362,19 @@ class ExpenserRepository(
         c.id, c.name, c.parentId, c.kind.dbValue, c.colour, c.icon, c.sortOrder.toLong(),
         c.archived, c.monthlyBudgetCents, updatedAt, false, c.carryFrom?.text,
     )
+
+    /** Whether an entry, a recurring entry, a favourite or a sub-category is in this category. */
+    suspend fun isCategoryUsed(id: String): Boolean = withContext(io) { q.isCategoryUsed(id).executeAsOne() }
+
+    /** Only one that nothing uses. */
+    suspend fun deleteCategory(id: String) = withContext(io) {
+        db.transaction { if (!q.isCategoryUsed(id).executeAsOne()) q.deleteCategory(now(), id) }
+    }
+
+    private fun bringBackCategories() {
+        q.bringBackUsedCategories(now())
+        q.bringBackParents(now())
+    }
 
     /** Persists a new order for sibling categories (index = sort order). */
     suspend fun reorderCategories(idsInOrder: List<String>) = withContext(io) {
@@ -389,8 +407,9 @@ class ExpenserRepository(
     /**
      * Creates any occurrences that are due up to [today]. Ids are UUID v5 of recurring id + date,
      * so running this again (or on another device) never duplicates, and deleted occurrences stay deleted.
+     * On a full phone nothing is added. The next time catches up.
      */
-    suspend fun generateRecurring(today: LocalDate) = withContext(io) { add { addDue(today) } }
+    suspend fun generateRecurring(today: LocalDate) = withContext(io) { if (hasRoom()) add { addDue(today) } }
 
     private fun addDue(today: LocalDate) = q.allRecurring().executeAsList().mapNotNull { it.toDomain() }
         .flatMap { Recurrence.dueEntries(it, today) }.forEach { putOccurrence(it, GENERATED_AT, deleted = false) }
@@ -576,6 +595,7 @@ class ExpenserRepository(
             val settingTimes = q.settingRows().executeAsList().associate { it.key to it.updated_at }
             ledger.settings.filter { it.key in BACKED_UP_SETTINGS && it.updatedAt isNewerThan settingTimes[it.key] }
                 .forEach { q.upsertSetting(newId(), it.key, it.value, it.updatedAt) }
+            bringBackCategories()
 
             val receiptTimes = q.receiptRows().executeAsList().associate { it.id to it.updated_at }
             val (gone, wanted) = ledger.receipts.filter { it.updatedAt isNewerThan receiptTimes[it.id] }.partition { it.deleted }
@@ -621,6 +641,9 @@ class ExpenserRepository(
 
         /** The key made from the owner's password (BackupKey), or empty. */
         const val PASSWORD_KEY = "backup.password_key"
+
+        /** "1" when the password came with a restored backup. */
+        const val PASSWORD_RESTORED_KEY = "backup.password_restored"
 
         /** Where automatic backups go, or empty. Only means something on this device. */
         const val AUTO_TARGET_KEY = "backup.auto_target"

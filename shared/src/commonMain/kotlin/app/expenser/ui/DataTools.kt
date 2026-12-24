@@ -76,6 +76,7 @@ import app.expenser.resources.restore
 import app.expenser.resources.restore_confirm
 import app.expenser.resources.restore_done
 import app.expenser.resources.restore_done_missing
+import app.expenser.resources.restore_done_password
 import app.expenser.resources.restore_failed
 import app.expenser.resources.restore_from
 import app.expenser.resources.restore_merge
@@ -114,7 +115,8 @@ internal const val BEFORE_RESTORE = "before-restore.zip"
 private val BACKUP_TYPES = listOf("application/zip", "application/octet-stream", "*/*")
 private val ANY_TYPE = listOf("*/*")
 
-private class Candidate(val file: ReadableFile, val ledger: Ledger)
+/** [password] is what it was opened with. On an app that [isEmpty] there is nothing to choose. */
+private class Candidate(val file: ReadableFile, val ledger: Ledger, val password: String?, val isEmpty: Boolean)
 
 /** Reads a file to import, off the main thread. */
 suspend fun ReadableFile.readImport(): ImportResult {
@@ -235,15 +237,17 @@ class DataTools internal constructor(
             BackupFile.restore(repository, file, RestoreMode.REPLACE)
             files.deletePrivate(BEFORE_RESTORE)
             refreshUndo()
+            // It came with the backup that was taken back.
+            if (repository.setting(ExpenserRepository.PASSWORD_RESTORED_KEY) == "1" && repository.isEmpty()) storePassword(null)
         }
         busy = false
         say(Res.string.restore_undone)
     }
 
     private fun restore(chosen: Candidate, mode: RestoreMode) = run {
-        val result = finish {
+        val (result, protects) = finish {
             files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
-            try {
+            val result = try {
                 BackupFile.restore(repository, chosen.file, mode)
             } catch (e: Exception) {
                 // Nothing was changed, so there is nothing to undo.
@@ -251,10 +255,19 @@ class DataTools internal constructor(
                 throw e
             } finally {
                 refreshUndo()
-            }.also { repository.generateRecurring(today()) }
+            }
+            repository.generateRecurring(today())
+            // The data moved to this phone, so what protected it does, too.
+            val protects = chosen.isEmpty && chosen.password != null && passwordKey() == null &&
+                runCatching { storePassword(chosen.password, isRestored = true) }.isSuccess
+            result to protects
         }
         busy = false
-        val message = if (result.missingReceipts > 0) Res.string.restore_done_missing else Res.string.restore_done
+        val message = when {
+            result.missingReceipts > 0 -> Res.string.restore_done_missing
+            protects -> Res.string.restore_done_password
+            else -> Res.string.restore_done
+        }
         val answer = snackbar.showSnackbar(getString(message), getString(Res.string.undo), duration = SnackbarDuration.Long)
         if (answer == SnackbarResult.ActionPerformed) undo()
     }
@@ -262,19 +275,22 @@ class DataTools internal constructor(
     private fun open(file: ReadableFile, password: String?) = run {
         try {
             val plain = BackupFile.unlock(file, passwordKey(), password)
-            candidate = Candidate(plain, BackupFile.inspect(plain))
+            candidate = Candidate(plain, BackupFile.inspect(plain), password, repository.isEmpty())
         } catch (e: BackupException) {
             if (e.problem != BackupProblem.WRONG_PASSWORD) throw e
             lockedFile = file to (password != null)
         }
     }
 
+    private suspend fun storePassword(password: String?, isRestored: Boolean = false) {
+        val key = password?.let { BackupFile.keyFrom(it) }
+        files.setDatabasePassword(key)
+        repository.putSetting(ExpenserRepository.PASSWORD_KEY, key?.encode().orEmpty())
+        repository.putSetting(ExpenserRepository.PASSWORD_RESTORED_KEY, if (isRestored) "1" else "")
+    }
+
     private fun setPassword(password: String?) = run(failed = Res.string.password_failed) {
-        finish {
-            val key = password?.let { BackupFile.keyFrom(it) }
-            files.setDatabasePassword(key)
-            repository.putSetting(ExpenserRepository.PASSWORD_KEY, key?.encode().orEmpty())
-        }
+        finish { storePassword(password) }
         busy = false
         say(if (password != null) Res.string.password_set else Res.string.password_removed)
     }
@@ -330,9 +346,10 @@ class DataTools internal constructor(
             )
         }
         candidate?.let { chosen ->
-            RestoreDialog(chosen.ledger, onDismiss = { candidate = null }) { mode ->
+            RestoreDialog(chosen.ledger, canChoose = !chosen.isEmpty, onDismiss = { candidate = null }) { mode ->
                 candidate = null
-                restore(chosen, mode)
+                // Nothing of what was only set up here may win over the backup.
+                restore(chosen, if (chosen.isEmpty) RestoreMode.REPLACE else mode)
             }
         }
         if (confirmUndo) {
@@ -412,7 +429,7 @@ private fun PlaceDialog(isOn: Boolean, onDismiss: () -> Unit, onFolder: () -> Un
 }
 
 @Composable
-private fun RestoreDialog(ledger: Ledger, onDismiss: () -> Unit, onRestore: (RestoreMode) -> Unit) {
+private fun RestoreDialog(ledger: Ledger, canChoose: Boolean, onDismiss: () -> Unit, onRestore: (RestoreMode) -> Unit) {
     var mode by remember { mutableStateOf(RestoreMode.MERGE) }
     FormDialog(stringResource(Res.string.restore_title), stringResource(Res.string.restore_confirm), onDismiss, onConfirm = { onRestore(mode) }) {
         Text(stringResource(Res.string.restore_from, formatDate(dateOf(ledger.writtenAt))))
@@ -420,8 +437,7 @@ private fun RestoreDialog(ledger: Ledger, onDismiss: () -> Unit, onRestore: (Res
         if (ledger.receiptCount > 0) {
             Text("• " + pluralStringResource(Res.plurals.photos_count, ledger.receiptCount, ledger.receiptCount.toString()))
         }
-        Spacer(Modifier.height(16.dp))
-        Column(Modifier.selectableGroup()) {
+        if (canChoose) Column(Modifier.padding(top = 16.dp).selectableGroup()) {
             ModeRow(mode == RestoreMode.MERGE, stringResource(Res.string.restore_merge), stringResource(Res.string.restore_merge_hint)) {
                 mode = RestoreMode.MERGE
             }

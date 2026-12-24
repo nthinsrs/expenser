@@ -91,6 +91,7 @@ private fun PartRow(category: Category?, note: String?, cents: Long?, onClick: (
             Text(category?.displayName().orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (note != null) Note(note)
         }
+        Spacer(Modifier.width(12.dp))
         Text(cents?.let { money(it) } ?: "–", style = MaterialTheme.typography.titleMedium.merge(Tabular))
         if (onRemove != null) {
             IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(Res.string.remove_part)) }

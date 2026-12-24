@@ -81,6 +81,23 @@ import app.expenser.resources.cat_subscriptions
 import app.expenser.resources.cat_transit
 import app.expenser.resources.cat_transport
 import app.expenser.resources.cat_utilities
+import app.expenser.resources.icon_bank
+import app.expenser.resources.icon_beauty
+import app.expenser.resources.icon_books
+import app.expenser.resources.icon_clothing
+import app.expenser.resources.icon_fitness
+import app.expenser.resources.icon_flight
+import app.expenser.resources.icon_games
+import app.expenser.resources.icon_gift
+import app.expenser.resources.icon_insurance
+import app.expenser.resources.icon_internet
+import app.expenser.resources.icon_kids
+import app.expenser.resources.icon_pets
+import app.expenser.resources.icon_phone
+import app.expenser.resources.icon_repairs
+import app.expenser.resources.icon_school
+import app.expenser.resources.icon_travel
+import app.expenser.resources.icon_work
 import app.expenser.resources.months
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -119,12 +136,35 @@ private val builtinNames: Map<String, StringResource> = mapOf(
     "other_income" to Res.string.cat_other_income,
 )
 
+private val iconNames: Map<String, StringResource> = builtinNames + mapOf(
+    "pets" to Res.string.icon_pets,
+    "school" to Res.string.icon_school,
+    "travel" to Res.string.icon_travel,
+    "flight" to Res.string.icon_flight,
+    "gift" to Res.string.icon_gift,
+    "kids" to Res.string.icon_kids,
+    "fitness" to Res.string.icon_fitness,
+    "phone" to Res.string.icon_phone,
+    "internet" to Res.string.icon_internet,
+    "insurance" to Res.string.icon_insurance,
+    "bank" to Res.string.icon_bank,
+    "work" to Res.string.icon_work,
+    "repairs" to Res.string.icon_repairs,
+    "beauty" to Res.string.icon_beauty,
+    "clothing" to Res.string.icon_clothing,
+    "books" to Res.string.icon_books,
+    "games" to Res.string.icon_games,
+)
+
+/** For who cannot see the icon. */
+@Composable
+fun iconName(key: String): String? = iconNames[key]?.let { stringResource(it) }
+
 /** Built-in categories store "@key" and are translated here; user categories show their own name. */
 @Composable
 fun Category.displayName(): String {
     if (!name.startsWith("@")) return name
-    val res = builtinNames[name.drop(1)] ?: return name.drop(1)
-    return stringResource(res)
+    return stringResource(builtinNames[name.drop(1)] ?: return name.drop(1))
 }
 
 fun categoryIcon(key: String): ImageVector = when (key) {

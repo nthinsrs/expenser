@@ -75,9 +75,10 @@ import app.expenser.resources.statement_left_out
 import app.expenser.resources.statement_left_out_note
 import app.expenser.resources.statement_no_balances
 import app.expenser.resources.statement_off_by
-import app.expenser.resources.statement_recognised
-import app.expenser.resources.statement_recognised_note
+import app.expenser.resources.statement_recognized
+import app.expenser.resources.statement_recognized_note
 import app.expenser.resources.statement_refunds
+import app.expenser.resources.statement_refunds_note
 import app.expenser.resources.statement_swap
 import app.expenser.resources.statement_swap_hint
 import app.expenser.resources.statement_ticked
@@ -113,16 +114,24 @@ val ImportProblem.message: StringResource
 @Composable
 private fun ListImport(repository: ExpenserRepository, file: ImportFile, onDone: () -> Unit, onImported: (Int) -> Unit) {
     val categories by repository.categories.collectAsState(initial = emptyList())
+    val entries by repository.allEntries.collectAsState(initial = null)
     val nameOf = categoryNameResolver()
-    var dayFirst by rememberSaveable { mutableStateOf(file.isProbablyDayFirst) }
+    var dayFirst by rememberOnScreen("dayFirst") { mutableStateOf(file.isProbablyDayFirst) }
+    // Possible duplicates that the user wants anyway.
+    val ticked = rememberOnScreen("ticked") { mutableStateMapOf<Int, Boolean>() }
+    var showLikely by remember { mutableStateOf(false) }
     // Read off the main thread: a file can have thousands of lines.
-    val read by produceState<ReadList?>(null, file, dayFirst) {
+    val read by produceState<ReadList?>(null, file, dayFirst, entries) {
+        val known = entries ?: return@produceState
+        val ids = repository.entryIds()
         value = withContext(Dispatchers.Default) {
             val rows = file.rows(dayFirst)
-            ReadList(rows, rows.groupBy { it.group }.toList().sortedWith(compareBy({ it.first.kind }, { -it.second.sumOf { r -> r.cents } })), dayFirst)
+            ReadList(rows, ImportPlan.alreadyHere(rows, known, ids), dayFirst)
         }
     }
-    val rows = read?.rows.orEmpty()
+    val ticks = ticked.filterValues { it }.keys.toSet()
+    val taken = remember(read, ticks) { read?.with(ticks) }
+    val rows = taken?.rows.orEmpty()
     var shown by rememberSaveable { mutableStateOf(SHOWN) }
     // Choices made here; null stands for a new category.
     val chosen = rememberOnScreen("chosen") { mutableStateMapOf<ImportGroup, String?>() }
@@ -130,28 +139,48 @@ private fun ListImport(repository: ExpenserRepository, file: ImportFile, onDone:
     fun targetOf(group: ImportGroup): Category? =
         if (group in chosen) categories.firstOrNull { it.id == chosen[group] } else ImportPlan.match(group, categories, nameOf)
     // What needs a look comes first.
-    val groups = remember(read, categories) { read?.groups.orEmpty().sortedBy { ImportPlan.match(it.first, categories, nameOf) != null } }
+    val groups = remember(taken, categories) { taken?.groups.orEmpty().sortedBy { ImportPlan.match(it.first, categories, nameOf) != null } }
 
     ImportForm(
         repository, canImport = categories.isNotEmpty() && rows.isNotEmpty() && read?.dayFirst == dayFirst, onDone, onImported,
         plan = {
             val targets = groups.mapNotNull { (group, _) -> targetOf(group)?.let { group to it.id } }.toMap()
-            withContext(Dispatchers.Default) { ImportPlan.build(rows, targets, categories, CategoryPalette, nameOf) }
+            val list = checkNotNull(read)
+            withContext(Dispatchers.Default) { ImportPlan.build(list.all, targets, categories, CategoryPalette, nameOf, list.here.imported + (list.here.likely.keys - ticks)) }
         },
     ) {
-        if (read == null) return@ImportForm
+        val list = read ?: return@ImportForm
         SectionCard {
             Totals(rows)
-            DateOrder(file, dayFirst) { dayFirst = it }
-            LeftOutLines(file.lineCount - rows.size)
+            val imported = list.here.imported.size
+            if (imported == list.all.size) Note(stringResource(Res.string.import_nothing))
+            else if (imported > 0) {
+                Spacer(Modifier.height(8.dp))
+                Note(stringResource(Res.string.statement_known, imported.toString()))
+            }
+            DateOrder(file, dayFirst) {
+                dayFirst = it
+                ticked.clear()
+            }
+            LeftOutLines(file.lineCount - list.all.size)
         }
-        SectionCard {
+        // Another export of this app, or entries that were typed by hand before switching.
+        if (list.likely.isNotEmpty()) SectionCard {
+            SectionTitle(stringResource(Res.string.statement_left_out), stringResource(Res.string.statement_left_out_note))
+            LeftOutRow(Doubt.ALREADY_HERE, list.likely, { it.index in ticks }) { showLikely = true }
+        }
+        if (showLikely) {
+            LinesDialog(
+                stringResource(Doubt.ALREADY_HERE.label), list.likely, categories, nameOf, { it.index in ticks },
+                onTick = { line, on -> ticked[line.index] = on }, note = null,
+            ) { showLikely = false }
+        }
+        if (groups.isNotEmpty()) SectionCard {
             SectionTitle(stringResource(Res.string.import_categories))
             val new = stringResource(Res.string.new_category)
             groups.take(shown).forEachIndexed { i, (group, list) ->
                 if (i > 0) Divider()
-                val name = listOf(group.category, group.subcategory).filter { it.isNotBlank() }.joinToString(" › ").ifEmpty { "?" }
-                TargetRow(name, countAndTotal(list), targetOf(group), new, pickableCategories(categories, group.kind), nameOf) { chosen[group] = it }
+                TargetRow(group.label.ifEmpty { "?" }, countAndTotal(list), targetOf(group), new, pickableCategories(categories, group.kind), nameOf) { chosen[group] = it }
             }
             ShowMore(groups.size, shown) { shown += MORE_SHOWN }
         }
@@ -164,8 +193,8 @@ private fun StatementImport(repository: ExpenserRepository, file: ImportFile, on
     val categories by repository.categories.collectAsState(initial = emptyList())
     val entries by repository.allEntries.collectAsState(initial = null)
     val nameOf = categoryNameResolver()
-    var dayFirst by rememberSaveable { mutableStateOf(file.isProbablyDayFirst) }
-    var swap by rememberSaveable { mutableStateOf(false) }
+    var dayFirst by rememberOnScreen("dayFirst") { mutableStateOf(file.isProbablyDayFirst) }
+    var swap by rememberOnScreen("swap") { mutableStateOf(false) }
     var found by remember { mutableStateOf<Found?>(null) }
     // Choices made here; null stands for leaving a shop out.
     val chosen = rememberOnScreen("chosen") { mutableStateMapOf<Pair<Kind, String>, String?>() }
@@ -233,11 +262,7 @@ private fun StatementImport(repository: ExpenserRepository, file: ImportFile, on
                 Doubt.entries.filter { it in doubts }.forEachIndexed { i, doubt ->
                     val lines = doubts.getValue(doubt)
                     if (i > 0) Divider()
-                    val back = lines.count(::isTaken)
-                    NavRow(
-                        stringResource(doubt.label),
-                        subtitle = countAndTotal(lines.map { it.row }) + if (back == 0) "" else " · " + stringResource(Res.string.statement_ticked, back.toString()),
-                    ) { shown = doubt }
+                    LeftOutRow(doubt, lines, ::isTaken) { shown = doubt }
                 }
             }
         }
@@ -246,17 +271,33 @@ private fun StatementImport(repository: ExpenserRepository, file: ImportFile, on
         ShopCard(stringResource(Res.string.statement_unknown), stringResource(Res.string.statement_unknown_note, fallback), new, categories, ::targetOf, nameOf) { shop, id ->
             chosen[shop.kind to shop.key] = id
         }
-        ShopCard(stringResource(Res.string.statement_recognised), stringResource(Res.string.statement_recognised_note), known, categories, ::targetOf, nameOf) { shop, id ->
+        ShopCard(stringResource(Res.string.statement_recognized), stringResource(Res.string.statement_recognized_note), known, categories, ::targetOf, nameOf) { shop, id ->
             chosen[shop.kind to shop.key] = id
         }
         shown?.let { doubt ->
-            LinesDialog(stringResource(doubt.label), doubts[doubt].orEmpty(), categories, nameOf, ::isTaken, onTick = { line, on -> ticked[line.index] = on }) { shown = null }
+            LinesDialog(
+                stringResource(doubt.label), doubts[doubt].orEmpty(), categories, nameOf, ::isTaken, onTick = { line, on -> ticked[line.index] = on },
+                note = if (doubt == Doubt.REFUND) stringResource(Res.string.statement_refunds_note) else null,
+            ) { shown = null }
         }
     }
 }
 
 /** [dayFirst] and [swap] are how the file was read for this. */
 private class Found(val rowCount: Int, val lines: List<StatementLine>, val shops: List<Shop>, val dayFirst: Boolean, val swap: Boolean)
+
+/** Lines that are not added unless they are ticked. */
+@Composable
+private fun LeftOutRow(doubt: Doubt, lines: List<StatementLine>, isTaken: (StatementLine) -> Boolean, onClick: () -> Unit) {
+    val back = lines.count(isTaken)
+    NavRow(
+        stringResource(doubt.label),
+        subtitle = countAndTotal(lines.map { it.row }) + if (back == 0) "" else " · " + stringResource(Res.string.statement_ticked, back.toString()),
+        onClick = onClick,
+    )
+}
+
+private val ImportGroup.label get() = listOf(category, subcategory).filter { it.isNotBlank() }.joinToString(" › ")
 
 private val Doubt.label: StringResource
     get() = when (this) {
@@ -282,7 +323,22 @@ private fun ShowMore(count: Int, shown: Int, onClick: () -> Unit) {
 }
 
 /** [dayFirst] is how the file was read for this. */
-private class ReadList(val rows: List<ImportRow>, val groups: List<Pair<ImportGroup, List<ImportRow>>>, val dayFirst: Boolean)
+private class ReadList(val all: List<ImportRow>, val here: ImportPlan.Here, val dayFirst: Boolean) {
+    /** Probably here in another way. */
+    val likely = here.likely.entries.sortedBy { it.key }.map { (i, twin) ->
+        StatementLine(i, twin.id, all[i], all[i].description.ifBlank { all[i].group.label }, "", Doubt.ALREADY_HERE, twin)
+    }
+    private val new = rowsWith(emptySet())
+
+    /** What would be added when the likely ones at the places [ticked] are, too. */
+    fun with(ticked: Set<Int>) = if (ticked.isEmpty()) new else rowsWith(ticked)
+
+    private fun rowsWith(ticked: Set<Int>) = Rows(all.filterIndexed { i, _ -> i !in here.imported && (i !in here.likely || i in ticked) })
+
+    class Rows(val rows: List<ImportRow>) {
+        val groups = rows.groupBy { it.group }.toList().sortedWith(compareBy({ it.first.kind }, { -it.second.sumOf { r -> r.cents } }))
+    }
+}
 
 @Composable
 private fun ShopCard(
@@ -317,11 +373,13 @@ private fun LinesDialog(
     nameOf: (Category) -> String,
     isTaken: (StatementLine) -> Boolean,
     onTick: (StatementLine, Boolean) -> Unit,
+    note: String?,
     onDismiss: () -> Unit,
 ) {
     val byId = remember(categories) { categories.associateBy { it.id } }
     FormDialog(title, stringResource(Res.string.ok), onDismiss, onConfirm = onDismiss, dismiss = null, scrolls = false) {
         LazyColumn {
+            if (note != null) item { Note(note) }
             if (lines.size > 1) {
                 item {
                     CheckRow(stringResource(Res.string.select_all), lines.all(isTaken)) { on -> lines.forEach { onTick(it, on) } }
@@ -367,7 +425,7 @@ private fun ImportForm(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val files = rememberFileAccess()
-    val saver = rememberSaver()
+    val saver = rememberSaver(showsProgress = true)
 
     fun import() = saver.save(failed = Res.string.import_failed) {
         val result = plan()

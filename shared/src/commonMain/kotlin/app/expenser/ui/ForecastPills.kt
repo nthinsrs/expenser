@@ -11,9 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.expenser.domain.Forecast
 import app.expenser.resources.Res
+import app.expenser.resources.budget_over
 import app.expenser.resources.close
 import app.expenser.resources.forecast_title
 import app.expenser.resources.forecast_usual_note
@@ -36,7 +39,7 @@ fun ForecastPills(forecast: Forecast) {
     val total = forecast.totalCents
     if (perDay == null && total == null) return
     var explain by remember { mutableStateOf(false) }
-    val tooMuch = total != null && forecast.availableCents != null && total > forecast.availableCents
+    val over = forecast.overText()
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (perDay != null) {
@@ -44,13 +47,21 @@ fun ForecastPills(forecast: Forecast) {
         }
         if (total != null) {
             StatPill(
-                stringResource(Res.string.likely_total), moneyCompact(total), Modifier.weight(1f),
-                color = if (tooMuch) LocalStatusColors.current.warning else MaterialTheme.colorScheme.onSurface,
+                stringResource(Res.string.likely_total), moneyCompact(total),
+                Modifier.weight(1f).then(if (over != null) Modifier.semantics { stateDescription = over } else Modifier),
+                color = if (over != null) LocalStatusColors.current.warning else MaterialTheme.colorScheme.onSurface,
                 onClick = { explain = true },
             )
         }
     }
     if (explain) ForecastDialog(forecast) { explain = false }
+}
+
+/** "$300 over" when the month will probably come to more than there is. */
+@Composable
+private fun Forecast.overText(): String? {
+    val over = (totalCents ?: return null) - (availableCents ?: return null)
+    return if (over > 0) stringResource(Res.string.budget_over, moneyCompact(over)) else null
 }
 
 @Composable
@@ -62,14 +73,15 @@ private fun ForecastDialog(f: Forecast, onDismiss: () -> Unit) {
         if (total != null) {
             TotalLine(stringResource(Res.string.usual_spending), "≈ " + moneyCompact((total - f.spentCents - f.plannedCents).coerceAtLeast(0) / 100 * 100))
             TotalLine(stringResource(Res.string.likely_total), "≈ " + moneyCompact(total), strong = true)
+            f.overText()?.let { Note(it) }
             Note(stringResource(Res.string.forecast_usual_note))
         }
         val perDay = f.perDayCents
-        if (perDay != null && f.availableCents != null) {
+        if (f.availableCents != null) {
             Spacer(Modifier.height(16.dp))
             TotalLine(stringResource(if (f.fromBudget) Res.string.overall_budget else Res.string.income), money(f.availableCents))
             TotalLine(stringResource(Res.string.left_after_planned), money(f.availableCents - f.spentCents - f.plannedCents))
-            TotalLine(pluralStringResource(Res.plurals.per_day_for, f.daysLeft, f.daysLeft.toString()), moneyCompact(perDay), strong = true)
+            if (perDay != null) TotalLine(pluralStringResource(Res.plurals.per_day_for, f.daysLeft, f.daysLeft.toString()), moneyCompact(perDay), strong = true)
         }
     }
 }

@@ -176,7 +176,8 @@ private fun ReminderRow(repository: ExpenserRepository, snackbar: SnackbarHostSt
     val scope = rememberCoroutineScope()
     val notifications = rememberNotificationAccess()
     val value by repository.settingFlow(key).collectAsState(initial = null)
-    SwitchRow(title, checked = value == "1", subtitle = hint, leading = { SettingIcon(icon) }) { on ->
+    val isBlocked = value == "1" && !notifications.isAllowed()
+    SwitchRow(title, checked = value == "1", subtitle = if (isBlocked) stringResource(Res.string.notifications_blocked) else hint, leading = { SettingIcon(icon) }) { on ->
         scope.launch {
             if (!on || notifications.request()) repository.putSetting(key, if (on) "1" else "0")
             else snackbar.showSnackbar(getString(Res.string.notifications_blocked))

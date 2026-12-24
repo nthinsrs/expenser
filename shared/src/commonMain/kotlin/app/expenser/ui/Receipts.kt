@@ -3,6 +3,7 @@ package app.expenser.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
@@ -47,10 +48,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.window.Dialog
 import app.expenser.data.ExpenserRepository
 import app.expenser.data.NewReceipt
@@ -127,9 +133,9 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         draft.ids.forEach { id ->
-            val image = receiptImage(repository, draft, id)
+            val image = receiptImage(repository, draft, id, PREVIEW)
             Box(
-                Modifier.size(64.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                Modifier.size(PREVIEW).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable { draft.viewing = id },
             ) {
                 if (image != null) {
@@ -138,7 +144,7 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
             }
         }
         repeat(draft.coming) {
-            Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small), Alignment.Center) {
+            Box(Modifier.size(PREVIEW).background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small), Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             }
         }
@@ -168,15 +174,22 @@ fun ReceiptStrip(repository: ExpenserRepository, draft: ReceiptDraft, onFailed: 
     }
 }
 
+/** With an [edge] the picture is only as large as it needs to be for that. */
 @Composable
-private fun receiptImage(repository: ExpenserRepository, draft: ReceiptDraft, id: String): ImageBitmap? =
-    produceState<ImageBitmap?>(null, id) {
+private fun receiptImage(repository: ExpenserRepository, draft: ReceiptDraft, id: String, edge: Dp? = null): ImageBitmap? {
+    val pixels = with(LocalDensity.current) { edge?.roundToPx() }
+    return produceState<ImageBitmap?>(null, id) {
         value = withContext(Dispatchers.Default) {
-            (draft.newData(id) ?: repository.receiptData(id))?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() }
+            (draft.newData(id) ?: repository.receiptData(id))?.let { photo ->
+                runCatching { if (pixels == null) photo.decodeToImageBitmap() else ReceiptDecoder.preview(photo, pixels) }.getOrNull()
+            }
         }
     }.value
+}
 
 private const val MAX_ZOOM = 6f
+private const val TAP_ZOOM = 3f
+private val PREVIEW = 64.dp
 
 @Composable
 private fun ReceiptViewer(image: ImageBitmap?, onRemove: () -> Unit, onClose: () -> Unit) {
@@ -184,19 +197,28 @@ private fun ReceiptViewer(image: ImageBitmap?, onRemove: () -> Unit, onClose: ()
         var zoom by remember { mutableFloatStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
         var box by remember { mutableStateOf(IntSize.Zero) }
-        val transform = rememberTransformableState { zoomChange, pan, _ ->
-            zoom = (zoom * zoomChange).coerceIn(1f, MAX_ZOOM)
+        fun moveTo(place: Offset) {
             // Half of what the zoom adds is as far as the picture can move to either side.
             val limitX = box.width * (zoom - 1) / 2
             val limitY = box.height * (zoom - 1) / 2
-            offset = Offset((offset.x + pan.x).coerceIn(-limitX, limitX), (offset.y + pan.y).coerceIn(-limitY, limitY))
+            offset = Offset(place.x.coerceIn(-limitX, limitX), place.y.coerceIn(-limitY, limitY))
+        }
+        val transform = rememberTransformableState { zoomChange, pan, _ ->
+            zoom = (zoom * zoomChange).coerceIn(1f, MAX_ZOOM)
+            moveTo(offset + pan)
         }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (image != null) {
                 Image(
                     image,
                     stringResource(Res.string.receipt),
-                    Modifier.fillMaxSize().onSizeChanged { box = it }.transformable(transform).graphicsLayer {
+                    Modifier.fillMaxSize().onSizeChanged { box = it }.transformable(transform).pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { tap ->
+                            zoom = if (zoom > 1f) 1f else TAP_ZOOM
+                            // What was tapped stays under the finger.
+                            moveTo((box.center.toOffset() - tap) * (zoom - 1))
+                        })
+                    }.graphicsLayer {
                         scaleX = zoom
                         scaleY = zoom
                         translationX = offset.x

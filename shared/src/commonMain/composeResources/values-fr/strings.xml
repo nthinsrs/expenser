@@ -1,11 +1,9 @@
 <resources>
-    <string name="spent_this_month">Dépensé ce mois-ci</string>
     <string name="income">Revenus</string>
     <string name="spent">Dépensé</string>
     <string name="left">Reste</string>
     <string name="by_category">Par catégorie</string>
     <string name="income_sources">Revenus</string>
-    <string name="percent_of_month">%1$s % du mois</string>
     <string name="budget_of">%1$s sur %2$s</string>
     <string name="budget_over">%1$s de trop</string>
     <string name="budget_left">Reste %1$s</string>
@@ -34,7 +32,7 @@
         <item quantity="one">%1$s entrée</item>
         <item quantity="other">%1$s entrées</item>
     </plurals>
-    <string name="no_entries">Aucune entrée ce mois-ci.</string>
+    <string name="no_entries">Aucune entrée.</string>
     <string name="total">Total</string>
     <string name="budget">Budget</string>
     <string name="previous_month">Mois précédent</string>
@@ -55,6 +53,7 @@
     <string name="monthly_budget">Budget mensuel</string>
     <string name="no_budget_hint">Laisser vide si aucun budget</string>
     <string name="archived">Archivées</string>
+    <string name="archived_one">Archivée</string>
     <string name="archive">Archiver</string>
     <string name="archive_hint">N’apparaît plus à l’ajout d’une entrée. Les anciennes entrées ne changent pas.</string>
     <string name="move_up">Monter</string>
@@ -65,6 +64,7 @@
     </plurals>
     <string name="budget_value">Budget %1$s</string>
     <string name="overall_budget">Budget mensuel global</string>
+    <string name="all_spending">Toutes les dépenses</string>
     <string name="overall_budget_hint">Pour toutes vos dépenses du mois.</string>
     <string name="not_set">Non défini</string>
     <string name="clear">Effacer</string>
@@ -83,12 +83,12 @@
     <string name="every_n_weeks">Toutes les %1$s semaines</string>
     <string name="every_n_months">Tous les %1$s mois</string>
     <string name="every_n_years">Tous les %1$s ans</string>
-    <string name="interval">Tous les</string>
+    <string name="interval">Intervalle</string>
     <string name="start_date">Début</string>
     <string name="end_date">Fin</string>
     <string name="never">Jamais</string>
     <string name="paused">En pause</string>
-    <string name="next_on">Prochaine : %1$s</string>
+    <string name="next_on">Prochaine : %1$s</string>
     <string name="ended">Terminée</string>
     <string name="delete_recurring_title">Supprimer cette entrée récurrente?</string>
     <string name="delete_recurring_body">Les entrées déjà ajoutées seront conservées.</string>
@@ -97,7 +97,7 @@
     <string name="period_month">Ce mois-ci</string>
     <string name="period_3_months">3 mois</string>
     <string name="period_year">Cette année</string>
-    <string name="period_all">Tout</string>
+    <string name="period_all">Toutes les dates</string>
     <string name="no_results">Aucune entrée correspondante.</string>
     <string name="app_lock">Verrouillage</string>
     <string name="app_lock_hint">Avec votre empreinte, votre visage ou le verrouillage de l’écran. Masque aussi les montants hors de l’application.</string>
@@ -153,7 +153,7 @@
     <string name="what_changed">Ce qui a changé</string>
     <string name="compared_with">Comparé à %1$s</string>
     <string name="compared_same_days">Comparé aux mêmes jours en %1$s</string>
-    <string name="amount_before">Avant : %1$s</string>
+    <string name="amount_before">Avant : %1$s</string>
     <string name="no_expenses_period">Aucune dépense à comparer.</string>
     <string-array name="months_short">
         <item>janv.</item><item>févr.</item><item>mars</item><item>avr.</item>
@@ -186,14 +186,15 @@
     <!-- Sauvegarde -->
     <string name="backup">Sauvegarder</string>
     <string name="backup_never">Aucune sauvegarde pour l’instant. Vos entrées sont seulement sur ce téléphone.</string>
-    <string name="backup_last">Dernière sauvegarde : %1$s</string>
+    <string name="backup_last">Dernière sauvegarde : %1$s</string>
     <string name="backup_done">Sauvegarde enregistrée.</string>
     <string name="backup_failed">Impossible d’enregistrer la sauvegarde.</string>
     <string name="restore">Restaurer une sauvegarde</string>
-    <string name="restore_hint">À partir d’un fichier de sauvegarde.</string>
+    <string name="restore_hint">Faite sur ce téléphone ou un autre.</string>
     <string name="files_not_encrypted">Les sauvegardes et les rapports ne sont pas chiffrés. Gardez-les en lieu sûr.</string>
+    <string name="setup_backup_note">Sans mot de passe, les sauvegardes ne sont pas chiffrées. Vous pouvez en choisir un dans les réglages.</string>
     <string name="restore_title">Restaurer cette sauvegarde?</string>
-    <string name="restore_from">Enregistrée le %1$s, avec :</string>
+    <string name="restore_from">Enregistrée le %1$s, avec :</string>
     <plurals name="photos_count">
         <item quantity="one">%1$s photo de reçu</item>
         <item quantity="other">%1$s photos de reçus</item>
@@ -242,7 +243,7 @@
     <string name="auto_folder">Un dossier</string>
     <string name="auto_folder_hint">Sur ce téléphone ou une carte mémoire. Garde les 5 dernières sauvegardes.</string>
     <string name="auto_file">Un seul fichier</string>
-    <string name="auto_file_hint">Fonctionne avec Google Drive et d’autres applis infonuagiques. Remplacé chaque fois.</string>
+    <string name="auto_file_hint">Fonctionne avec Google Drive et d’autres applications infonuagiques. Remplacé chaque fois.</string>
     <string name="auto_turn_off">Désactiver</string>
     <string name="auto_done">Sauvegarde automatique activée. Première sauvegarde enregistrée.</string>
     <string name="auto_failed_now">Impossible d’enregistrer une sauvegarde à cet endroit. Essayez ailleurs.</string>
@@ -253,12 +254,12 @@
     <!-- Encrypted data -->
     <string name="data_encrypted">Vos données sont chiffrées sur ce téléphone.</string>
     <string name="data_not_encrypted">Vos données ne sont pas encore chiffrées. Fermez l’application et rouvrez-la pour réessayer.</string>
-    <string name="data_preparing">Chiffrement de vos données…</string>
+    <string name="data_preparing">Ouverture de vos données…</string>
     <string name="data_unreadable_title">Impossible d’ouvrir vos données</string>
     <string name="data_unreadable_body">La clé est absente de ce téléphone, ou le fichier est endommagé.\n\nSi vous venez de changer de téléphone, choisissez un mot de passe dans les réglages de l’application sur l’ancien. Refaites ensuite le transfert, ou restaurez une sauvegarde ici.</string>
     <string name="try_again">Réessayer</string>
-    <string name="start_again">Recommencer</string>
-    <string name="start_again_title">Recommencer sans données?</string>
+    <string name="start_again">Repartir de zéro</string>
+    <string name="start_again_title">Repartir de zéro?</string>
     <string name="start_again_body">Vos anciennes données seront mises de côté, pas supprimées. Vous pourrez restaurer une sauvegarde dans les réglages.</string>
     <string name="enter_password_title">Entrez votre mot de passe</string>
     <string name="enter_password_body">Celui choisi dans les réglages de l’application. Il n’est demandé qu’une fois sur ce téléphone.</string>
@@ -266,7 +267,7 @@
 
     <!-- Entrées -->
     <string name="duplicate">Dupliquer</string>
-    <string name="select">Sélection</string>
+    <string name="select">Sélectionner</string>
     <string name="change_category">Changer la catégorie</string>
     <plurals name="entries_deleted">
         <item quantity="one">Entrée supprimée</item>
@@ -284,16 +285,16 @@
     <string name="photo_failed">Impossible d’ouvrir cette photo.</string>
 
     <!-- Budgets et rappels -->
-    <string name="budget_alert_near">%1$s : %2$s % du budget utilisé</string>
-    <string name="budget_alert_over">%1$s : budget dépassé de %2$s</string>
-    <string name="budget_alert_over_private">%1$s : budget dépassé</string>
+    <string name="budget_alert_near">%1$s : %2$s % du budget utilisé</string>
+    <string name="budget_alert_over">%1$s : budget dépassé de %2$s</string>
+    <string name="budget_alert_over_private">%1$s : budget dépassé</string>
     <string name="reminders_section">Rappels</string>
     <string name="remind_budgets">Alertes de budget</string>
-    <string name="remind_budgets_hint">Quand vous atteignez 80 % d’un budget ou le dépassez.</string>
+    <string name="remind_budgets_hint">Quand vous atteignez 80 % d’un budget ou le dépassez.</string>
     <string name="remind_recurring">Entrées récurrentes</string>
     <string name="remind_recurring_hint">La veille de la date prévue.</string>
     <string name="notifications_blocked">Les notifications sont désactivées dans les réglages du téléphone.</string>
-    <string name="due_tomorrow">Demain : %1$s</string>
+    <string name="due_tomorrow">Demain : %1$s</string>
     <string name="less">Moins</string>
     <string name="more">Plus</string>
     <string name="backspace">Effacer le dernier caractère</string>
@@ -305,7 +306,7 @@
     <string name="favourite_front">Mettre en premier</string>
     <string name="remove_favourite">Retirer des favoris</string>
     <string name="more_options">Autres options</string>
-    <string name="entry_added">Ajouté : %1$s, %2$s</string>
+    <string name="entry_added">Ajouté : %1$s, %2$s</string>
     <string name="left_per_day">Reste par jour</string>
     <string name="likely_total">Total probable</string>
     <string name="forecast_title">Prévision du mois</string>
@@ -343,7 +344,7 @@
     <string name="tag_delete_title">Supprimer cette étiquette?</string>
     <string name="tag_delete_body">Les entrées avec cette étiquette seront conservées.</string>
     <string name="tag_all">Toutes les étiquettes</string>
-    <string name="percent">%1$s %</string>
+    <string name="percent">%1$s %</string>
     <string name="goals">Objectifs d’épargne</string>
     <string name="goals_hint">Mettez de l’argent de côté. Ce n’est pas compté comme une dépense.</string>
     <string name="goal_none">Aucun objectif. L’argent mis de côté n’est pas compté comme une dépense.</string>
@@ -364,7 +365,7 @@
     <string name="goal_empty">Rien de côté pour l’instant.</string>
     <string name="goal_delete_title">Supprimer cet objectif?</string>
     <string name="goal_delete_body">Son historique sera aussi supprimé. Vos entrées ne changeront pas.</string>
-    <string name="goal_only">Seulement %1$s disponible</string>
+    <string name="goal_only">Il n’y a que %1$s</string>
     <string name="deleted">Supprimé</string>
     <string name="carry_budget">Reporter le budget inutilisé</string>
     <string name="carry_budget_hint">Ce qui reste à la fin du mois s’ajoute au suivant. Les dépassements ne sont pas reportés.</string>
@@ -378,10 +379,10 @@
     <string name="import_day_first">Jour d’abord</string>
     <string name="import_month_first">Mois d’abord</string>
     <string name="import_date_note">Jour ou mois en premier? Vérifiez que les dates sont bonnes.</string>
-    <string name="import_skipped">Lignes ignorées (incomplètes ou en attente) : %1$s</string>
+    <string name="import_skipped">Lignes ignorées (incomplètes ou en attente) : %1$s</string>
     <string name="import_categories">Choisir les catégories</string>
     <string name="import_nothing">Rien de nouveau. Ces entrées ont déjà été ajoutées.</string>
-    <string name="tag_unused">Aucune entrée.</string>
+    <string name="entries_none">Aucune entrée pour l’instant.</string>
     <string name="planning_section">Planification</string>
     <string name="goal_of">sur %1$s</string>
     <string name="created_on">Créé le %1$s</string>
@@ -395,7 +396,7 @@
     <string name="budgets_over_overall">Le total de vos budgets par catégorie dépasse votre budget global.</string>
     <string name="carries_over">Budget inutilisé reporté</string>
     <string name="update_ready">La version %1$s est prête. Touchez pour l’installer.</string>
-    <string name="update_downloading">Téléchargement de la version %1$s : %2$s %</string>
+    <string name="update_downloading">Téléchargement de la version %1$s : %2$s %</string>
     <string name="update_installing">Installation de la version %1$s. L’application se fermera un instant.</string>
     <string name="update_not_downloaded">Impossible de télécharger la mise à jour.</string>
     <string name="update_not_installed">Impossible d’installer la mise à jour.</string>
@@ -404,54 +405,54 @@
     <string name="update_browser">Télécharger dans le navigateur</string>
     <string name="update_browser_hint">Ouvrez ensuite le fichier pour l’installer.</string>
     <string name="update_allow_title">Autoriser les mises à jour</string>
-    <string name="update_allow_body">Android ne le demande qu’une fois. À l’écran suivant, activez « Autoriser cette source », puis revenez ici.\n\nEnsuite, les mises à jour s’installent quand vous n’utilisez pas l’application. Vous pouvez désactiver cette option dans les réglages.</string>
+    <string name="update_allow_body">Android ne le demande qu’une fois. À l’écran suivant, activez « Autoriser cette source », puis revenez ici.\n\nEnsuite, les mises à jour s’installent quand vous n’utilisez pas l’application. Vous pouvez désactiver cette option dans les réglages.</string>
     <string name="update_allow_button">Continuer</string>
     <string name="update_done">Version %1$s installée</string>
     <string name="update_news">Nouveautés</string>
     <string name="update_blocked">Android a bloqué la mise à jour.</string>
     <string name="update_no_space">Pas assez d’espace pour la mise à jour.</string>
     <string name="import_pdf">Aucune opération trouvée dans ce PDF. Essayez le téléchargement OFX, QFX ou CSV de votre banque.</string>
-    <string name="import_spreadsheet">Les fichiers Excel ne peuvent pas être importés. Enregistrez-le d’abord en CSV, ou téléchargez un fichier OFX ou CSV de votre banque.</string>
-    <string name="statement_known">Déjà importées : %1$s</string>
+    <string name="import_spreadsheet">C’est un fichier Excel. Enregistrez-le d’abord en CSV, ou téléchargez un fichier PDF, OFX ou CSV de votre banque.</string>
+    <string name="statement_known">Déjà importées : %1$s</string>
     <string name="statement_currency">Les montants de ce fichier sont en %1$s. Ils ne seront pas convertis.</string>
     <string name="statement_swap">Inverser dépenses et revenus</string>
     <string name="statement_swap_hint">Activez si les achats apparaissent comme des revenus.</string>
     <string name="statement_left_out">Non incluses</string>
     <string name="statement_left_out_note">Touchez pour voir les détails et choisir quoi ajouter.</string>
-    <string name="statement_ticked">sélection : %1$s</string>
+    <string name="statement_ticked">sélection : %1$s</string>
     <string name="statement_already_here">Doublons possibles</string>
     <string name="statement_transfers">Virements et paiements de carte</string>
     <string name="statement_refunds">Remboursements</string>
     <string name="statement_twin">Correspond à %1$s, %2$s</string>
     <string name="select_all">Tout sélectionner</string>
     <string name="statement_unknown">Non reconnues</string>
-    <string name="statement_unknown_note">Ajoutées à %1$s si vous ne choisissez pas de catégorie. Vos choix seront enregistrés.</string>
-    <string name="statement_recognised">Reconnues</string>
-    <string name="statement_recognised_note">Touchez pour changer la catégorie.</string>
+    <string name="statement_unknown_note">Ajoutées à %1$s si vous ne choisissez pas de catégorie. Vos choix serviront aussi la prochaine fois.</string>
+    <string name="statement_recognized">Reconnues</string>
+    <string name="statement_recognized_note">Touchez pour changer la catégorie.</string>
     <string name="statement_leave_out">Ne pas importer</string>
     <string name="show_all">Tout afficher (%1$s)</string>
     <string name="insights">Faits saillants</string>
     <string name="insights_none">Rien pour l’instant. Il faut trois mois complets d’entrées.</string>
-    <string name="insight_name">%1$s : %2$s</string>
+    <string name="insight_name">%1$s : %2$s</string>
     <string name="insight_regular_note">%1$s depuis %2$s. Ajouter aux entrées récurrentes?</string>
     <string name="insight_not_regular">Ne plus afficher</string>
     <string name="insight_hidden">Suggestion masquée</string>
-    <string name="insight_price">%1$s : de %2$s à %3$s</string>
+    <string name="insight_price">%1$s : de %2$s à %3$s</string>
     <string name="insight_price_more">Environ %1$s de plus par an</string>
     <string name="insight_price_less">Environ %1$s de moins par an</string>
-    <string name="insight_yearly_note">Dernier paiement le %1$s. Bientôt à payer de nouveau?</string>
+    <string name="insight_yearly_note">Dernier paiement le %1$s. À payer de nouveau bientôt?</string>
     <string name="insight_same_days">%1$s dépensés jusqu’ici</string>
     <string name="insight_same_days_note">D’habitude environ %1$s à ce jour, sans les entrées récurrentes.</string>
-    <string name="insight_category">%1$s : %2$s en %3$s</string>
+    <string name="insight_category">%1$s : %2$s en %3$s</string>
     <string name="insight_category_high">Le plus élevé en %1$s mois, d’habitude environ %2$s</string>
     <string name="insight_category_low">Le plus bas en %1$s mois, d’habitude environ %2$s</string>
-    <string name="insight_fixed">Entrées récurrentes : environ %1$s par mois</string>
-    <string name="insight_fixed_note">Tout le reste : d’habitude environ %1$s</string>
+    <string name="insight_fixed">Dépenses récurrentes : environ %1$s par mois</string>
+    <string name="insight_fixed_note">Tout le reste : d’habitude environ %1$s</string>
     <string name="insight_left">Vous avez gardé %1$s de vos revenus</string>
     <string name="insight_left_note">%1$s sur les %2$s derniers mois complets</string>
     <string name="insight_overspent">Vous avez dépensé %1$s de plus que vos revenus</string>
     <string name="insight_overspent_note">Sur les %1$s derniers mois complets</string>
-    <string name="insight_small">%1$s achats de moins de %2$s : %3$s</string>
+    <string name="insight_small">%1$s achats de moins de %2$s : %3$s</string>
     <string name="insight_small_note">En %1$s</string>
     <string name="insight_year">%1$s dépensés pendant les %2$s derniers mois complets</string>
     <string name="insight_year_note">%1$s pendant les mêmes mois un an plus tôt</string>
@@ -495,10 +496,38 @@
     <string name="ask_period">Du %1$s au %2$s, en dollars canadiens.</string>
     <string name="ask_unfinished">%1$s n’est pas terminé.</string>
     <string name="ask_facts">Les totaux sont exacts, utilisez-les tels quels. Mes revenus ne sont pas inclus.</string>
-    <string name="ask_by_shop">Par commerce ou description, pour toute la période :</string>
+    <string name="ask_by_shop">Par commerce ou description, pour toute la période :</string>
     <string name="ask_no_description">Sans description</string>
     <string name="ask_e_transfers">Virements Interac</string>
     <string name="ask_times">%1$s fois</string>
     <string name="ask_rest">Le reste (%1$s)</string>
-    <string name="ask_line">%1$s : %2$s</string>
+    <string name="ask_line">%1$s : %2$s</string>
+    <string name="entry_not_saved">Entrée non enregistrée</string>
+    <string name="changes_not_saved">Modifications non enregistrées</string>
+    <string name="keep_editing">Reprendre</string>
+    <string name="show_subcategories">Voir les sous-catégories</string>
+    <string name="tag_exists">Cette étiquette existe déjà.</string>
+    <string name="colour_number">Couleur %1$s</string>
+    <string name="icon_pets">Animaux</string>
+    <string name="icon_school">École</string>
+    <string name="icon_travel">Voyage</string>
+    <string name="icon_flight">Avion</string>
+    <string name="icon_gift">Cadeau</string>
+    <string name="icon_kids">Enfants</string>
+    <string name="icon_fitness">Sport</string>
+    <string name="icon_phone">Téléphone</string>
+    <string name="icon_internet">Internet</string>
+    <string name="icon_insurance">Assurance</string>
+    <string name="icon_bank">Banque</string>
+    <string name="icon_work">Travail</string>
+    <string name="icon_repairs">Réparations</string>
+    <string name="icon_beauty">Beauté</string>
+    <string name="icon_clothing">Vêtements</string>
+    <string name="icon_books">Livres</string>
+    <string name="icon_games">Jeux</string>
+    <string name="category_delete_title">Supprimer cette catégorie?</string>
+    <string name="category_delete_body">Rien ne l’utilise.</string>
+    <string name="restore_done_password">Sauvegarde restaurée. Les prochaines auront le même mot de passe.</string>
+    <string name="statement_refunds_note">Ajoutés comme revenus. Pour réduire vos dépenses, soustrayez-les plutôt de l’achat.</string>
+
 </resources>

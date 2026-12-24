@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
@@ -62,7 +63,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
+import app.expenser.domain.Category
 import app.expenser.domain.CategoryChange
+import app.expenser.domain.Comparison
 import app.expenser.domain.Entry
 import app.expenser.domain.Insight
 import app.expenser.domain.Insights
@@ -97,6 +100,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringArrayResource
@@ -122,14 +126,10 @@ fun TrendsScreen(
     val today = LocalDay.current
     val thisMonth = MonthKey.of(today)
     val selected = thisMonth.plus(-monthsBack)
-    val entries = remember(all, categories, rootId, today) {
-        val byId = categories.associateBy { it.id }
-        // Not what is planned for later this month.
-        all?.filter { it.kind == Kind.EXPENSE && it.date <= today && (rootId == null || MonthAggregator.rootId(it.categoryId, byId) == rootId) }
+    val nameOf = categoryNameResolver()
+    val shown by computed(all, categories, rootId, today, count, selected, nameOf) {
+        all?.let { Shown.of(it, categories, rootId, today, count, selected, nameOf) }
     }
-    val months = remember(entries, count, thisMonth) { Trends.months(entries.orEmpty(), thisMonth, count) }
-    val average = remember(months, all) { Trends.averageSpent(months, all?.minOfOrNull { it.date }, today) }
-    val comparison = remember(entries, categories, selected) { Trends.changes(categories, entries.orEmpty(), selected, today) }
     val recurring by repository.recurring.collectAsState(initial = null)
     val notRegular by repository.notRegular.collectAsState(initial = null)
     // Looks through every entry, so not where it could hold up drawing.
@@ -139,11 +139,7 @@ fun TrendsScreen(
         val hidden = notRegular ?: return@produceState
         value = withContext(Dispatchers.Default) { Insights.of(list, rules, categories, today, hidden) }
     }
-    val nameOf = categoryNameResolver()
-    val shops by produceState(emptyList<ShopTotal>(), entries, categories, selected) {
-        val names = categories.associate { it.id to nameOf(it) }
-        value = withContext(Dispatchers.Default) { Insights.topShops(entries.orEmpty().filter { MonthKey.of(it.date) == selected }, { names[it].orEmpty() }) }
-    }
+
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
@@ -160,7 +156,9 @@ fun TrendsScreen(
         snackbar = snackbar,
     ) {
         val facts = insights
-        if (entries == null || categories.isEmpty() || facts == null) return@ListScreen
+        // The month and the bars belong together, also while the next ones are worked out.
+        val (entries, months, average, comparison, shops, month) = shown ?: return@ListScreen
+        if (categories.isEmpty() || facts == null) return@ListScreen
         item("filters") {
             Row(
                 Modifier.contentWidth().horizontalScroll(rememberScrollState()),
@@ -182,12 +180,12 @@ fun TrendsScreen(
         item("chart") {
             SectionCard {
                 Text(
-                    stringResource(if (monthsBack == 0) Res.string.spent_so_far else Res.string.spent_in, monthInText(selected)),
+                    stringResource(if (month == thisMonth) Res.string.spent_so_far else Res.string.spent_in, monthInText(month)),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AnimatedAmount(
-                    months.first { it.month == selected }.spentCents,
+                    months.first { it.month == month }.spentCents,
                     MaterialTheme.typography.headlineMedium.merge(Tabular).copy(fontWeight = FontWeight.SemiBold),
                 )
                 Spacer(Modifier.height(16.dp))
@@ -202,21 +200,40 @@ fun TrendsScreen(
         if (rootId == null) item("insights") { InsightsCard(facts, categories.associateBy { it.id }, onOpenEntries, onRecurring, ::hide) }
         item("changes") {
             SectionCard {
-                val wholeMonth = comparison.previous.endInclusive == selected.plus(-1).lastDay
+                val wholeMonth = comparison.previous.endInclusive == month.plus(-1).lastDay
                 SectionTitle(
                     stringResource(Res.string.what_changed),
-                    stringResource(if (wholeMonth) Res.string.compared_with else Res.string.compared_same_days, monthInText(selected.plus(-1))),
+                    stringResource(if (wholeMonth) Res.string.compared_with else Res.string.compared_same_days, monthInText(month.plus(-1))),
                 )
                 if (comparison.changes.isEmpty()) EmptyText(stringResource(Res.string.no_expenses_period))
                 comparison.changes.forEachIndexed { i, change ->
                     if (i > 0) Divider()
-                    ChangeRow(change) { onOpenCategory(change.category.id, selected) }
+                    ChangeRow(change) { onOpenCategory(change.category.id, month) }
                 }
             }
         }
-        if (shops.isNotEmpty()) item("shops") { ShopsCard(shops, monthInText(selected), onOpenEntries) }
+        if (shops.isNotEmpty()) item("shops") { ShopsCard(shops, monthInText(month), onOpenEntries) }
         if (rootId == null && entries.isNotEmpty()) item("ask") {
             SectionCard { NavRow(stringResource(Res.string.ask_title), stringResource(Res.string.ask_hint), { SettingIcon(Icons.Rounded.AutoAwesome) }, onClick = onAsk) }
+        }
+    }
+}
+
+/** What the screen shows, for the [month] that was chosen. */
+private data class Shown(
+    val entries: List<Entry>, val months: List<MonthTotal>, val average: Long?, val comparison: Comparison, val shops: List<ShopTotal>, val month: MonthKey,
+) {
+    companion object {
+        fun of(all: List<Entry>, categories: List<Category>, rootId: String?, today: LocalDate, count: Int, month: MonthKey, nameOf: (Category) -> String): Shown {
+            val byId = categories.associateBy { it.id }
+            // Not what is planned for later this month.
+            val entries = all.filter { it.kind == Kind.EXPENSE && it.date <= today && (rootId == null || MonthAggregator.rootId(it.categoryId, byId) == rootId) }
+            val months = Trends.months(entries, MonthKey.of(today), count)
+            val names = categories.associate { it.id to nameOf(it) }
+            return Shown(
+                entries, months, Trends.averageSpent(months, all.minOfOrNull { it.date }, today), Trends.changes(categories, entries, month, today),
+                Insights.topShops(entries.filter { month.contains(it.date) }, { names[it].orEmpty() }), month,
+            )
         }
     }
 }
@@ -325,7 +342,7 @@ private fun MonthBars(months: List<MonthTotal>, averageCents: Long?, selected: M
                                 left = (size.width - w) / 2, top = size.height - h, right = (size.width + w) / 2, bottom = size.height,
                                 topLeftCornerRadius = round, topRightCornerRadius = round,
                             )
-                            drawPath(Path().apply { addRoundRect(bar) }, if (isSelected) accent else accent.copy(alpha = 0.38f))
+                            drawPath(Path().apply { addRoundRect(bar) }, if (isSelected) accent else accent.copy(alpha = 0.55f))
                         }
                     }
                 }
@@ -338,7 +355,8 @@ private fun MonthBars(months: List<MonthTotal>, averageCents: Long?, selected: M
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = axisWidth)) {
+        // Every bar says its month already.
+        Row(Modifier.fillMaxWidth().padding(start = axisWidth).clearAndSetSemantics {}) {
             months.forEach { m ->
                 val name = names.getOrElse(m.month.month - 1) { "" }
                 Text(

@@ -2,6 +2,7 @@ package app.expenser.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -138,6 +139,18 @@ expect fun rememberAuthenticator(): Authenticator
 interface NotificationAccess {
     /** True when notifications can be shown, after asking the user if necessary. */
     suspend fun request(): Boolean
+
+    /** The same without asking. */
+    val areAllowed: Boolean
+}
+
+/** Looks again when the user comes back from the settings of the phone. */
+@Composable
+fun NotificationAccess.isAllowed(): Boolean {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(true, this, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = areAllowed }
+    }.value
 }
 
 @Composable
@@ -153,4 +166,7 @@ expect object ReceiptDecoder {
 
     /** PDF files cannot hold WebP. */
     fun toJpeg(photo: ByteArray, maxEdge: Int): Jpeg
+
+    /** A smaller picture, but with no side below [minEdge]: a whole one takes 10 MB of memory. */
+    fun preview(photo: ByteArray, minEdge: Int): ImageBitmap
 }

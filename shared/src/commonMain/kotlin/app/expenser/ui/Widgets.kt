@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,7 +77,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun AmountField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, supporting: String? = null, isError: Boolean = false) {
     OutlinedTextField(
-        value = value,
+        value = if (currentLanguage() == "fr") value.replace('.', ',') else value,
         onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' || it == ',' }.take(12)) },
         label = { Text(label) },
         singleLine = true,
@@ -158,8 +159,17 @@ fun extraCategoryIcon(key: String): ImageVector? = when (key) {
 /** The date picker works in UTC midnights; this hides that. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PickDateDialog(date: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds())
+fun PickDateDialog(date: LocalDate, onPick: (LocalDate) -> Unit, earliest: LocalDate? = null, onDismiss: () -> Unit) {
+    val first = earliest?.atStartOfDayIn(TimeZone.UTC)?.toEpochMilliseconds()
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = date.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds(),
+        selectableDates = remember(first) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = first == null || utcTimeMillis >= first
+                override fun isSelectableYear(year: Int) = earliest == null || year >= earliest.year
+            }
+        },
+    )
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -174,7 +184,7 @@ fun PickDateDialog(date: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -
 
 /** A labelled date that opens the picker when tapped. Without a date it shows [none]. */
 @Composable
-fun DateField(label: String, date: LocalDate?, modifier: Modifier = Modifier, none: String = "", onPick: (LocalDate) -> Unit) {
+fun DateField(label: String, date: LocalDate?, modifier: Modifier = Modifier, none: String = "", earliest: LocalDate? = null, onPick: (LocalDate) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     Surface(
         onClick = { picking = true },
@@ -187,7 +197,7 @@ fun DateField(label: String, date: LocalDate?, modifier: Modifier = Modifier, no
             Text(date?.let { formatDate(it) } ?: none, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    if (picking) PickDateDialog(date ?: today(), onPick) { picking = false }
+    if (picking) PickDateDialog(date ?: maxOf(today(), earliest ?: today()), onPick, earliest) { picking = false }
 }
 
 /** A password input with a button to show what was typed. */

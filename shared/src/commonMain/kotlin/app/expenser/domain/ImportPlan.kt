@@ -1,5 +1,7 @@
 package app.expenser.domain
 
+import kotlinx.datetime.LocalDate
+
 /** Where each group of imported rows goes. */
 object ImportPlan {
     /** What other apps call the starter categories. */
@@ -38,7 +40,11 @@ object ImportPlan {
      * Makes the entries. Groups without a category in [targets] get a new one. The ids come from what is in the file,
      * so importing it again adds nothing twice.
      */
-    fun build(rows: List<ImportRow>, targets: Map<ImportGroup, String>, categories: List<Category>, colours: List<Long>, nameOf: (Category) -> String): Result {
+    fun build(
+        rows: List<ImportRow>, targets: Map<ImportGroup, String>, categories: List<Category>, colours: List<Long>, nameOf: (Category) -> String,
+        /** Places of rows that are not wanted. */
+        leaveOut: Set<Int> = emptySet(),
+    ): Result {
         val created = LinkedHashMap<String, Category>()
 
         fun create(kind: Kind, name: String, parent: Category?): Category {
@@ -56,8 +62,42 @@ object ImportPlan {
             create(group.kind, group.subcategory, parent).id
         }
 
-        val entries = rows.zip(idsOf(rows)) { r, id -> Entry(id, r.cents, r.kind, categoryFor(r.group), r.description, r.date) }
+        val ids = idsOf(rows)
+        val entries = rows.indices.filter { it !in leaveOut }.map { i ->
+            rows[i].let { r -> Entry(ids[i], r.cents, r.kind, categoryFor(r.group), r.description, r.date) }
+        }
         return Result(created.values.toList(), entries)
+    }
+
+    /** [imported] came in with the same file before, [likely] has an entry of the same day and amount. By place in the list of rows. */
+    class Here(val imported: Set<Int>, val likely: Map<Int, Entry>)
+
+    /** What is here already. [knownIds] are the ids of all entries, deleted ones too. */
+    fun alreadyHere(rows: List<ImportRow>, entries: List<Entry>, knownIds: Set<String>): Here {
+        val ids = idsOf(rows)
+        val idsInFile = ids.toHashSet()
+        val imported = rows.indices.filterTo(HashSet()) { ids[it] in knownIds }
+        val others = entries.filter { (it.splitId ?: it.id) !in idsInFile }
+        val likely = HashMap<Int, Entry>()
+
+        // Every entry stands for one row only.
+        fun match(open: Map<Triple<LocalDate, Kind, Long>, MutableList<Entry>>, isTwin: (ImportRow, Entry) -> Boolean) = rows.forEachIndexed { i, r ->
+            if (i in imported || i in likely) return@forEachIndexed
+            val there = open[Triple(r.date, r.kind, r.cents)] ?: return@forEachIndexed
+            val twin = there.indexOfFirst { isTwin(r, it) }
+            if (twin >= 0) likely[i] = there.removeAt(twin)
+        }
+
+        val single = others.groupByTo(HashMap()) { Triple(it.date, it.kind, it.amountCents) }
+        match(single) { row, entry -> CsvFile.plain(entry.description) == CsvFile.plain(row.description) }
+        match(single) { _, _ -> true }
+        // Our own export has a row for each part of a split purchase, another app has one for all of it.
+        val used = likely.values.mapNotNullTo(HashSet()) { it.splitId }
+        val whole = others.filter { it.splitId != null && it.splitId !in used }.groupBy { it.splitId }.values.map { parts ->
+            (parts.firstOrNull { it.id == it.splitId } ?: parts.first()) to parts.sumOf { it.amountCents }
+        }.groupByTo(HashMap(), { (main, total) -> Triple(main.date, main.kind, total) }, { it.first })
+        match(whole) { _, _ -> true }
+        return Here(imported, likely)
     }
 
     /** The same line of a file always gets the same id. */

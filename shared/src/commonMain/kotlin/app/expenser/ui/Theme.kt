@@ -81,7 +81,8 @@ private val BrandDark = darkColorScheme(
 @Immutable
 data class StatusColors(val warning: Color, val danger: Color, val positive: Color)
 
-private val LightStatus = StatusColors(warning = Color(0xFFC77700), danger = Color(0xFFD92D20), positive = Color(0xFF1E8A57))
+// The light ones are dark enough to read as small text on a card.
+private val LightStatus = StatusColors(warning = Color(0xFF9A5B00), danger = Color(0xFFC4281C), positive = Color(0xFF187A4C))
 private val DarkStatus = StatusColors(warning = Color(0xFFFFB547), danger = Color(0xFFFF7A6E), positive = Color(0xFF6FD6A0))
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }

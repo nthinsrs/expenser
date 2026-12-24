@@ -40,6 +40,7 @@ import app.expenser.resources.Res
 import app.expenser.resources.all_categories
 import app.expenser.resources.all_entries
 import app.expenser.resources.clear
+import app.expenser.resources.entries_none
 import app.expenser.resources.expenses
 import app.expenser.resources.filter_all
 import app.expenser.resources.income
@@ -60,10 +61,10 @@ import org.jetbrains.compose.resources.stringResource
 private enum class Period(val label: StringResource) {
     MONTH(Res.string.period_month), THREE_MONTHS(Res.string.period_3_months), YEAR(Res.string.period_year), ALL(Res.string.period_all);
 
-    fun from(today: LocalDate): LocalDate? = when (this) {
-        MONTH -> MonthKey.of(today).firstDay
-        THREE_MONTHS -> MonthKey.of(today).plus(-2).firstDay
-        YEAR -> LocalDate(today.year, 1, 1)
+    fun dates(today: LocalDate): ClosedRange<LocalDate>? = when (this) {
+        MONTH -> MonthKey.of(today).days
+        THREE_MONTHS -> MonthKey.of(today).plus(-2).firstDay..MonthKey.of(today).lastDay
+        YEAR -> LocalDate(today.year, 1, 1)..LocalDate(today.year, 12, 31)
         ALL -> null
     }
 }
@@ -78,6 +79,8 @@ private class ShownEntries(val entries: List<Entry>) {
 @Composable
 fun AllEntriesScreen(
     repository: ExpenserRepository,
+    /** Starts with this month. */
+    month: MonthKey?,
     onBack: () -> Unit,
     onOpenEntry: (String) -> Unit,
     onChange: (before: List<Entry>, after: List<Entry>) -> Unit,
@@ -88,18 +91,22 @@ fun AllEntriesScreen(
     val withReceipt by repository.entriesWithReceipts.collectAsState(initial = emptySet())
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
-    var period by rememberSaveable { mutableStateOf(Period.ALL) }
+    val day = LocalDay.current
+    val otherMonth = month?.takeUnless { it.contains(day) }
+    // Null stands for the month that the screen was opened with.
+    var period by rememberSaveable { mutableStateOf(if (month == null) Period.ALL else if (otherMonth == null) Period.MONTH else null) }
+    val dates = when (val p = period) { null -> month?.days; else -> p.dates(day) }
     var rootId by rememberSaveable { mutableStateOf<String?>(null) }
     var tagId by rememberSaveable { mutableStateOf<String?>(null) }
     val tags by repository.tags.collectAsState(initial = emptyList())
     val nameOf = categoryNameResolver()
     val byId = remember(categories) { categories.associateBy { it.id } }
-    val filter = EntryFilter(query, kind, rootId, period.from(today()), null, tagId)
+    val filter = EntryFilter(query, kind, rootId, dates?.start, dates?.endInclusive, tagId)
     val result by computed(entries, categories, tags, filter, nameOf) {
         entries?.takeIf { categories.isNotEmpty() }?.let { ShownEntries(filter.apply(it, categories, tags, nameOf)) }
     }
     val found = result
-    val selection = remember { EntrySelection() }
+    val selection = rememberOnScreen("selection") { EntrySelection() }
     // Only what is on the list, so nothing out of sight is changed.
     val chosen = remember(found, selection.ids) { selection.ids?.let { ids -> found?.entries.orEmpty().filter { it.id in ids } } }
     PlatformBackHandler(enabled = chosen != null) { selection.end() }
@@ -144,6 +151,7 @@ fun AllEntriesScreen(
                     TagFilterChip(tags, tagId) { tagId = it }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (otherMonth != null) FilterChip(selected = period == null, onClick = { period = null }, label = { Text(monthTitle(otherMonth)) })
                     Period.entries.forEach { p ->
                         FilterChip(selected = period == p, onClick = { period = p }, label = { Text(stringResource(p.label)) })
                     }
@@ -162,7 +170,7 @@ fun AllEntriesScreen(
         }
         if (found.entries.isEmpty()) {
             item("empty") {
-                EmptyText(stringResource(Res.string.no_results))
+                EmptyText(stringResource(if (entries.isNullOrEmpty()) Res.string.entries_none else Res.string.no_results))
             }
         }
         items(found.days, key = { it.first.toString() }) { (date, list) -> DayCard(date, list, byId, withReceipt, onOpenEntry, selection) }

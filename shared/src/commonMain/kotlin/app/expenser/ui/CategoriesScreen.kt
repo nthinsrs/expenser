@@ -17,11 +17,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
@@ -48,9 +54,14 @@ import app.expenser.resources.Res
 import app.expenser.resources.archive
 import app.expenser.resources.archive_hint
 import app.expenser.resources.archived
+import app.expenser.resources.archived_one
 import app.expenser.resources.budget_value
 import app.expenser.resources.categories
+import app.expenser.resources.category_delete_body
+import app.expenser.resources.category_delete_title
 import app.expenser.resources.colour
+import app.expenser.resources.colour_number
+import app.expenser.resources.delete
 import app.expenser.resources.edit_category
 import app.expenser.resources.icon
 import app.expenser.resources.name
@@ -104,7 +115,7 @@ fun CategoriesScreen(
                         ReorderableRows(subs, { it.id }, list, reorder) { sub, _, subActions, subHandle ->
                             CategoryManageRow(
                                 category = sub,
-                                subtitle = if (sub.archived) stringResource(Res.string.archived) else null,
+                                subtitle = if (sub.archived) stringResource(Res.string.archived_one) else null,
                                 indent = true,
                                 modifier = subActions,
                                 handle = subHandle,
@@ -196,8 +207,14 @@ fun CategoryEditScreen(
     val parentChoices = all.filter { it.kind == kind && it.parentId == null && it.id != categoryId && !it.archived }
     // A sub-category counts in the budget of the category it belongs to.
     val hasBudget = kind == Kind.EXPENSE && parentId == null
-    val budgetCents = budget.takeIf { hasBudget && it.isNotBlank() }?.let { Money.parseCents(it) }
-    val budgetValid = !hasBudget || budget.isBlank() || (budgetCents != null && budgetCents > 0)
+    // Zero is no budget.
+    val budgetCents = budget.takeIf { hasBudget }?.let { Money.parseCents(it) }?.takeIf { it > 0 }
+    val budgetValid = !hasBudget || budget.isBlank() || Money.parseCents(budget) != null
+    // One that has entries can only be archived. The last one stays, so that there is always a category to choose.
+    val canDelete by produceState(false, existing?.id, all) {
+        value = existing != null && all.any { it.kind == kind && it.parentId == null && !it.archived && it.id != existing.id } && !repository.isCategoryUsed(existing.id)
+    }
+    var confirmDelete by remember { mutableStateOf(false) }
     val canSave = loaded && name.isNotBlank() && budgetValid
 
     val saver = rememberSaver()
@@ -226,18 +243,14 @@ fun CategoryEditScreen(
         canSave = canSave,
         saver = saver,
         onSave = ::save,
+        actions = {
+            if (canDelete) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
+        },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CategoryBadge(Category("preview", name, null, kind, colour, icon), size = 56.dp, selected = true)
             Spacer(Modifier.width(16.dp))
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(40) },
-                label = { Text(stringResource(Res.string.name)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                shape = MaterialTheme.shapes.medium,
-            )
+            NameField(name, { name = it }, stringResource(Res.string.name), Modifier.weight(1f))
         }
 
         if (!hasChildren) {
@@ -247,10 +260,12 @@ fun CategoryEditScreen(
         FieldLabel(stringResource(Res.string.colour))
         AdaptiveGrid(CategoryPalette, minCell = 40.dp, gap = 10.dp) { c, cell ->
             val selected = c == colour
+            val label = stringResource(Res.string.colour_number, (CategoryPalette.indexOf(c) + 1).toString())
             Box(
                 cell.background(Color(c), CircleShape)
                     .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                    .selectable(selected) { colour = c },
+                    .selectable(selected, role = Role.RadioButton) { colour = c }
+                    .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White) }
         }
@@ -264,10 +279,10 @@ fun CategoryEditScreen(
                 shape = MaterialTheme.shapes.small,
                 color = if (selected) Color(colour).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
                 border = if (selected) BorderStroke(2.dp, Color(colour)) else null,
-                modifier = cell,
+                modifier = cell.semantics { role = Role.RadioButton },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(categoryIcon(key), key, tint = if (selected) Color(colour) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(categoryIcon(key), iconName(key), tint = if (selected) Color(colour) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -276,6 +291,16 @@ fun CategoryEditScreen(
 
         if (existing != null) {
             SwitchRow(stringResource(Res.string.archive), archived, subtitle = stringResource(Res.string.archive_hint)) { archived = it }
+        }
+    }
+
+    if (confirmDelete && existing != null) {
+        ConfirmDialog(
+            stringResource(Res.string.category_delete_title), stringResource(Res.string.category_delete_body), stringResource(Res.string.delete),
+            onDismiss = { confirmDelete = false }, danger = true,
+        ) {
+            confirmDelete = false
+            scope.launch { repository.deleteCategory(existing.id); onDone() }
         }
     }
 }

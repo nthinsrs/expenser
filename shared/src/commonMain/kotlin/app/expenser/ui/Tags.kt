@@ -40,6 +40,7 @@ import app.expenser.resources.Res
 import app.expenser.resources.by_category
 import app.expenser.resources.delete
 import app.expenser.resources.entries_count
+import app.expenser.resources.entries_none
 import app.expenser.resources.income
 import app.expenser.resources.name
 import app.expenser.resources.ok
@@ -53,9 +54,9 @@ import app.expenser.resources.tag_all
 import app.expenser.resources.tag_delete_body
 import app.expenser.resources.tag_delete_title
 import app.expenser.resources.tag_edit
+import app.expenser.resources.tag_exists
 import app.expenser.resources.tag_new
 import app.expenser.resources.tag_none
-import app.expenser.resources.tag_unused
 import app.expenser.resources.tags
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
@@ -136,7 +137,7 @@ fun TagsScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpen: (Stri
                     if (i > 0) Divider()
                     NavRow(
                         total.tag.name,
-                        subtitle = if (total.from != null && total.to != null) formatPeriod(total.from, total.to) else stringResource(Res.string.tag_unused),
+                        subtitle = if (total.from != null && total.to != null) formatPeriod(total.from, total.to) else stringResource(Res.string.entries_none),
                         leading = { SettingIcon(Icons.AutoMirrored.Rounded.Label) },
                         trailing = { if (total.count > 0) AmountText(total.spentCents, Kind.EXPENSE) },
                     ) { onOpen(total.tag.id) }
@@ -222,6 +223,6 @@ private fun TagNameDialog(repository: ExpenserRepository, tag: Tag?, tags: List<
         canConfirm = name.isNotBlank() && !taken,
         onConfirm = { scope.launch { repository.saveTag(Tag(tag?.id ?: ExpenserRepository.newId(), name)); onDismiss() } },
     ) {
-        NameField(name, { name = it }, stringResource(Res.string.name))
+        NameField(name, { name = it }, stringResource(Res.string.name), error = if (taken) stringResource(Res.string.tag_exists) else null)
     }
 }

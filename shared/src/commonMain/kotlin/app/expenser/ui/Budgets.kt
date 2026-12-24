@@ -55,11 +55,10 @@ fun BudgetsScreen(repository: ExpenserRepository, onBack: () -> Unit, onNewCateg
     val today = today()
     val month = MonthKey.of(today)
     val all by repository.allEntries.collectAsState(initial = null)
+    val ofMonth by remember(month) { repository.entriesForMonth(month) }.collectAsState(initial = null)
     val budgets by remember(month) { repository.budgets(month) }.collectAsState(initial = null)
     val overallCarry by repository.settingFlow(ExpenserRepository.BUDGET_CARRY_KEY).collectAsState(initial = null)
-    val summary = remember(all, budgets, categories, month) {
-        all?.let { entries -> budgets?.let { MonthAggregator.summarize(categories, entries.filter { e -> month.contains(e.date) }, it) } }
-    }
+    val summary = remember(ofMonth, budgets, categories) { ofMonth?.let { entries -> budgets?.let { MonthAggregator.summarize(categories, entries, it) } } }
     val usually by computed(all, categories, today) { Budgets.usual(categories, all.orEmpty(), today) }
     val usual = usually.orEmpty()
     var editing by remember { mutableStateOf<BudgetOf?>(null) }
@@ -177,8 +176,9 @@ fun BudgetDialog(repository: ExpenserRepository, of: BudgetOf, usualCents: Long?
         if (of is BudgetOf.One) of.category.displayName() else stringResource(Res.string.overall_budget),
         stringResource(Res.string.save),
         onDismiss = onClose,
-        canConfirm = cents != null && cents > 0,
-        onConfirm = { save(cents) },
+        // Zero is no budget.
+        canConfirm = cents != null && (cents > 0 || before != null),
+        onConfirm = { save(cents?.takeIf { it > 0 }) },
     ) {
         BudgetFields(text, { text = it }, carry, { carry = it }, usualCents)
         if (before != null) TextButton(onClick = { save(null) }) { Text(stringResource(Res.string.remove_budget)) }

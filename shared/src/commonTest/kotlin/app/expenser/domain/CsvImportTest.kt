@@ -98,6 +98,28 @@ class CsvImportTest {
         assertEquals(fuel, ImportPlan.match(rows[0].group, Seed.categories, nameOf))
     }
 
+    @Test fun whatIsHereAlreadyIsNotAddedTwice() {
+        val nameOf = { c: Category -> c.name.drop(1) }
+        val day = LocalDate(2026, 12, 1)
+        fun entry(id: String, cents: Long, text: String) = Entry(id, cents, Kind.EXPENSE, Seed.idFor("coffee"), text, day)
+        val entries = listOf(entry("1", 350, "Café"), entry("2", 350, "Muffin"), entry("3", 900, ""))
+        val rows = read(Csv.export(entries, Seed.categories, nameOf = nameOf)).rows()
+        fun build(leaveOut: Set<Int>) = ImportPlan.build(rows, emptyMap(), Seed.categories, listOf(1), nameOf, leaveOut)
+        val added = build(emptySet()).entries
+
+        assertEquals(setOf(0, 1, 2), ImportPlan.alreadyHere(rows, entries, setOf("1", "2", "3")).likely.keys, "our own export")
+        // One coffee was typed by hand: the file has a second purchase for the same amount.
+        val one = ImportPlan.alreadyHere(rows, listOf(entry("9", 350, "muffin")), setOf("9"))
+        assertEquals(listOf("Muffin"), one.likely.keys.map { rows[it].description })
+        assertEquals(added.filter { it.description != "Muffin" }, build(one.likely.keys).entries, "the others keep their ids")
+        // The same file once more. A deleted entry does not come back either.
+        val again = ImportPlan.alreadyHere(rows, added.drop(1), added.mapTo(HashSet()) { it.id })
+        assertEquals(setOf(0, 1, 2) to emptySet(), again.imported to again.likely.keys)
+        // A split purchase is one row in another app.
+        val parts = listOf(entry("7", 600, "Shop"), entry("8", 300, "Shop")).map { it.copy(splitId = "7") }
+        assertEquals(mapOf("" to "7"), ImportPlan.alreadyHere(rows, parts, setOf("7", "8")).likely.entries.associate { rows[it.key].description to it.value.id })
+    }
+
     @Test fun categoriesAreRecognisedOrMade() {
         val nameOf = { c: Category -> c.name.removePrefix("@") }
         fun match(name: String, kind: Kind = Kind.EXPENSE, sub: String = "") = ImportPlan.match(ImportGroup(kind, name, sub), Seed.categories, nameOf)?.id

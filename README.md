@@ -19,7 +19,7 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - Receipt photos on entries.
 - An encrypted database, and an optional password that protects backups and moves the data to a new phone.
 - Backup to a file, by hand or every day to a place you pick, and restore on the same or another phone.
-- Bank and card statements (PDF, OFX, QFX or CSV): shops are recognised and sorted into categories, and transfers, card payments and likely duplicates are set apart for you to check. CSV files from other apps work too.
+- Bank and card statements (PDF, OFX, QFX or CSV): shops are recognized and sorted into categories, and transfers, card payments and likely duplicates are set apart for you to check. CSV files from other apps work too.
 - A home-screen widget, app shortcuts, and optional reminders for budgets and recurring entries.
 - A short setup the first time, where every step can be skipped: restore or import, budgets, app lock and backup.
 - Updates from inside the app.
@@ -36,7 +36,7 @@ The `desktop` target of `shared` only exists to run the tests on a PC, screens i
 
 ## Data model
 
-All synced tables carry `id` (UUID text), `updated_at` (UTC epoch ms) and `deleted` (tombstone).
+Every table has `id` (UUID text), `updated_at` (UTC epoch ms) and `deleted` (tombstone).
 Money is stored as integer cents; entry dates are local `YYYY-MM-DD`.
 
 - `category`: name, parent (one level of sub-categories), kind, colour, icon, order, archived, monthly budget and since when it is carried over
@@ -70,10 +70,11 @@ PDF statements are read without a list of supported banks, in English or French:
 - Files that are only locked against changes can be read. A file that needs a password to open cannot, and neither can a scan.
 - Letters that the file does not explain are left out, so a name can be incomplete.
 
-OFX and QFX files are read as they are. A CSV file needs a date and an amount. Its columns are recognised by their names, in English or French, or by their content when there are no names.
+OFX and QFX files are read as they are. A CSV file needs a date and an amount. Its columns are recognized by their names, in English or French, or by their content when there are no names.
 
 - The separator (comma, semicolon or tab), the encoding, the decimal sign and the order of day and month are detected. When the file leaves the order open, the app asks.
 - A file with categories, from another app, keeps them: known names are matched, others are created, and each can be changed before importing. In such a file a minus sign means an expense, and a file without any is a list of expenses.
+- Rows with the day and amount of an entry you already have are set apart as possible duplicates, and only added when you tick them.
 - Any other file is a statement. The direction of each amount follows from the columns, the balance, the payments of the card or the signs, and can be swapped.
 - Shops go to the category used for them before, or else to a usual one from a built-in list.
 - Left out unless you select them: transfers between your own accounts, card payments, refunds, and lines that match an entry you already have (same amount, close date).
@@ -129,7 +130,7 @@ Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · G
 - Reminders and automatic backup are off until switched on, and run on the phone.
 - The network is only used for updates of the app itself. It downloads a manifest from GitHub and accepts it only if its ECDSA signature matches the public key built into the app. The manifest holds the size and SHA-256 of the APK, which are checked again while the file is handed to Android's installer. Android then only accepts a file signed with the same key as the installed app. Builds from a fork cannot push updates to existing installs.
 - "Ask an AI" sends nothing by itself. It hands the text on the screen to the app you choose in Android's share menu, and that app's own rules apply from then on. Income, tags, photos and the names in e-transfers are never in it.
-- With automatic updates on, a new version is looked for when the app opens and once a day over Wi-Fi. It installs by itself only after you allowed Expenser to install updates in Android's settings, and only while the app has not been used for half an hour.
+- With automatic updates on, a new version is looked for when the app opens and once a day over Wi-Fi. It installs by itself only after you allow this once in Android's settings, and only after half an hour without using the app.
 
 To report a security issue, please open a GitHub security advisory on this repository rather than a public issue.
 

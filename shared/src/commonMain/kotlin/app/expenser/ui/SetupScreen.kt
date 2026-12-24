@@ -23,10 +23,10 @@ import app.expenser.domain.ImportFile
 import app.expenser.resources.Res
 import app.expenser.resources.by_category
 import app.expenser.resources.done
-import app.expenser.resources.files_not_encrypted
 import app.expenser.resources.next
 import app.expenser.resources.overall_budget
 import app.expenser.resources.overall_budget_hint
+import app.expenser.resources.setup_backup_note
 import app.expenser.resources.setup_budget
 import app.expenser.resources.setup_budget_body
 import app.expenser.resources.setup_budget_categories
@@ -75,7 +75,7 @@ fun SetupScreen(
                 RestoreRow(tools)
                 Divider()
                 ImportFileRow(tools, onImport)
-                BusyLine(tools)
+                BusyLine(tools.busy)
             }
             SetupStep.BUDGET -> {
                 OverallBudgetRow(repository)
@@ -94,8 +94,8 @@ fun SetupScreen(
                 Divider()
                 AutoBackupRow(repository, tools)
                 Spacer(Modifier.height(8.dp))
-                Note(stringResource(Res.string.files_not_encrypted))
-                BusyLine(tools)
+                Note(stringResource(Res.string.setup_backup_note))
+                BusyLine(tools.busy)
             }
         }
     }

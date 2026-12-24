@@ -15,6 +15,8 @@ data class MonthKey(val year: Int, val month: Int) : Comparable<MonthKey> {
     val firstDay: LocalDate get() = LocalDate(year, month, 1)
     val lastDay: LocalDate get() = firstDay.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
 
+    val days: ClosedRange<LocalDate> get() = firstDay..lastDay
+
     fun plus(months: Int): MonthKey {
         val index = year * 12 + (month - 1) + months
         return MonthKey(index.floorDiv(12), index.mod(12) + 1)

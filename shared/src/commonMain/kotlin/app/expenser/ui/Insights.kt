@@ -194,11 +194,12 @@ fun EntriesScreen(repository: ExpenserRepository, title: String, ids: Set<String
     val entries = remember(all, ids) { all?.filter { it.id in ids } }
     val byId = remember(categories) { categories.associateBy { it.id } }
 
-    ListScreen(title, onBack) {
+    // The title can be a whole sentence, too long for the bar at the top.
+    ListScreen(entries?.size?.let { pluralStringResource(Res.plurals.entries_count, it, it.toString()) }.orEmpty(), onBack) {
         if (entries == null || categories.isEmpty()) return@ListScreen
         item("header") {
             SectionCard {
-                SectionTitle(pluralStringResource(Res.plurals.entries_count, entries.size, entries.size.toString()))
+                SectionTitle(title, maxLines = Int.MAX_VALUE)
                 Kind.entries.forEach { kind ->
                     val total = entries.filter { it.kind == kind }.sumOf { it.amountCents }
                     if (total > 0) TotalLine(stringResource(if (kind == Kind.EXPENSE) Res.string.expenses else Res.string.income), money(total))

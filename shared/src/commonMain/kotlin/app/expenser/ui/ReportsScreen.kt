@@ -1,6 +1,7 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,7 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.data.FileOut
@@ -99,10 +101,11 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
     val files = rememberFileAccess()
 
     var span by rememberSaveable { mutableStateOf(if (initialTagId == null) Span.MONTH else Span.DATES) }
-    var month by remember { mutableStateOf(initialMonth) }
+    var month by rememberOnScreen("month") { mutableStateOf(initialMonth) }
     var year by rememberSaveable { mutableStateOf(initialMonth.year) }
-    var from by remember { mutableStateOf(initialMonth.firstDay) }
-    var to by remember { mutableStateOf(maxOf(initialMonth.firstDay, minOf(initialMonth.lastDay, today()))) }
+    var from by rememberOnScreen("from") { mutableStateOf(initialMonth.firstDay) }
+    var to by rememberOnScreen("to") { mutableStateOf(maxOf(initialMonth.firstDay, minOf(initialMonth.lastDay, today()))) }
+    var hasDates by rememberOnScreen("hasDates") { mutableStateOf(initialTagId == null) }
     var listEntries by rememberSaveable { mutableStateOf(true) }
     var includePhotos by rememberSaveable { mutableStateOf(false) }
     val withPhotos by repository.entriesWithReceipts.collectAsState(initial = emptySet())
@@ -110,9 +113,10 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
 
     // Everything with the tag, from the first entry to the last.
     LaunchedEffect(all != null) {
-        if (initialTagId != null && !all.isNullOrEmpty()) {
+        if (!hasDates && !all.isNullOrEmpty()) {
             from = all.minOf { it.date }
             to = all.maxOf { it.date }
+            hasDates = true
         }
     }
 
@@ -213,6 +217,7 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
                         // The byte order mark helps Excel read accents correctly.
                         onClick = { save("csv", "text/csv") { it.writeAll(("\uFEFF" + Csv.export(report.entries, categories, tags, nameOf)).encodeToByteArray()) } },
                     )
+                    BusyLine(busy)
                 }
             }
         }
@@ -223,7 +228,7 @@ fun ReportsScreen(repository: ExpenserRepository, initialMonth: MonthKey, onBack
 private fun Stepper(title: String, onPrevious: () -> Unit, onNext: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrevious) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(Res.string.previous)) }
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.weight(1f))
+        Box(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Alignment.Center) { FitText(title, MaterialTheme.typography.titleLarge) }
         IconButton(onClick = onNext) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.next)) }
     }
 }
