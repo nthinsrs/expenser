@@ -109,6 +109,7 @@ import app.expenser.resources.settings
 import app.expenser.resources.spent
 import app.expenser.resources.trends
 import app.expenser.resources.update_later
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.datetime.plus
@@ -146,9 +147,10 @@ fun MonthScreen(
     val pager = rememberPagerState(initialPage = FIRST_MONTH.monthsUntil(month)) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) {
-        snapshotFlow { pager.currentPage }.collect { onMonthChange(FIRST_MONTH.plus(it)) }
+        // The first one is where it was left, which may no longer be the month to show.
+        snapshotFlow { pager.currentPage }.drop(1).collect { onMonthChange(FIRST_MONTH.plus(it)) }
     }
-    // The month is changed from outside when a new one begins while the last one was on screen.
+    // The month is changed from outside when a new one begins, or after a long time away.
     LaunchedEffect(month) {
         val page = FIRST_MONTH.monthsUntil(month)
         if (page != pager.currentPage && !pager.isScrollInProgress) pager.scrollToPage(page)

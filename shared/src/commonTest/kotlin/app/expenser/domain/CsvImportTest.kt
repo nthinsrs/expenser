@@ -80,6 +80,9 @@ class CsvImportTest {
         assertEquals(ImportProblem.UNREADABLE, ImportFile.read(ByteArray(300) { it.toByte() }))
         assertEquals(ImportProblem.PDF, ImportFile.read("%PDF-1.7".encodeToByteArray()))
         assertEquals(ImportProblem.SPREADSHEET, ImportFile.read(byteArrayOf(0x50, 0x4B, 3, 4, 0)))
+        // A backup, with and without a password.
+        assertEquals(ImportProblem.BACKUP, ImportFile.read("EXPNSR".encodeToByteArray() + byteArrayOf(0, 1, 9)))
+        assertEquals(ImportProblem.BACKUP, ImportFile.read(byteArrayOf(0x50, 0x4B, 3, 4) + ByteArray(26) + "ledger.json{}".encodeToByteArray()))
     }
 
     @Test fun aVeryLongCellIsNotAnAmount() {

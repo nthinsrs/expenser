@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.BudgetStatus
+import app.expenser.domain.Entry
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthAggregator
 import app.expenser.domain.MonthBudgets
@@ -43,38 +44,43 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun CategoryScreen(
     repository: ExpenserRepository,
-    rootId: String,
+    /** Can be a sub-category, too. */
+    categoryId: String,
     month: MonthKey,
     onBack: () -> Unit,
     onOpenEntry: (String) -> Unit,
+    onOpenCategory: (String) -> Unit,
     onAdd: () -> Unit,
+    onChange: (before: List<Entry>, after: List<Entry>) -> Unit,
+    onDelete: (ids: List<String>) -> Unit,
 ) {
     val categories by repository.categories.collectAsState(initial = emptyList())
     val entriesFlow = remember(month) { repository.entriesForMonth(month) }
     val monthEntries by entriesFlow.collectAsState(initial = null)
     val withReceipt by repository.entriesWithReceipts.collectAsState(initial = emptySet())
     val budgets by remember(month) { repository.budgets(month) }.collectAsState(initial = MonthBudgets.NONE)
-    val root = categories.firstOrNull { it.id == rootId }
-    val entries = remember(categories, monthEntries, rootId) {
-        MonthAggregator.entriesForRoot(rootId, categories, monthEntries.orEmpty())
+    val own = categories.firstOrNull { it.id == categoryId }
+    val entries = remember(categories, monthEntries, categoryId) {
+        MonthAggregator.entriesOf(categoryId, categories, monthEntries.orEmpty())
     }
-    val parts = remember(categories, entries) { MonthAggregator.partsOf(rootId, categories, entries) }
+    val parts = remember(categories, entries) { MonthAggregator.partsOf(categoryId, categories, entries) }
     // Budgets compare against expenses only; income never counts toward a budget.
     val expenseTotal = entries.filter { it.kind == Kind.EXPENSE }.sumOf { it.amountCents }
-    val total = if (root?.kind == Kind.INCOME) entries.filter { it.kind == Kind.INCOME }.sumOf { it.amountCents } else expenseTotal
+    val total = if (own?.kind == Kind.INCOME) entries.filter { it.kind == Kind.INCOME }.sumOf { it.amountCents } else expenseTotal
     val byId = categories.associateBy { it.id }
     var editBudget by remember { mutableStateOf(false) }
-    if (editBudget && root != null) BudgetDialog(repository, BudgetOf.One(root), usualCents = null) { editBudget = false }
+    if (editBudget && own != null) BudgetDialog(repository, BudgetOf.One(own), usualCents = null) { editBudget = false }
 
-    ListScreen(
-        root?.displayName().orEmpty(), onBack, subtitle = monthTitle(month),
-        addLabel = stringResource(Res.string.add_entry), onAdd = onAdd,
-    ) {
-        if (monthEntries == null || root == null) return@ListScreen
+    EntryListScreen(
+        repository, own?.displayName().orEmpty(), onBack,
+        shown = entries, all = monthEntries.orEmpty(), categories, onChange, onDelete,
+        subtitle = monthTitle(month), addLabel = stringResource(Res.string.add_entry), onAdd = onAdd,
+    ) { selection ->
+        if (monthEntries == null || own == null) return@EntryListScreen
         item("header") {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    root?.let { CategoryBadge(it, size = 52.dp) }
+                    CategoryBadge(own, size = 52.dp)
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(Res.string.total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -86,9 +92,9 @@ fun CategoryScreen(
                         )
                     }
                 }
-                val budget = budgets.byCategory[rootId]
+                val budget = budgets.byCategory[categoryId]
                 // A budget is set from now on, so an earlier month only shows the one it had.
-                val canSet = root.kind == Kind.EXPENSE && month >= MonthKey.of(today())
+                val canSet = own.kind == Kind.EXPENSE && own.parentId == null && month >= MonthKey.of(today())
                 if (budget != null) {
                     Spacer(Modifier.height(8.dp))
                     BudgetBar(
@@ -107,9 +113,11 @@ fun CategoryScreen(
                     SectionTitle(stringResource(Res.string.by_category))
                     parts.forEachIndexed { i, row ->
                         if (i > 0) Divider()
+                        val isOwn = row.category.id == categoryId
                         CategoryRow(
                             row, stringResource(Res.string.percent, row.percentOfMonth.toString()),
-                            title = if (row.category.id == rootId) stringResource(Res.string.general) else row.category.displayName(),
+                            title = if (isOwn) stringResource(Res.string.general) else row.category.displayName(),
+                            onClick = { onOpenCategory(row.category.id) }.takeIf { !isOwn },
                         )
                     }
                 }
@@ -121,11 +129,13 @@ fun CategoryScreen(
                 entries.forEachIndexed { i, e ->
                     if (i > 0) Divider()
                     val category = byId[e.categoryId]
-                    val subName = category?.takeIf { it.id != rootId && e.description.isNotBlank() }?.displayName()
+                    val subName = category?.takeIf { it.id != categoryId && e.description.isNotBlank() }?.displayName()?.takeUnless { it.equals(e.description, ignoreCase = true) }
                     EntryRow(
                         e, category, e.description.ifBlank { category?.displayName().orEmpty() }, listOfNotNull(formatDate(e.date), subName).joinToString(" · "),
                         hasReceipt = e.id in withReceipt,
-                    ) { onOpenEntry(e.id) }
+                        selected = selection.ids?.contains(e.id),
+                        onHold = { selection.start(e.id) },
+                    ) { if (selection.ids != null) selection.toggle(e.id) else onOpenEntry(e.id) }
                 }
             }
         }

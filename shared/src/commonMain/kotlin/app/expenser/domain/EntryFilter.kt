@@ -6,8 +6,8 @@ import kotlinx.datetime.LocalDate
 data class EntryFilter(
     val query: String = "",
     val kind: Kind? = null,
-    /** A top-level category id; its sub-categories are included. */
-    val rootCategoryId: String? = null,
+    /** With its sub-categories. */
+    val categoryId: String? = null,
     val from: LocalDate? = null,
     val to: LocalDate? = null,
     val tagId: String? = null,
@@ -23,7 +23,7 @@ data class EntryFilter(
                 (from == null || e.date >= from) &&
                 (to == null || e.date <= to) &&
                 (tagId == null || tagId in e.tagIds) &&
-                (rootCategoryId == null || MonthAggregator.rootId(e.categoryId, byId) == rootCategoryId) &&
+                (categoryId == null || MonthAggregator.isIn(e.categoryId, categoryId, byId)) &&
                 (q.isEmpty() || e.categoryId in named || byId[e.categoryId]?.parentId in named ||
                     e.tagIds.any { it in tagsFound } || hasAmount(e.amountCents) || q in CsvFile.plain(e.description))
         }.sortedByDescending { it.date }

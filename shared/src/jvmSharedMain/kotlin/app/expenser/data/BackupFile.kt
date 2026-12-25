@@ -17,15 +17,15 @@ actual typealias FileIn = InputStream
 
 actual fun FileOut.writeAll(data: ByteArray) = write(data)
 
-actual fun ReadableFile.readAll(limit: Int): ByteArray? = open().use { input ->
-    val out = java.io.ByteArrayOutputStream()
+actual fun ReadableFile.readStart(size: Int): ByteArray = open().use { input ->
+    val out = ByteArrayOutputStream()
     val buffer = ByteArray(64 * 1024)
-    var n = input.read(buffer)
-    while (n >= 0 && out.size() + n <= limit) {
+    while (out.size() < size) {
+        val n = input.read(buffer, 0, minOf(buffer.size, size - out.size()))
+        if (n < 0) break
         out.write(buffer, 0, n)
-        n = input.read(buffer)
     }
-    if (n < 0) out.toByteArray() else null
+    out.toByteArray()
 }
 
 actual object BackupFile {

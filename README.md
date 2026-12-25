@@ -11,9 +11,9 @@ A simple expense and income tracker for Android, built with Kotlin and Compose M
 - What is left per day and what the month will probably come to, from what is planned and what you usually spend.
 - What your subscriptions and other recurring expenses cost per month and per year.
 - Tags for a trip or a project, with their own totals and report.
-- Search through all entries, and change the category or tags of several at once, or delete them.
+- Search through all entries by text or amount, and change the category or tags of several at once, or delete them.
 - Savings goals, with what to put aside each month to get there.
-- Trends: 6 or 12 months of spending, overall or for one category, and what changed since the month before.
+- Trends: 6 or 12 months of spending, overall or for one category or sub-category, and what changed since the month before.
 - "Ask an AI" in Trends: share your totals as text with Claude, ChatGPT or another app you pick. You see the exact text first, and shops and descriptions are only in it if you want.
 - Highlights from your own history: regular payments you could add as recurring, price changes, bills that are due again, and months that stand out.
 - Reports for a month, a year or any dates, with totals by category, as PDF or CSV. The PDF can include the receipt photos.
@@ -79,7 +79,7 @@ OFX and QFX files are read as they are. A CSV file needs a date and an amount. I
 - Rows with the day and amount of an entry you already have are set apart as possible duplicates, and only added when you tick them.
 - Any other file is a statement. The direction of each amount follows from the columns, the balance, the payments of the card or the signs, and can be swapped.
 - Shops go to the category used for them before, or else to a usual one from a built-in list.
-- Left out unless you select them: transfers between your own accounts, card payments, refunds, and lines that match an entry you already have (same amount, close date).
+- Left out unless you select them: transfers between your own accounts, card payments, refunds, and lines that match an entry you already have (same amount, close date). Single lines of a shop can be left out, too.
 - The entry ids are derived from the bank's id or from the line, so importing the same file again adds nothing.
 - A copy of everything is kept first, so an import can be undone.
 

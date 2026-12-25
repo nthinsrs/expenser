@@ -1,15 +1,18 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,7 +24,9 @@ import app.expenser.domain.Tag
 import app.expenser.resources.Res
 import app.expenser.resources.change_category
 import app.expenser.resources.delete
+import app.expenser.resources.select
 import app.expenser.resources.select_all
+import app.expenser.resources.select_title
 import app.expenser.resources.tags
 import org.jetbrains.compose.resources.stringResource
 
@@ -41,9 +46,51 @@ class EntrySelection {
     fun end() { ids = null }
 }
 
+/** A [ListScreen] of entries, where several can be ticked to change or delete them together. */
+@Composable
+fun EntryListScreen(
+    repository: ExpenserRepository,
+    title: String,
+    onBack: () -> Unit,
+    /** What is on the list now. Nothing out of sight is changed. */
+    shown: List<Entry>,
+    /** With the other parts of split purchases. */
+    all: List<Entry>,
+    categories: List<Category>,
+    onChange: (before: List<Entry>, after: List<Entry>) -> Unit,
+    onDelete: (ids: List<String>) -> Unit,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    addLabel: String = "",
+    onAdd: (() -> Unit)? = null,
+    content: LazyListScope.(EntrySelection) -> Unit,
+) {
+    val tags by repository.tags.collectAsState(initial = emptyList())
+    val selection = rememberOnScreen("selection") { EntrySelection() }
+    val chosen = remember(shown, selection.ids) { selection.ids?.let { ids -> shown.filter { it.id in ids } } }
+    PlatformBackHandler(enabled = chosen != null) { selection.end() }
+
+    ListScreen(
+        title = if (chosen == null) title else if (chosen.isEmpty()) stringResource(Res.string.select_title) else chosen.size.toString(),
+        onBack = { if (chosen == null) onBack() else selection.end() },
+        subtitle = if (chosen == null) subtitle else if (chosen.distinctBy { it.kind }.size == 1) money(chosen.sumOf { it.amountCents }) else null,
+        actions = {
+            if (chosen != null) {
+                SelectionActions(repository, selection, chosen, shown, all, categories, tags, onChange, onDelete)
+            } else {
+                if (shown.isNotEmpty()) IconButton(onClick = { selection.start() }) { Icon(Icons.Rounded.Checklist, stringResource(Res.string.select)) }
+                actions()
+            }
+        },
+        addLabel = addLabel,
+        onAdd = onAdd.takeIf { chosen == null },
+        closes = chosen != null,
+    ) { content(selection) }
+}
+
 /** What can be done with the [chosen] ones of the entries [shown], from the bar at the top. */
 @Composable
-fun RowScope.SelectionActions(
+private fun RowScope.SelectionActions(
     repository: ExpenserRepository,
     selection: EntrySelection,
     chosen: List<Entry>,

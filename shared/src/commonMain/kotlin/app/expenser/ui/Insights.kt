@@ -187,7 +187,15 @@ private fun insightNote(insight: Insight): String = when (insight) {
 
 /** The entries behind a fact. */
 @Composable
-fun EntriesScreen(repository: ExpenserRepository, title: String, ids: Set<String>, onBack: () -> Unit, onOpenEntry: (String) -> Unit) {
+fun EntriesScreen(
+    repository: ExpenserRepository,
+    title: String,
+    ids: Set<String>,
+    onBack: () -> Unit,
+    onOpenEntry: (String) -> Unit,
+    onChange: (before: List<Entry>, after: List<Entry>) -> Unit,
+    onDelete: (ids: List<String>) -> Unit,
+) {
     val all by repository.allEntries.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
     val withReceipt by repository.entriesWithReceipts.collectAsState(initial = emptySet())
@@ -195,8 +203,11 @@ fun EntriesScreen(repository: ExpenserRepository, title: String, ids: Set<String
     val byId = remember(categories) { categories.associateBy { it.id } }
 
     // The title can be a whole sentence, too long for the bar at the top.
-    ListScreen(entries?.size?.let { pluralStringResource(Res.plurals.entries_count, it, it.toString()) }.orEmpty(), onBack) {
-        if (entries == null || categories.isEmpty()) return@ListScreen
+    EntryListScreen(
+        repository, entries?.size?.let { pluralStringResource(Res.plurals.entries_count, it, it.toString()) }.orEmpty(), onBack,
+        shown = entries.orEmpty(), all = all.orEmpty(), categories, onChange, onDelete,
+    ) { selection ->
+        if (entries == null || categories.isEmpty()) return@EntryListScreen
         item("header") {
             SectionCard {
                 SectionTitle(title, maxLines = Int.MAX_VALUE)
@@ -206,6 +217,6 @@ fun EntriesScreen(repository: ExpenserRepository, title: String, ids: Set<String
                 }
             }
         }
-        items(entries.groupBy { it.date }.toList(), key = { it.first.toString() }) { (date, list) -> DayCard(date, list, byId, withReceipt, onOpenEntry) }
+        items(entries.groupBy { it.date }.toList(), key = { it.first.toString() }) { (date, list) -> DayCard(date, list, byId, withReceipt, onOpenEntry, selection) }
     }
 }

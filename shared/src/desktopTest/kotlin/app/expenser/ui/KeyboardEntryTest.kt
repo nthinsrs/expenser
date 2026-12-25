@@ -113,6 +113,12 @@ class KeyboardEntryTest {
         assertEquals(listOf(1250L to groceries), saved.map { it.amountCents to it.categoryId })
     }
 
+    @Test fun onlyANewEntryIsSaidToBeAdded() {
+        val added = checkNotNull(fillIn(null, text = "7").added)
+        assertEquals(Triple(700L, groceries, today()), Triple(added.amountCents, added.categoryId, added.date))
+        assertEquals(null, fillIn(added.id, text = "8").added)
+    }
+
     @Test fun openingAPartOfASplitPurchaseOpensAllOfIt() {
         fun id(n: Int) = "00000000-0000-4000-9000-00000000000$n"
         val main = Entry(id(1), 5000, Kind.EXPENSE, groceries, "Costco", LocalDate(2026, 12, 10))

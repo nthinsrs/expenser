@@ -65,6 +65,12 @@ interface ImportFile {
         /** Some have other text in front. */
         private fun isPdf(bytes: ByteArray) = "%PDF-" in CharArray(minOf(bytes.size, 1024)) { (bytes[it].toInt() and 0xFF).toChar() }.concatToString()
 
+        /** With a password it starts with its own mark; without one it is a zip whose first file has this name. */
+        private fun isBackup(bytes: ByteArray): Boolean {
+            fun holds(at: Int, text: String) = bytes.size >= at + text.length && text.indices.all { bytes[at + it].toInt() == text[it].code }
+            return holds(0, "EXPNSR") || (holds(0, "PK\u0003\u0004") && holds(30, "ledger.json"))
+        }
+
         private fun readPdf(bytes: ByteArray): ImportResult = try {
             val pages = PdfText.read(bytes)
             if (pages.isNotEmpty() && pages.all { it.glyphs.isEmpty() }) ImportProblem.PICTURE else PdfStatement.read(pages)?.let(::ImportReady) ?: ImportProblem.PDF
@@ -78,9 +84,11 @@ interface ImportFile {
         fun read(bytes: ByteArray): ImportResult {
             fun starts(vararg b: Int) = bytes.size >= b.size && b.indices.all { bytes[it].toInt() and 0xFF == b[it] }
             return when {
+                // With its photos, a backup can be larger than any statement.
+                isBackup(bytes) -> ImportProblem.BACKUP
+                bytes.size > MAX_BYTES -> ImportProblem.UNREADABLE
                 isPdf(bytes) -> readPdf(bytes)
                 starts(0x50, 0x4B, 3, 4) || starts(0xD0, 0xCF, 0x11, 0xE0) -> ImportProblem.SPREADSHEET
-                bytes.size > MAX_BYTES -> ImportProblem.UNREADABLE
                 else -> {
                     val text = decodeText(bytes)
                     (if (OfxFile.isOfx(text)) OfxFile.read(text) else CsvFile.read(text))?.let(::ImportReady) ?: ImportProblem.UNREADABLE
@@ -94,7 +102,7 @@ sealed interface ImportResult
 
 class ImportReady(val file: ImportFile) : ImportResult
 
-enum class ImportProblem : ImportResult { PDF, PICTURE, LOCKED, SPREADSHEET, UNREADABLE, NO_FILE }
+enum class ImportProblem : ImportResult { PDF, PICTURE, LOCKED, SPREADSHEET, BACKUP, UNREADABLE, NO_FILE }
 
 /** UTF-8 or UTF-16 by its mark, UTF-8 when it is valid, or else the usual encoding of Windows. */
 internal fun decodeText(bytes: ByteArray): String {

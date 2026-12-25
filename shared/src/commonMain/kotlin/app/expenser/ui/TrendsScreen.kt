@@ -117,7 +117,7 @@ fun TrendsScreen(
     val all by repository.allEntries.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
     var count by rememberSaveable { mutableStateOf(6) }
-    var rootId by rememberSaveable { mutableStateOf<String?>(null) }
+    var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
     // Months back from the current one, so it can be saved as a plain number.
     var monthsBack by rememberSaveable { mutableStateOf(0) }
 
@@ -125,8 +125,8 @@ fun TrendsScreen(
     val thisMonth = MonthKey.of(today)
     val selected = thisMonth.plus(-monthsBack)
     val nameOf = categoryNameResolver()
-    val shown by computed(all, categories, rootId, today, count, selected, nameOf) {
-        all?.let { Shown.of(it, categories, rootId, today, count, selected, nameOf) }
+    val shown by computed(all, categories, categoryId, today, count, selected, nameOf) {
+        all?.let { Shown.of(it, categories, categoryId, today, count, selected, nameOf) }
     }
     val recurring by repository.recurring.collectAsState(initial = null)
     val notRegular by repository.notRegular.collectAsState(initial = null)
@@ -172,7 +172,7 @@ fun TrendsScreen(
                         label = { Text(stringResource(label)) },
                     )
                 }
-                CategoryFilterChip(categories.filter { it.kind == Kind.EXPENSE }, rootId) { rootId = it }
+                CategoryFilterChip(categories.filter { it.kind == Kind.EXPENSE }, categoryId) { categoryId = it }
             }
         }
         item("chart") {
@@ -195,7 +195,7 @@ fun TrendsScreen(
             }
         }
         // These are about all the spending, not about one category.
-        if (rootId == null) item("insights") { InsightsCard(facts, categories.associateBy { it.id }, onOpenEntries, onRecurring, ::hide) }
+        if (categoryId == null) item("insights") { InsightsCard(facts, categories.associateBy { it.id }, onOpenEntries, onRecurring, ::hide) }
         item("changes") {
             SectionCard {
                 val wholeMonth = comparison.previous.endInclusive == month.plus(-1).lastDay
@@ -211,7 +211,7 @@ fun TrendsScreen(
             }
         }
         if (shops.isNotEmpty()) item("shops") { ShopsCard(shops, monthInText(month), onOpenEntries) }
-        if (rootId == null && entries.isNotEmpty()) item("ask") {
+        if (categoryId == null && entries.isNotEmpty()) item("ask") {
             SectionCard { NavRow(stringResource(Res.string.ask_title), stringResource(Res.string.ask_hint), { SettingIcon(Icons.Rounded.AutoAwesome) }, onClick = onAsk) }
         }
     }
@@ -222,14 +222,16 @@ private data class Shown(
     val entries: List<Entry>, val months: List<MonthTotal>, val average: Long?, val comparison: Comparison, val shops: List<ShopTotal>, val month: MonthKey,
 ) {
     companion object {
-        fun of(all: List<Entry>, categories: List<Category>, rootId: String?, today: LocalDate, count: Int, month: MonthKey, nameOf: (Category) -> String): Shown {
-            val byId = categories.associateBy { it.id }
+        fun of(all: List<Entry>, categories: List<Category>, categoryId: String?, today: LocalDate, count: Int, month: MonthKey, nameOf: (Category) -> String): Shown {
+            // A sub-category that was chosen stands for itself here, not for the one it belongs to.
+            val own = categories.map { if (it.id == categoryId) it.copy(parentId = null) else it }
+            val byId = own.associateBy { it.id }
             // Not what is planned for later this month.
-            val entries = all.filter { it.kind == Kind.EXPENSE && it.date <= today && (rootId == null || MonthAggregator.rootId(it.categoryId, byId) == rootId) }
+            val entries = all.filter { it.kind == Kind.EXPENSE && it.date <= today && (categoryId == null || MonthAggregator.rootId(it.categoryId, byId) == categoryId) }
             val months = Trends.months(entries, MonthKey.of(today), count)
             val names = categories.associate { it.id to nameOf(it) }
             return Shown(
-                entries, months, Trends.averageSpent(months, all.minOfOrNull { it.date }, today), Trends.changes(categories, entries, month, today),
+                entries, months, Trends.averageSpent(months, all.minOfOrNull { it.date }, today), Trends.changes(own, entries, month, today),
                 Insights.topShops(entries.filter { month.contains(it.date) }, { names[it].orEmpty() }), month,
             )
         }

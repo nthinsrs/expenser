@@ -1,6 +1,7 @@
 package app.expenser.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,17 +19,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.expenser.domain.Calculator
 import app.expenser.domain.Category
 import app.expenser.domain.Keypad
-import app.expenser.domain.Money
+import app.expenser.domain.Kind
 import app.expenser.resources.Res
 import app.expenser.resources.amount
 import app.expenser.resources.remove_part
@@ -108,26 +117,52 @@ private fun PartRow(category: Category?, note: String?, cents: Long?, onClick: (
 fun PartSheet(
     part: SplitPart?,
     availableCents: Long,
+    kind: Kind,
     categories: List<Category>,
     onDismiss: () -> Unit,
     onSave: (categoryId: String, cents: Long) -> Unit,
 ) {
     var amount by remember { mutableStateOf(part?.let { Keypad.fromCents(it.cents) }.orEmpty()) }
+    var isGiven by remember { mutableStateOf(part != null) }
     var categoryId by remember { mutableStateOf(part?.categoryId) }
     var openParentId by remember { mutableStateOf(categories.firstOrNull { it.id == part?.categoryId }?.parentId) }
-    val cents = Money.parseCents(amount)
+    val cents = Calculator.evaluate(amount)
     val tooMuch = cents != null && cents >= availableCents
+    val canSave = cents != null && cents > 0 && !tooMuch && categoryId != null
+    fun save() = onSave(categoryId!!, cents!!)
+    fun press(key: Char) {
+        amount = Keypad.press(if (isGiven && key.isDigit()) "" else amount, key)
+        isGiven = false
+    }
+    fun backspace() {
+        amount = Keypad.backspace(amount)
+        isGiven = false
+    }
+    // Receives what is typed on a real keyboard.
+    val typing = remember { FocusRequester() }
     FormSheet(
         title = stringResource(if (part == null) Res.string.split_add else Res.string.split_edit),
         onDismiss = onDismiss,
-        canSave = cents != null && cents > 0 && !tooMuch && categoryId != null,
-        onSave = { onSave(categoryId!!, cents!!) },
+        canSave = canSave,
+        onSave = ::save,
+        modifier = Modifier
+            .onKeyEvent { event -> onKeypad(event, ::press, ::backspace, onClear = { amount = "" }, onEnter = { canSave.also { if (it) save() } }) }
+            .focusRequester(typing)
+            .focusable(),
+        aboveSave = { beside ->
+            CalculatorKeypad(::press, ::backspace, onClear = { amount = "" }, if (beside) Modifier.weight(1f) else Modifier, fill = beside)
+        },
     ) {
-        AmountField(
-            amount, { amount = it }, stringResource(Res.string.amount),
-            supporting = stringResource(if (tooMuch) Res.string.split_less_than else Res.string.split_available, money(availableCents)),
-            isError = tooMuch,
-        )
+        LaunchedEffect(Unit) { typing.requestFocus() }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            AmountDisplay(amount, cents, kind)
+            Text(
+                stringResource(if (tooMuch) Res.string.split_less_than else Res.string.split_available, money(availableCents)),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall.merge(Tabular),
+                color = if (tooMuch) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         CategoryPicker(categories, categoryId, openParentId, onOpenParent = { openParentId = it }, onSelect = { categoryId = it })
     }
 }

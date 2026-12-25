@@ -81,7 +81,8 @@ class MonthSummaryTest {
 
     @Test fun entriesForRootIncludeSubCategories() {
         val list = listOf(e(4_000, fuel), e(1_500, parking), e(2_000, groceries))
-        assertEquals(2, MonthAggregator.entriesForRoot("t", cats, list).size)
+        assertEquals(listOf(fuel, parking).map { it.id }.toSet(), MonthAggregator.entriesOf("t", cats, list).map { it.categoryId }.toSet())
+        assertEquals(listOf(fuel.id), MonthAggregator.entriesOf(fuel.id, cats, list).map { it.categoryId })
     }
 
     @Test fun orphanEntryIsKeptNotDropped() {

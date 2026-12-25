@@ -35,6 +35,7 @@ CREATE TABLE entry (
 
 CREATE INDEX entry_date ON entry(date);
 CREATE INDEX entry_category ON entry(category_id);
+CREATE INDEX entry_split ON entry(split_id) WHERE split_id IS NOT NULL;
 
 CREATE TABLE recurring (
     id TEXT NOT NULL PRIMARY KEY,
@@ -67,7 +68,8 @@ CREATE TABLE receipt (
     deleted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
 );
 
-CREATE INDEX receipt_entry ON receipt(entry_id);
+-- Everything but the photo, which would have to be read to get to what stands after it.
+CREATE INDEX receipt_list ON receipt(deleted, entry_id, updated_at, id);
 
 -- Entries to add again with one tap. Without an amount the form asks for it.
 CREATE TABLE favourite (

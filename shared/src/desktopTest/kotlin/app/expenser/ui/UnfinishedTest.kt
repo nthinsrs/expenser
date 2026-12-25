@@ -61,6 +61,29 @@ class UnfinishedTest {
         assertEquals(form.filledIn(today), after.endedAndOpened().form()?.filledIn(today))
     }
 
+    @Test fun anotherMonthIsLeftAfterAWhile() {
+        val november = MonthKey.of(today()).plus(-1)
+        val nav = Navigator().apply { month = november }
+        nav.cameBack(MONTH_KEPT_MS)
+        assertEquals(november, nav.month)
+        nav.push(Screen.Edit())
+        nav.cameBack(MONTH_KEPT_MS + 1)
+        assertEquals(november, nav.month, "not under a form that is open")
+        nav.back()
+        nav.cameBack(MONTH_KEPT_MS + 1)
+        assertEquals(MonthKey.of(today()), nav.month)
+
+        // The same when Android ended the app meanwhile, or the phone was restarted.
+        fun monthAfter(ms: Long, open: Navigator.() -> Unit = {}): MonthKey {
+            val text = Navigator().apply { month = november; open() }.unfinished().text
+            return Navigator().apply { resume(text, sinceBootMs() + ms) { null } }.month
+        }
+        assertEquals(november, monthAfter(MONTH_KEPT_MS / 2))
+        assertEquals(MonthKey.of(today()), monthAfter(MONTH_KEPT_MS * 2))
+        assertEquals(MonthKey.of(today()), monthAfter(-MONTH_KEPT_MS))
+        assertEquals(november, monthAfter(MONTH_KEPT_MS * 2) { push(Screen.Edit(), hashMapOf(ENTRY_FORM to typed(null))) })
+    }
+
     @Test fun aPhotoThatIsGoneIsLeftOut() {
         val before = Navigator().apply { push(Screen.Edit(), hashMapOf(ENTRY_FORM to typed(null))) }
         assertEquals(listOf("old"), before.endedAndOpened(photos = false).form()?.receipts?.ids)

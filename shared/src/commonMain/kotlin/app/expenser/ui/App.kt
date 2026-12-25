@@ -115,7 +115,7 @@ sealed interface Screen {
     data object Ask : Screen
     /** [tagId] starts with everything that has this tag. */
     data class Reports(val month: MonthKey, val tagId: String? = null) : Screen
-    data class CategoryDetail(val rootId: String, val month: MonthKey) : Screen
+    data class CategoryDetail(val categoryId: String, val month: MonthKey) : Screen
     /** [atData] opens it at the part about backups. */
     data class Settings(val atData: Boolean = false) : Screen
     data object Categories : Screen
@@ -195,8 +195,23 @@ class Navigator {
         currentMonth = now
     }
 
+    /** After a long time [away] the current month is on screen again: a new entry goes into the month that is. */
+    internal fun cameBack(away: Long) {
+        if (away > MONTH_KEPT_MS && !canGoBack) month = currentMonth
+    }
+
+    private var lastAdded: Pair<LocalDate, Long>? = null
+
+    /** The day of the entry that was added a moment ago. */
+    internal var recentDay: LocalDate?
+        get() = lastAdded?.takeIf { (_, at) -> sinceBootMs() - at < RECENT_DAY_MS }?.first
+        set(value) { lastAdded = value?.let { it to sinceBootMs() } }
+
     val place: Place get() = stack.last()
     val current: Screen get() = place.screen
+
+    /** The month that is seen when a form closes: the page of a category can be of another one than the first screen. */
+    internal val monthBehind: MonthKey get() = stack.firstNotNullOfOrNull { it.screen as? Screen.CategoryDetail }?.month ?: month
 
     /** Forgets the state of a screen that was closed. Set by the app. */
     var onClosed: (Place) -> Unit = {}
@@ -302,6 +317,12 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 /** Re-lock after the app has been in the background this long. */
 private const val RELOCK_AFTER_MS = 30_000L
 
+/** Another month than the current one stays on screen for this long while the app is in the background. */
+internal const val MONTH_KEPT_MS = 60 * 60_000L
+
+/** And the day of the last new entry is offered for this long. */
+private const val RECENT_DAY_MS = 10 * 60_000L
+
 /** Two taps within this time are one. */
 internal const val DOUBLE_TAP_MS = 700L
 
@@ -354,6 +375,7 @@ fun App(
                         // The setting is not known yet when Android made the window again; the first value decides then.
                         if (lockSetting == "1") navigator.locked = true else if (lockSetting == LOADING) navigator.locked = null
                     }
+                    if (since != null) navigator.cameBack(since)
                     navigator.leftAt = null
                 }
                 else -> Unit
@@ -431,11 +453,28 @@ private fun AppContent(
     }
     val store = remember { Storing(scope, say) }
 
-    /** The budgets that an entry crossed, and whether an amount that goes on should change with it. */
+    fun changeEntries(before: List<Entry>, after: List<Entry>) = store {
+        repository.changeEntries(after)
+        offerUndo(getPluralString(Res.plurals.entries_changed, after.size, after.size.toString())) { repository.changeEntries(before) }
+    }
+
+    fun deleteEntries(ids: List<String>) = store { offerUndoOfDelete(repository.deleteEntries(ids)) }
+
+    /** "Added: Rent, $800.00", and the day when it is not where one would look. */
+    suspend fun addedText(entry: Entry, withDay: Boolean = false): String {
+        val name = entry.description.ifBlank { repository.categories.first().firstOrNull { it.id == entry.categoryId }?.let(nameOf).orEmpty() }
+        val date = if (withDay) ", " + DateWords(getStringArray(Res.array.months), language).date(entry.date, withYear = entry.date.year != day.year) else ""
+        return getString(Res.string.entry_added, name, Money.format(entry.amountCents, language) + date)
+    }
+
+    /** The budgets that an entry crossed, whether an amount that goes on should change with it, and where it went when that is out of sight. */
     fun afterSaving(saved: SavedEntry) = store {
+        val added = saved.added
+        if (added != null) navigator.recentDay = added.date
         // Shown here, so tomorrow's notification does not have to repeat it.
         if (saved.budgets.isNotEmpty()) repository.markReminded(saved.budgets)
-        val lines = saved.budgets.map { budgetText(it, language, nameOf) }
+        val elsewhere = added?.takeIf { MonthKey.of(it.date) != navigator.monthBehind }
+        val lines = listOfNotNull(elsewhere?.let { addedText(it, withDay = true) }) + saved.budgets.map { budgetText(it, language, nameOf) }
         val rule = saved.rule
         val favourite = saved.favourite
         if (rule != null) {
@@ -469,8 +508,7 @@ private fun AppContent(
             val entry = Entry(ExpenserRepository.newId(), cents, f.kind, f.categoryId, f.description, today())
             val crossed = repository.budgetsCrossedBy { repository.saveEntry(entry) }
             if (crossed.isNotEmpty()) repository.markReminded(crossed)
-            val name = f.description.ifBlank { repository.categories.first().firstOrNull { it.id == f.categoryId }?.let(nameOf).orEmpty() }
-            val lines = listOf(getString(Res.string.entry_added, name, Money.format(cents, language))) + crossed.map { budgetText(it, language, nameOf) }
+            val lines = listOf(addedText(entry)) + crossed.map { budgetText(it, language, nameOf) }
             offerUndo(lines.joinToString("\n")) { repository.deleteEntry(entry.id) }
         }
     }
@@ -530,6 +568,7 @@ private fun AppContent(
                     copyOfId = screen.copyOfId,
                     favourite = screen.favourite,
                     presetDate = screen.date,
+                    recentDay = navigator.recentDay.takeIf { screen.entryId == null },
                     onUnsaved = { leaveUnsaved(place, if (screen.entryId == null) Res.string.entry_not_saved else Res.string.changes_not_saved) },
                     onDuplicate = { navigator.replace(Screen.Edit(copyOfId = it)) },
                     onDeleted = { store { offerUndoOfDelete(listOf(it)) } },
@@ -551,11 +590,14 @@ private fun AppContent(
                 is Screen.Reports -> ReportsScreen(repository, screen.month, onBack = back, initialTagId = screen.tagId)
                 is Screen.CategoryDetail -> CategoryScreen(
                     repository = repository,
-                    rootId = screen.rootId,
+                    categoryId = screen.categoryId,
                     month = screen.month,
                     onBack = back,
                     onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
-                    onAdd = { navigator.push(Screen.Edit(presetCategoryId = screen.rootId, date = dayIn(screen.month, day))) },
+                    onOpenCategory = { navigator.push(Screen.CategoryDetail(it, screen.month)) },
+                    onAdd = { navigator.push(Screen.Edit(presetCategoryId = screen.categoryId, date = dayIn(screen.month, day))) },
+                    onChange = ::changeEntries,
+                    onDelete = ::deleteEntries,
                 )
                 is Screen.Settings -> SettingsScreen(
                     repository = repository,
@@ -586,23 +628,25 @@ private fun AppContent(
                     repository, screen.recurringId, onDone = back, suggestion = screen.suggestion,
                     onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
                 ) { kind, parent -> navigator.push(Screen.CategoryEdit(null, kind, parent)) }
-                is Screen.Entries -> EntriesScreen(repository, screen.title, screen.ids, onBack = back) { navigator.push(Screen.Edit(entryId = it)) }
+                is Screen.Entries -> EntriesScreen(
+                    repository, screen.title, screen.ids, onBack = back,
+                    onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
+                    onChange = ::changeEntries,
+                    onDelete = ::deleteEntries,
+                )
                 is Screen.AllEntries -> AllEntriesScreen(
                     repository, screen.month, onBack = back,
                     onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
-                    onChange = { before, after ->
-                        store {
-                            repository.changeEntries(after)
-                            offerUndo(getPluralString(Res.plurals.entries_changed, after.size, after.size.toString())) { repository.changeEntries(before) }
-                        }
-                    },
-                    onDelete = { ids -> store { offerUndoOfDelete(repository.deleteEntries(ids)) } },
+                    onChange = ::changeEntries,
+                    onDelete = ::deleteEntries,
                 )
                 Screen.Tags -> TagsScreen(repository, onBack = back) { navigator.push(Screen.TagDetail(it)) }
                 is Screen.TagDetail -> TagScreen(
                     repository, screen.tagId, onBack = back,
                     onOpenEntry = { navigator.push(Screen.Edit(entryId = it)) },
                     onReport = { navigator.push(Screen.Reports(navigator.month, screen.tagId)) },
+                    onChange = ::changeEntries,
+                    onDelete = ::deleteEntries,
                 )
                 Screen.Goals -> GoalsScreen(repository, onBack = back, onAdd = { navigator.push(Screen.GoalEdit(null)) }) { navigator.push(Screen.GoalDetail(it)) }
                 is Screen.GoalDetail -> GoalScreen(repository, screen.goalId, onBack = back) { navigator.push(Screen.GoalEdit(screen.goalId)) }

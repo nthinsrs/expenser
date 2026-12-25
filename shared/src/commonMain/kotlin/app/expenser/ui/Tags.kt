@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.expenser.data.ExpenserRepository
+import app.expenser.domain.Entry
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthAggregator
 import app.expenser.domain.MonthBudgets
@@ -122,12 +123,12 @@ fun TagFilterChip(tags: List<Tag>, selected: String?, onSelect: (String?) -> Uni
 @Composable
 fun TagsScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val tags by repository.tags.collectAsState(initial = null)
-    val entries by repository.allEntries.collectAsState(initial = emptyList())
+    val entries by repository.allEntries.collectAsState(initial = null)
     var adding by remember { mutableStateOf(false) }
-    val totals = remember(tags, entries) { TagTotal.of(tags.orEmpty(), entries) }
+    val result by computed(tags, entries) { tags?.let { all -> entries?.let { TagTotal.of(all, it) } } }
 
     ListScreen(stringResource(Res.string.tags), onBack, addLabel = stringResource(Res.string.tag_new), onAdd = { adding = true }) {
-        if (tags == null) return@ListScreen
+        val totals = result ?: return@ListScreen
         item("list") {
             SectionCard {
                 if (totals.isEmpty()) EmptyText(stringResource(Res.string.tag_none))
@@ -148,7 +149,15 @@ fun TagsScreen(repository: ExpenserRepository, onBack: () -> Unit, onOpen: (Stri
 
 /** What one tag comes to, by category and entry by entry. */
 @Composable
-fun TagScreen(repository: ExpenserRepository, tagId: String, onBack: () -> Unit, onOpenEntry: (String) -> Unit, onReport: () -> Unit) {
+fun TagScreen(
+    repository: ExpenserRepository,
+    tagId: String,
+    onBack: () -> Unit,
+    onOpenEntry: (String) -> Unit,
+    onReport: () -> Unit,
+    onChange: (before: List<Entry>, after: List<Entry>) -> Unit,
+    onDelete: (ids: List<String>) -> Unit,
+) {
     val tags by repository.tags.collectAsState(initial = emptyList())
     val all by repository.allEntries.collectAsState(initial = null)
     val categories by repository.categories.collectAsState(initial = emptyList())
@@ -161,14 +170,15 @@ fun TagScreen(repository: ExpenserRepository, tagId: String, onBack: () -> Unit,
     val summary = remember(entries, categories) { entries?.let { MonthAggregator.summarize(categories, it, MonthBudgets.NONE) } }
     val byId = categories.associateBy { it.id }
 
-    ListScreen(
-        tag?.name.orEmpty(), onBack,
+    EntryListScreen(
+        repository, tag?.name.orEmpty(), onBack,
+        shown = entries.orEmpty(), all = all.orEmpty(), categories, onChange, onDelete,
         actions = {
             IconButton(onClick = { editing = true }) { Icon(Icons.Rounded.Edit, stringResource(Res.string.tag_edit)) }
             IconButton(onClick = { deleting = true }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete)) }
         },
-    ) {
-        if (summary == null || entries == null) return@ListScreen
+    ) { selection ->
+        if (summary == null || entries == null) return@EntryListScreen
         item("header") {
             SectionCard {
                 Text(stringResource(Res.string.spent), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -198,7 +208,7 @@ fun TagScreen(repository: ExpenserRepository, tagId: String, onBack: () -> Unit,
             }
         }
         items(entries.groupBy { it.date }.toList(), key = { it.first.toString() }) { (date, list) ->
-            DayCard(date, list, byId, withReceipt, onOpenEntry)
+            DayCard(date, list, byId, withReceipt, onOpenEntry, selection)
         }
     }
     if (editing && tag != null) TagNameDialog(repository, tag, tags, onDismiss = { editing = false })

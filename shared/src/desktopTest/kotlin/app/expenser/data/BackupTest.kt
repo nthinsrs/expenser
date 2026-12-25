@@ -1,5 +1,6 @@
 package app.expenser.data
 
+import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.db.ExpenserDatabase
 import app.expenser.domain.Category
@@ -7,16 +8,16 @@ import app.expenser.domain.Deposit
 import app.expenser.domain.Entry
 import app.expenser.domain.Favourite
 import app.expenser.domain.Goal
+import app.expenser.domain.ImportFile
+import app.expenser.domain.ImportProblem
+import app.expenser.domain.ImportReady
 import app.expenser.domain.Kind
 import app.expenser.domain.MonthKey
 import app.expenser.domain.RecurrenceRule
 import app.expenser.domain.Recurring
 import app.expenser.domain.Seed
 import app.expenser.domain.Tag
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.LocalDate
+import app.expenser.ui.readImport
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -26,11 +27,15 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
 
 class BackupTest {
     private var clock = 1_000L
@@ -245,10 +250,10 @@ class BackupTest {
         JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
             val old = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
             old.seedIfNeeded(); old.saveEntry(entry(1, 4200))
+            dropVersion4(driver)
             driver.execute(null, "DROP TABLE receipt", 0)
             driver.execute(null, "DROP TABLE favourite", 0)
             driver.execute(null, "ALTER TABLE entry DROP COLUMN split_id", 0)
-            dropVersion4(driver)
             driver.execute(null, "PRAGMA user_version = 1", 0)
         }
         JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
@@ -262,7 +267,13 @@ class BackupTest {
         assertTrue(file.delete())
     }
 
+    private fun dropVersion6(driver: JdbcSqliteDriver) {
+        listOf("receipt_list", "entry_split").forEach { driver.execute(null, "DROP INDEX $it", 0) }
+        driver.execute(null, "CREATE INDEX receipt_entry ON receipt(entry_id)", 0)
+    }
+
     private fun dropVersion5(driver: JdbcSqliteDriver) {
+        dropVersion6(driver)
         driver.execute(null, "ALTER TABLE category DROP COLUMN carry_from", 0)
     }
 
@@ -287,8 +298,47 @@ class BackupTest {
             assertEquals(emptyList(), new.entry(id(1))?.tagIds)
             new.saveTag(Tag(id(60), "Trip")); new.saveEntry(entry(3).copy(tagIds = listOf(id(60))))
             new.saveGoal(Goal(id(61), "Bike", 80000)); new.setOverallBudget(1000, carry = false)
-            assertEquals(ExpenserDatabase.Schema.version, 5L)
+            assertEquals(ExpenserDatabase.Schema.version, 6L)
             assertEquals(1, new.exportLedger().goals.size)
+        }
+        assertTrue(file.delete())
+    }
+
+    /** Also one with so many photos that it is larger than any statement may be. */
+    @Test fun aBackupIsNoStatement() = runBlocking {
+        val backup = ByteArrayOutputStream().also { BackupFile.write(repo().apply { seedIfNeeded() }, it) }.toByteArray()
+        suspend fun read(bytes: ByteArray) = ReadableFile { ByteArrayInputStream(bytes) }.readImport()
+        assertEquals(ImportProblem.BACKUP, read(backup))
+        assertEquals(ImportProblem.BACKUP, read(backup.copyOf(ImportFile.MAX_BYTES + 100)))
+        assertEquals(ImportProblem.UNREADABLE, read(ByteArray(ImportFile.MAX_BYTES + 1) { 'a'.code.toByte() }))
+        val csv = "Date,Description,Amount\n2026-12-01,Coffee,4.50\n".encodeToByteArray()
+        assertTrue(read(csv) is ImportReady)
+        assertEquals(ImportProblem.UNREADABLE, read(csv + ByteArray(ImportFile.MAX_BYTES) { '\n'.code.toByte() }))
+    }
+
+    /** Listing them would otherwise read, and decrypt, every photo. */
+    @Test fun receiptsAreListedWithoutTheirPhotos() = runBlocking {
+        val file = File.createTempFile("expenser", ".db").apply { delete(); deleteOnExit() }
+        val url = "jdbc:sqlite:${file.absolutePath}"
+        JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
+            val old = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
+            old.seedIfNeeded(); old.saveEntry(entry(1), addReceipts = listOf(NewReceipt(id(50), photo)), parts = listOf(entry(2)))
+            dropVersion6(driver)
+            driver.execute(null, "PRAGMA user_version = 5", 0)
+        }
+        JdbcSqliteDriver(url, Properties(), ExpenserDatabase.Schema).use { driver ->
+            fun planOf(query: String) = driver.executeQuery(null, "EXPLAIN QUERY PLAN $query", { rows ->
+                QueryResult.Value(buildList { while (rows.next().value) add(rows.getString(3)) }.joinToString())
+            }, 0).value
+            listOf(
+                "SELECT id, entry_id, updated_at, deleted FROM receipt",
+                "SELECT id, entry_id FROM receipt WHERE deleted = 0 ORDER BY updated_at, id",
+                "SELECT id FROM receipt WHERE entry_id = 'a' AND deleted = 0 ORDER BY updated_at, id",
+            ).forEach { assertTrue("COVERING INDEX receipt_list" in planOf(it), planOf(it)) }
+            assertTrue("INDEX entry_split" in planOf("SELECT * FROM entry WHERE split_id = 'a' AND deleted = 0"))
+            val new = ExpenserRepository(ExpenserDatabase(driver), Dispatchers.Unconfined)
+            assertEquals(listOf(id(50)), new.receiptIds(id(1)))
+            assertEquals(2, new.purchase(id(2)).size)
         }
         assertTrue(file.delete())
     }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
@@ -50,7 +49,6 @@ import app.expenser.resources.period_all
 import app.expenser.resources.period_month
 import app.expenser.resources.period_year
 import app.expenser.resources.search_entries
-import app.expenser.resources.select
 import app.expenser.resources.total_expenses
 import app.expenser.resources.total_income
 import kotlinx.datetime.LocalDate
@@ -96,39 +94,22 @@ fun AllEntriesScreen(
     // Null stands for the month that the screen was opened with.
     var period by rememberSaveable { mutableStateOf(if (month == null) Period.ALL else if (otherMonth == null) Period.MONTH else null) }
     val dates = when (val p = period) { null -> month?.days; else -> p.dates(day) }
-    var rootId by rememberSaveable { mutableStateOf<String?>(null) }
+    var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var tagId by rememberSaveable { mutableStateOf<String?>(null) }
     val tags by repository.tags.collectAsState(initial = emptyList())
     val nameOf = categoryNameResolver()
     val byId = remember(categories) { categories.associateBy { it.id } }
-    val filter = EntryFilter(query, kind, rootId, dates?.start, dates?.endInclusive, tagId)
+    val filter = EntryFilter(query, kind, categoryId, dates?.start, dates?.endInclusive, tagId)
     val result by computed(entries, categories, tags, filter, nameOf) {
         entries?.takeIf { categories.isNotEmpty() }?.let { ShownEntries(filter.apply(it, categories, tags, nameOf)) }
     }
     val found = result
-    val selection = rememberOnScreen("selection") { EntrySelection() }
-    // Only what is on the list, so nothing out of sight is changed.
-    val chosen = remember(found, selection.ids) { selection.ids?.let { ids -> found?.entries.orEmpty().filter { it.id in ids } } }
-    PlatformBackHandler(enabled = chosen != null) { selection.end() }
 
-    ListScreen(
-        title = when {
-            chosen == null -> stringResource(Res.string.all_entries)
-            chosen.isEmpty() -> stringResource(Res.string.select)
-            else -> chosen.size.toString()
-        },
-        onBack = { if (chosen == null) onBack() else selection.end() },
-        subtitle = chosen?.takeIf { list -> list.distinctBy { it.kind }.size == 1 }?.let { list -> money(list.sumOf { it.amountCents }) },
-        actions = {
-            if (chosen != null) {
-                SelectionActions(repository, selection, chosen, found?.entries.orEmpty(), entries.orEmpty(), categories, tags, onChange, onDelete)
-            } else if (!found?.entries.isNullOrEmpty()) {
-                IconButton(onClick = { selection.start() }) { Icon(Icons.Rounded.Checklist, stringResource(Res.string.select)) }
-            }
-        },
-        closes = chosen != null,
-    ) {
-        if (found == null) return@ListScreen
+    EntryListScreen(
+        repository, stringResource(Res.string.all_entries), onBack,
+        shown = found?.entries.orEmpty(), all = entries.orEmpty(), categories, onChange, onDelete,
+    ) { selection ->
+        if (found == null) return@EntryListScreen
         item("search") {
             Column(Modifier.contentWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -147,7 +128,7 @@ fun AllEntriesScreen(
                     listOf(null to Res.string.filter_all, Kind.EXPENSE to Res.string.expenses, Kind.INCOME to Res.string.income).forEach { (k, label) ->
                         FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(stringResource(label)) })
                     }
-                    CategoryFilterChip(categories, rootId) { rootId = it }
+                    CategoryFilterChip(categories, categoryId) { categoryId = it }
                     TagFilterChip(tags, tagId) { tagId = it }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,7 +169,6 @@ internal fun CategoryFilterChip(categories: List<Category>, selected: String?, o
             label = { Text(current?.displayName() ?: stringResource(Res.string.all_categories)) },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(18.dp)) },
         )
-        val tops = categories.filter { it.parentId == null }.sortedWith(compareBy({ it.kind }, { it.sortOrder }))
-        CategoryMenu(open, { open = false }, stringResource(Res.string.all_categories), tops, onSelect = onSelect)
+        if (open) CategoryMenu(true, { open = false }, stringResource(Res.string.all_categories), categories.sortedWith(compareBy({ it.kind }, { it.sortOrder })), onSelect = onSelect)
     }
 }

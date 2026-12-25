@@ -118,9 +118,9 @@ internal class StoredForm(
     }
 }
 
-/** [month] is null for the current one, which can be another one by the time the app is opened again. */
+/** [month] is null for the current one, which can be another one by the time the app is opened again. [at] is when this was stored. */
 @Serializable
-private class StoredScreens(val month: String? = null, val forms: List<StoredForm> = emptyList(), val wasSaving: Boolean = false)
+private class StoredScreens(val month: String? = null, val forms: List<StoredForm> = emptyList(), val wasSaving: Boolean = false, val at: Long = -1)
 
 /**
  * What must not be lost when Android ends the app in the background: the month on screen and the entries being typed.
@@ -134,15 +134,19 @@ fun Navigator.unfinished(): Unfinished {
         // Nothing was typed yet while the entry is still being read.
         (place.kept[ENTRY_FORM] as? EntryForm)?.takeIf { it.loaded }?.let { (place.screen as Screen.Edit).entryId to it }
     }
-    val text = Json.encodeToString(StoredScreens(chosenMonth?.text, forms.map { (id, form) -> form.store(id) }, OwnPicker.isSaving))
+    val text = Json.encodeToString(StoredScreens(chosenMonth?.text, forms.map { (id, form) -> form.store(id) }, OwnPicker.isSaving, sinceBootMs()))
     return Unfinished(text, forms.flatMap { (_, form) -> form.receipts.added }, forms.flatMapTo(HashSet()) { (_, form) -> form.receipts.unfinished })
 }
 
 /** Opens again what [Unfinished.text] holds. [photo] gives back the photos by their id. */
-fun Navigator.resume(text: String, photo: (String) -> ByteArray?) {
+fun Navigator.resume(text: String, photo: (String) -> ByteArray?) = resume(text, sinceBootMs(), photo)
+
+internal fun Navigator.resume(text: String, now: Long, photo: (String) -> ByteArray?) {
     val stored = runCatching { Json.decodeFromString<StoredScreens>(text) }.getOrNull() ?: return
     stored.month?.let(MonthKey::parse)?.let { month = it }
     stored.forms.forEach { push(Screen.Edit(it.entryId), hashMapOf(ENTRY_FORM to it.open(photo))) }
+    // The clock starts again with the phone: a time that is still to come was long ago.
+    cameBack((now - stored.at).takeIf { it >= 0 && stored.at >= 0 } ?: Long.MAX_VALUE)
     // The file was made by then, but it is empty.
     if (stored.wasSaving) notice = Res.string.file_not_saved
 }

@@ -73,7 +73,7 @@
     <string name="clear">Effacer</string>
     <string name="recurring_entries">Entrées récurrentes</string>
     <string name="new_recurring">Nouvelle entrée récurrente</string>
-    <string name="edit_recurring">Modifier l’entrée récurrente</string>
+    <string name="edit_recurring">Entrée récurrente</string>
     <string name="no_recurring">Rien ici pour l’instant. Ajoutez votre loyer, votre paie, vos abonnements…</string>
     <string name="amount">Montant</string>
     <string name="recurring_entry">Entrée récurrente</string>
@@ -208,7 +208,7 @@
     <string name="restore_merge">Ajouter à mes entrées actuelles</string>
     <string name="restore_merge_hint">Si une entrée est aux deux endroits, la version la plus récente est conservée.</string>
     <string name="restore_replace">Tout remplacer</string>
-    <string name="restore_replace_hint">Les entrées ajoutées depuis la sauvegarde seront supprimées.</string>
+    <string name="restore_replace_hint">Tout ce que vous avez ajouté ou modifié depuis la sauvegarde sera supprimé.</string>
     <string name="restore_confirm">Restaurer</string>
     <string name="restore_done">Sauvegarde restaurée.</string>
     <string name="restore_done_missing">Sauvegarde restaurée, mais il manquait des photos de reçus dans le fichier.</string>
@@ -219,7 +219,7 @@
     <string name="undo_restore">Annuler la dernière restauration ou importation</string>
     <string name="undo_restore_hint">Revenir au %1$s.</string>
     <string name="undo_restore_title">Revenir avant la dernière restauration ou importation?</string>
-    <string name="undo_restore_body">Les entrées ajoutées depuis seront supprimées.</string>
+    <string name="undo_restore_body">Tout ce que vous avez ajouté ou modifié depuis sera perdu.</string>
     <string name="restore_undone">Restauration ou importation annulée.</string>
     <string name="backup_password">Mot de passe</string>
     <string name="password_off">Protégez vos sauvegardes et transférez vos données sur un nouveau téléphone.</string>
@@ -274,6 +274,7 @@
     <!-- Entrées -->
     <string name="duplicate">Dupliquer</string>
     <string name="select">Sélectionner</string>
+    <string name="select_title">Sélection</string>
     <string name="change_category">Changer la catégorie</string>
     <plurals name="entries_deleted">
         <item quantity="one">Entrée supprimée</item>
@@ -327,7 +328,7 @@
     <string name="forecast_title">Prévision du mois</string>
     <string name="still_planned">Prévu</string>
     <string name="usual_spending">Dépenses habituelles à venir</string>
-    <string name="forecast_usual_note">Les dépenses habituelles se basent sur les mêmes jours des derniers mois. Le prévu comprend les entrées récurrentes et celles datées plus tard.</string>
+    <string name="forecast_usual_note">Les dépenses habituelles se basent sur les mêmes jours des derniers mois, ou sur le mois en cours si vous venez de commencer. « Prévu » comprend les entrées récurrentes et celles datées plus tard.</string>
     <string name="left_after_planned">Reste après les dépenses prévues</string>
     <string name="per_month">Par mois</string>
     <string name="per_year">Par an</string>
@@ -420,13 +421,14 @@
     <string name="update_browser">Télécharger dans le navigateur</string>
     <string name="update_browser_hint">Ouvrez ensuite le fichier pour l’installer.</string>
     <string name="update_allow_title">Autoriser les mises à jour</string>
-    <string name="update_allow_body">Android ne le demande qu’une fois. À l’écran suivant, activez « Autoriser cette source », puis revenez ici.\n\nEnsuite, les mises à jour s’installent quand vous n’utilisez pas l’application. Vous pouvez désactiver cette option dans les réglages.</string>
+    <string name="update_allow_body">Android ne le demande qu’une fois. À l’écran suivant, activez « Autoriser cette source », puis revenez ici.\n\nEnsuite, les nouvelles versions s’installent quand vous n’utilisez pas l’application, sauf si les mises à jour automatiques sont désactivées dans les réglages.</string>
     <string name="update_allow_button">Continuer</string>
     <string name="update_done">Version %1$s installée</string>
     <string name="update_news">Nouveautés</string>
     <string name="update_blocked">Android a bloqué la mise à jour.</string>
     <string name="update_no_space">Pas assez d’espace pour la mise à jour.</string>
     <string name="import_pdf">Aucune opération trouvée dans ce PDF. Essayez le téléchargement OFX, QFX ou CSV de votre banque.</string>
+    <string name="import_backup">C’est une sauvegarde. Ouvrez-la avec « Restaurer une sauvegarde » dans les réglages.</string>
     <string name="import_spreadsheet">C’est un fichier Excel. Enregistrez-le d’abord en CSV, ou téléchargez un fichier PDF, OFX ou CSV de votre banque.</string>
     <string name="statement_known">Déjà importées : %1$s</string>
     <string name="statement_currency">Les montants de ce fichier sont en %1$s. Ils ne seront pas convertis.</string>
@@ -441,10 +443,11 @@
     <string name="statement_twin">Correspond à %1$s, %2$s</string>
     <string name="select_all">Tout sélectionner</string>
     <string name="statement_unknown">Non reconnues</string>
-    <string name="statement_unknown_note">Ajoutées à %1$s si vous ne choisissez pas de catégorie. Vos choix serviront aussi la prochaine fois.</string>
+    <string name="statement_unknown_note">Ajoutées à la catégorie affichée si vous n’en choisissez pas une autre. Vos choix serviront aussi la prochaine fois.</string>
     <string name="statement_recognized">Reconnues</string>
     <string name="statement_recognized_note">Touchez pour changer la catégorie.</string>
     <string name="statement_leave_out">Ne pas importer</string>
+    <string name="statement_choose">Choisir les entrées</string>
     <string name="show_all">Tout afficher (%1$s)</string>
     <string name="insights">Faits saillants</string>
     <string name="insights_none">Rien pour l’instant. Il faut trois mois complets d’entrées.</string>
@@ -456,8 +459,8 @@
     <string name="insight_price_more">Environ %1$s de plus par an</string>
     <string name="insight_price_less">Environ %1$s de moins par an</string>
     <string name="insight_yearly_note">Dernier paiement le %1$s. À payer de nouveau bientôt?</string>
-    <string name="insight_same_days">%1$s dépensés jusqu’ici</string>
-    <string name="insight_same_days_note">D’habitude environ %1$s à ce jour, sans les entrées récurrentes.</string>
+    <string name="insight_same_days">%1$s jusqu’ici, sans les entrées récurrentes</string>
+    <string name="insight_same_days_note">D’habitude environ %1$s à cette date</string>
     <string name="insight_category">%1$s : %2$s en %3$s</string>
     <string name="insight_category_high">Le plus élevé en %1$s mois, d’habitude environ %2$s</string>
     <string name="insight_category_low">Le plus bas en %1$s mois, d’habitude environ %2$s</string>
@@ -503,7 +506,7 @@
     <string name="ask_shops">Commerces et descriptions</string>
     <string name="ask_shops_hint">Ce que vous avez acheté et où, pour des réponses plus précises.</string>
     <string name="ask_preview">Ce que vous partagez</string>
-    <string name="ask_note">L’application choisie garde ce texte dans vos discussions et peut s’en servir pour entraîner son IA, selon vos réglages.</string>
+    <string name="ask_note">L’application choisie garde ce texte dans vos discussions et peut s’en servir pour entraîner son IA, selon ses réglages.</string>
     <string name="ask_failed">Impossible de partager le texte. Essayez Copier.</string>
     <string name="share">Partager</string>
     <string name="copy">Copier</string>

@@ -81,6 +81,9 @@ object MonthAggregator {
     fun rootId(categoryId: String, byId: Map<String, Category>): String =
         byId[categoryId]?.parentId?.takeIf { byId.containsKey(it) } ?: categoryId
 
+    /** Whether something in [categoryId] belongs to the category [id], or to one of its sub-categories. */
+    fun isIn(categoryId: String, id: String, byId: Map<String, Category>) = categoryId == id || rootId(categoryId, byId) == id
+
     /**
      * Aggregates one month. [entries] must already be limited to the month and exclude deleted rows.
      * Sub-category totals roll up into their parent. Income never counts toward budgets.
@@ -138,11 +141,9 @@ object MonthAggregator {
         }.sortedWith(compareByDescending<CategoryTotal> { it.totalCents }.thenBy { it.category.sortOrder })
     }
 
-    /** Entries of one top-level category (and its sub-categories) in a month, newest first. */
-    fun entriesForRoot(rootId: String, categories: List<Category>, entries: List<Entry>): List<Entry> {
+    /** The [entries] of one category and its sub-categories, newest first. */
+    fun entriesOf(categoryId: String, categories: List<Category>, entries: List<Entry>): List<Entry> {
         val byId = categories.associateBy { it.id }
-        return entries
-            .filter { rootId(it.categoryId, byId) == rootId }
-            .sortedByDescending { it.date }
+        return entries.filter { isIn(it.categoryId, categoryId, byId) }.sortedByDescending { it.date }
     }
 }

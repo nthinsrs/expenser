@@ -1,11 +1,12 @@
 package app.expenser.domain
 
-import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.datetime.LocalDate
 
 class Uuid5Test {
     @Test fun matchesRfcReferenceVector() {
@@ -129,6 +130,15 @@ class EntryFilterTest {
         assertEquals(emptyList(), ids(EntryFilter(query = "42.5.1")))
     }
 
+    @Test fun anAmountIsFoundTheWayItIsWritten() {
+        val nbsp = '\u00A0'
+        val narrow = '\u202F'
+        listOf("1250", "1,250", "$1,250", "$1,250.00", "1250,00", "1${nbsp}250,00$nbsp$", "1${narrow}250,00 $", "+$1,250.00", "-1250", "${Money.MINUS}$1,250.00", "1250.00-").forEach { assertTrue(Money.matcher(it)(125_000), it) }
+        assertTrue(Money.matcher("1,250,300.50")(125_030_050))
+        assertTrue(Money.matcher("12,50")(1250))
+        listOf("12,50", "$", " ", "1,250.10", "+", "-", "12-50").forEach { assertFalse(Money.matcher(it)(125_000), it) }
+    }
+
     @Test fun accentsMakeNoDifference() {
         val entries = listOf(Entry("1", 100, Kind.EXPENSE, "g", "Épicerie du Marché", LocalDate(2026, 12, 1)), Entry("2", 100, Kind.EXPENSE, "f", "Cafe", LocalDate(2026, 12, 1)))
         fun ids(query: String) = EntryFilter(query).apply(entries, listOf(groceries, transport, fuel.copy(name = "Déplacements"))) { it.name }.map { it.id }
@@ -140,7 +150,8 @@ class EntryFilterTest {
 
     @Test fun filtersCombine() {
         assertEquals(listOf("3"), ids(EntryFilter(kind = Kind.INCOME)))
-        assertEquals(listOf("2"), ids(EntryFilter(rootCategoryId = "t")))
+        assertEquals(listOf("2"), ids(EntryFilter(categoryId = "t")))
+        assertEquals(listOf("2"), ids(EntryFilter(categoryId = fuel.id)), "a sub-category on its own")
         assertEquals(listOf("1", "3"), ids(EntryFilter(from = LocalDate(2026, 12, 1))))
         assertEquals(listOf("1"), ids(EntryFilter(kind = Kind.EXPENSE, from = LocalDate(2026, 12, 1))))
     }

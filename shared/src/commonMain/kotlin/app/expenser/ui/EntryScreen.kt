@@ -144,6 +144,8 @@ fun EntryScreen(
     favourite: Favourite? = null,
     /** The day of a new entry; null for today. */
     presetDate: LocalDate? = null,
+    /** The day of the entry that was added just before this one. */
+    recentDay: LocalDate? = null,
     /** Going back without saving what was typed. */
     onUnsaved: () -> Unit = onDone,
     onDuplicate: (String) -> Unit = {},
@@ -287,7 +289,7 @@ fun EntryScreen(
             val old = favourites.firstOrNull { it.id == favourite?.id }?.takeIf {
                 isFavourite == null && it.amountCents != null && it.amountCents != cents && parts.isEmpty() && it.categoryId == cat && it.description == main.description
             }
-            onSaved(SavedEntry(cents, crossed, rule, old))
+            onSaved(SavedEntry(cents, crossed, rule, old, added = main.copy(amountCents = amount ?: cents).takeIf { entryId == null }))
             onDone()
         }
     }
@@ -298,17 +300,10 @@ fun EntryScreen(
     val isUnsaved = isChanged && !saver.busy &&
         (entryId != null || expression.isNotEmpty() || description.isNotBlank() || tagIds.isNotEmpty() || hasPhotos)
 
-    // Typing on a real keyboard works like the keypad, unless a text field has the focus.
+    // Unless a text field has the focus.
     val keys by rememberUpdatedState { event: KeyEvent ->
-        val char = event.utf16CodePoint.toChar()
-        when {
-            event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> false
-            showDatePicker || partSheet != null || tagging || receipts.viewing != null -> false
-            event.key == Key.Enter || event.key == Key.NumPadEnter -> canSave.also { save() }
-            event.key == Key.Backspace -> { backspace(); true }
-            event.key == Key.Delete -> { expression = ""; true }
-            else -> Keypad.keyFor(char)?.let(::press) != null
-        }
+        if (showDatePicker || partSheet != null || tagging || receipts.viewing != null) false
+        else onKeypad(event, ::press, ::backspace, onClear = { expression = "" }, onEnter = { canSave.also { save() } })
     }
     DisposableEffect(Unit) {
         val own = { event: KeyEvent -> keys(event) }
@@ -383,7 +378,7 @@ fun EntryScreen(
 
         DescriptionField(repository, categoryId, description) { description = it }
 
-        DateRow(date, onPick = ::pickDate, onOpenPicker = { showDatePicker = true })
+        DateRow(date, remember { recentDay }, onPick = ::pickDate, onOpenPicker = { showDatePicker = true })
         // An entry stays marked when what it came from is deleted; then it can be repeated again.
         val rule = rules?.firstOrNull { it.id == form.recurringId }
         ReceiptStrip(repository, receipts, onFailed = { scope.launch { saver.snackbar.showSnackbar(getString(Res.string.photo_failed)) } }) {
@@ -416,6 +411,7 @@ fun EntryScreen(
         PartSheet(
             part = edit.part,
             availableCents = (rest ?: 0) + (edit.part?.cents ?: 0),
+            kind = kind,
             categories = pickableCategories(categories, kind),
             onDismiss = { partSheet = null },
         ) { category, cents ->
@@ -436,6 +432,8 @@ class SavedEntry(
     val rule: Recurring?,
     /** What the entry was made from, with another amount. */
     val favourite: Favourite?,
+    /** The new entry with its whole amount; null when one was changed. */
+    val added: Entry?,
 )
 
 /** Tags used in the last days are offered with one tap. */
@@ -445,13 +443,13 @@ private const val RECENT_TAG_DAYS = 7
 private class PartEdit(val part: SplitPart?)
 
 @Composable
-private fun AmountDisplay(
+internal fun AmountDisplay(
     expression: String,
     amount: Long?,
     kind: Kind,
     /** Whether this entry is a favourite, or null when it cannot be one. */
-    favourite: Boolean?,
-    onToggleFavourite: () -> Unit,
+    favourite: Boolean? = null,
+    onToggleFavourite: () -> Unit = {},
 ) {
     val hasOperator = Calculator.hasOperator(expression)
     val accent = if (kind == Kind.INCOME) LocalStatusColors.current.positive else MaterialTheme.colorScheme.onSurface
@@ -619,6 +617,8 @@ private fun CategoryTile(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     lineHeight = if (twoLines) 1.15.em else MaterialTheme.typography.labelMedium.lineHeight,
+                    // A long word needs the room.
+                    letterSpacing = 0.sp,
                 ),
                 maxLines = if (twoLines) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
@@ -672,12 +672,16 @@ private fun DescriptionField(
 }
 
 @Composable
-private fun DateRow(date: LocalDate, onPick: (LocalDate) -> Unit, onOpenPicker: () -> Unit) {
+private fun DateRow(date: LocalDate, recentDay: LocalDate?, onPick: (LocalDate) -> Unit, onOpenPicker: () -> Unit) {
     val todayDate = LocalDay.current
     val yesterday = todayDate.minus(1, DateTimeUnit.DAY)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = date == todayDate, onClick = { onPick(todayDate) }, label = { Text(stringResource(Res.string.today)) })
         FilterChip(selected = date == yesterday, onClick = { onPick(yesterday) }, label = { Text(stringResource(Res.string.yesterday)) })
+        // Several entries of a past day are often added one after the other.
+        if (recentDay != null && recentDay != todayDate && recentDay != yesterday) {
+            FilterChip(selected = date == recentDay, onClick = { onPick(recentDay) }, label = { Text(formatDate(recentDay, withYear = recentDay.year != todayDate.year)) })
+        }
         AssistChip(
             onClick = onOpenPicker,
             label = { Text(formatDate(date, withYear = date.year != todayDate.year), maxLines = 1) },
@@ -686,8 +690,17 @@ private fun DateRow(date: LocalDate, onPick: (LocalDate) -> Unit, onOpenPicker: 
     }
 }
 
+/** Typing on a real keyboard works like the keypad. */
+internal fun onKeypad(event: KeyEvent, onKey: (Char) -> Unit, onBackspace: () -> Unit, onClear: () -> Unit, onEnter: () -> Boolean): Boolean = when {
+    event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> false
+    event.key == Key.Enter || event.key == Key.NumPadEnter -> onEnter()
+    event.key == Key.Backspace -> { onBackspace(); true }
+    event.key == Key.Delete -> { onClear(); true }
+    else -> Keypad.keyFor(event.utf16CodePoint.toChar())?.let(onKey) != null
+}
+
 @Composable
-private fun CalculatorKeypad(
+internal fun CalculatorKeypad(
     onKey: (Char) -> Unit,
     onBackspace: () -> Unit,
     onClear: () -> Unit,

@@ -115,6 +115,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -143,7 +145,9 @@ import app.expenser.resources.save
 import app.expenser.resources.save_failed
 import app.expenser.resources.select
 import app.expenser.resources.skip
+import app.expenser.resources.spent
 import app.expenser.resources.split_title
+import app.expenser.resources.statement_choose
 import app.expenser.resources.step_of
 import app.expenser.resources.tag
 import kotlin.time.Duration.Companion.seconds
@@ -195,7 +199,8 @@ fun ListScreen(
         LazyColumn(
             Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding(),
             state = state,
-            contentPadding = cardPadding(padding, bottom = if (onAdd == null) 32.dp else 96.dp),
+            // The same while the button is hidden to select something, or the list would jump.
+            contentPadding = cardPadding(padding, bottom = if (addLabel.isEmpty()) 32.dp else 96.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
@@ -524,6 +529,23 @@ fun SectionTitle(text: String, note: String? = null, action: String? = null, max
     }
 }
 
+/** The heading of a day, with what was [spent] that day. Screen readers say it as one line. */
+@Composable
+private fun DayTitle(date: String, spent: String?) {
+    val said = listOfNotNull(date, spent?.let { "${stringResource(Res.string.spent)} $it" }).joinToString(", ")
+    Row(
+        Modifier.padding(bottom = 8.dp).clearAndSetSemantics { heading(); contentDescription = said },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Large text needs a second line: without its end, a date is another date.
+        FieldLabel(date, Modifier.weight(1f), maxLines = 2)
+        if (spent != null) {
+            Spacer(Modifier.width(12.dp))
+            Text(spent, style = MaterialTheme.typography.titleMedium.merge(Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /** The heading of a part of a form. */
 @Composable
 fun FieldLabel(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) {
@@ -676,8 +698,9 @@ fun DayCard(
     selection: EntrySelection? = null,
 ) {
     val selected = selection?.ids
+    val spent = entries.filter { it.kind == Kind.EXPENSE }
     SectionCard {
-        SectionTitle(formatDate(date))
+        DayTitle(formatDate(date), if (spent.size > 1) money(spent.sumOf { it.amountCents }) else null)
         entries.forEachIndexed { i, e ->
             if (i > 0) Divider()
             val category = byId[e.categoryId]
@@ -786,7 +809,7 @@ fun <T> Choice(options: List<Pair<T, StringResource>>, selected: T, modifier: Mo
 fun KindChoice(selected: Kind, onSelect: (Kind) -> Unit) =
     Choice(listOf(Kind.EXPENSE to Res.string.expense, Kind.INCOME to Res.string.income_kind), selected, onSelect = onSelect)
 
-/** Top-level categories in a menu, after [noneLabel] for no choice. */
+/** Categories in a menu, each followed by its sub-categories, after [noneLabel] for no choice. */
 @Composable
 fun CategoryMenu(
     open: Boolean,
@@ -794,12 +817,19 @@ fun CategoryMenu(
     noneLabel: String,
     categories: List<Category>,
     onNew: (() -> Unit)? = null,
+    onLines: (() -> Unit)? = null,
     onSelect: (String?) -> Unit,
 ) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
         MenuItem(noneLabel) { onDismiss(); onSelect(null) }
+        if (onLines != null) MenuItem(stringResource(Res.string.statement_choose)) { onDismiss(); onLines() }
         if (onNew != null) MenuItem(stringResource(Res.string.new_category), { Box(Modifier.size(28.dp), Alignment.Center) { Icon(Icons.Rounded.Add, null) } }) { onDismiss(); onNew() }
-        categories.forEach { c -> MenuItem(c.displayName(), { CategoryBadge(c, size = 28.dp) }) { onDismiss(); onSelect(c.id) } }
+        val below = categories.groupBy { it.parentId }
+        below[null].orEmpty().forEach { top ->
+            (listOf(top) + below[top.id].orEmpty()).forEach { c ->
+                MenuItem(c.displayName(), { Box(Modifier.padding(start = if (c === top) 0.dp else 16.dp)) { CategoryBadge(c, size = 28.dp) } }) { onDismiss(); onSelect(c.id) }
+            }
+        }
     }
 }
 
@@ -843,15 +873,40 @@ fun FormDialog(
     )
 }
 
-/** A form that slides up over another one, for something that is part of it. */
+/**
+ * A form that slides up over another one, for something that is part of it.
+ * [aboveSave] stays in reach like on a [FormScreen], also beside the form on a phone held sideways.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FormSheet(title: String, onDismiss: () -> Unit, canSave: Boolean, onSave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun FormSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    canSave: Boolean,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+    aboveSave: (@Composable ColumnScope.(beside: Boolean) -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp), content = content)
-            PrimaryButton(stringResource(Res.string.save), onSave, enabled = canSave)
+        BoxWithConstraints(modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+            val beside = aboveSave != null && maxHeight < 480.dp && maxWidth > maxHeight
+            val fields: @Composable ColumnScope.() -> Unit = {
+                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp), content = content)
+            }
+            val controls: @Composable ColumnScope.() -> Unit = {
+                aboveSave?.invoke(this, beside)
+                PrimaryButton(stringResource(Res.string.save), onSave, enabled = canSave)
+            }
+            if (beside) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(16.dp), content = fields)
+                    Column(Modifier.width(minOf(320.dp, this@BoxWithConstraints.maxWidth / 2)).fillMaxHeight(), Arrangement.spacedBy(8.dp), content = controls)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { fields(); controls() }
+            }
         }
     }
 }

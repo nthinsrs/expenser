@@ -39,7 +39,7 @@ import app.expenser.data.ExpenserRepository
 import app.expenser.data.Ledger
 import app.expenser.data.ReadableFile
 import app.expenser.data.RestoreMode
-import app.expenser.data.readAll
+import app.expenser.data.readStart
 import app.expenser.domain.ImportFile
 import app.expenser.domain.ImportProblem
 import app.expenser.domain.ImportReady
@@ -121,7 +121,7 @@ private class Candidate(val file: ReadableFile, val ledger: Ledger, val password
 /** Reads a file to import, off the main thread. */
 suspend fun ReadableFile.readImport(): ImportResult {
     // Apart from the threads that everything else runs on: an app that shares a file can keep this waiting.
-    val bytes = withContext(Dispatchers.IO) { runCatching { readAll(ImportFile.MAX_BYTES) }.getOrNull() } ?: return ImportProblem.UNREADABLE
+    val bytes = withContext(Dispatchers.IO) { runCatching { readStart(ImportFile.MAX_BYTES + 1) }.getOrNull() } ?: return ImportProblem.UNREADABLE
     return withContext(Dispatchers.Default) { runCatching { ImportFile.read(bytes) }.getOrDefault(ImportProblem.UNREADABLE) }
 }
 
@@ -160,8 +160,8 @@ class DataTools internal constructor(
 
     private suspend fun say(message: StringResource) {
         val text = getString(message)
-        // Two or three lines take longer to read.
-        snackbar.showSnackbar(text, duration = if (text.length > 60) SnackbarDuration.Long else SnackbarDuration.Short)
+        // More than a few words take longer to read.
+        snackbar.showSnackbar(text, duration = if (text.length > 45) SnackbarDuration.Long else SnackbarDuration.Short)
     }
 
     /** Runs one backup or restore at a time and explains what went wrong. */
@@ -222,6 +222,8 @@ class DataTools internal constructor(
             val result = try { file.readImport() } finally { busy = false }
             when (result) {
                 is ImportReady -> onRead(result.file)
+                // In the wrong place, but it is clear what it is for.
+                ImportProblem.BACKUP -> open(file, null)
                 is ImportProblem -> say(result.message)
             }
         }

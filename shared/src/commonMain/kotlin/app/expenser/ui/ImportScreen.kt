@@ -44,6 +44,7 @@ import app.expenser.resources.Res
 import app.expenser.resources.entries_count
 import app.expenser.resources.expenses
 import app.expenser.resources.from_date
+import app.expenser.resources.import_backup
 import app.expenser.resources.import_button
 import app.expenser.resources.import_categories
 import app.expenser.resources.import_date_note
@@ -113,6 +114,7 @@ val ImportProblem.message: StringResource
         ImportProblem.PICTURE -> Res.string.import_picture
         ImportProblem.LOCKED -> Res.string.import_locked
         ImportProblem.SPREADSHEET -> Res.string.import_spreadsheet
+        ImportProblem.BACKUP -> Res.string.import_backup
         ImportProblem.UNREADABLE -> Res.string.import_unreadable
         ImportProblem.NO_FILE -> Res.string.import_no_file
     }
@@ -215,9 +217,10 @@ private fun StatementImport(
     var found by rememberOnScreen("found") { mutableStateOf<Found?>(null) }
     // Choices made here; null stands for leaving a shop out.
     val chosen = rememberOnScreen("chosen") { mutableStateMapOf<Pair<Kind, String>, String?>() }
-    // Lines that would be left out, but the user wants them.
+    // Lines that would be left out but are wanted, and the other way around.
     val ticked = rememberOnScreen("ticked") { mutableStateMapOf<Int, Boolean>() }
     var shown by remember { mutableStateOf<Doubt?>(null) }
+    var shownShop by remember { mutableStateOf<Shop?>(null) }
     // The shop that a new category is being made for.
     var making by rememberOnScreen("making") { mutableStateOf<Pair<Kind, String>?>(null) }
     OnNewCategory { id -> making?.let { chosen[it] = id } }
@@ -237,20 +240,22 @@ private fun StatementImport(
         }
     }
 
-    fun isTaken(line: StatementLine) = line.doubt == null || ticked[line.index] == true
+    fun isTaken(line: StatementLine) = ticked[line.index] ?: (line.doubt == null)
+    fun tick(line: StatementLine, on: Boolean) = if (on == (line.doubt == null)) ticked -= line.index else ticked[line.index] = on
     fun targetOf(shop: Shop): Category? {
         val id = shop.kind to shop.key
         return if (id in chosen) categories.firstOrNull { it.id == chosen[id] }
         else categories.firstOrNull { it.id == shop.categoryId } ?: StatementPlan.fallback(shop.kind, categories)
     }
 
-    val shops = found?.shops.orEmpty().map { it to it.lines.filter(::isTaken) }.filter { it.second.isNotEmpty() }
-    val taken = shops.filter { targetOf(it.first) != null }
+    // A shop stays on the list when none of its lines is wanted, so that they can be ticked again.
+    val shops = found?.shops.orEmpty().map { it to it.lines.filter(::isTaken) }.filter { (shop, lines) -> lines.isNotEmpty() || shop.lines.any { it.doubt == null } }
+    val taken = shops.filter { (shop, lines) -> lines.isNotEmpty() && targetOf(shop) != null }
 
     ImportForm(
         // Not while the lines on screen are still from before the last change.
         repository, canImport = taken.isNotEmpty() && found?.let { it.dayFirst == dayFirst && it.swap == swap } == true,
-        onDone, onUnsaved.takeIf { chosen.isNotEmpty() || ticked.containsValue(true) || swap }, onImported,
+        onDone, onUnsaved.takeIf { chosen.isNotEmpty() || ticked.isNotEmpty() || swap }, onImported,
         plan = {
             ImportPlan.Result(emptyList(), taken.flatMap { (shop, lines) ->
                 val category = targetOf(shop) ?: return@flatMap emptyList()
@@ -291,25 +296,29 @@ private fun StatementImport(
                 }
             }
         }
-        val fallback = StatementPlan.fallback(Kind.EXPENSE, categories)?.let(nameOf).orEmpty()
         val (known, new) = shops.partition { it.first.categoryId != null }
         ShopCard(
-            stringResource(Res.string.statement_unknown), stringResource(Res.string.statement_unknown_note, fallback), new, categories, ::targetOf, nameOf,
-            ::makeCategory,
+            stringResource(Res.string.statement_unknown), stringResource(Res.string.statement_unknown_note), new, categories, ::targetOf, nameOf,
+            ::makeCategory, onLines = { shownShop = it },
         ) { shop, id ->
             chosen[shop.kind to shop.key] = id
         }
         ShopCard(
             stringResource(Res.string.statement_recognized), stringResource(Res.string.statement_recognized_note), known, categories, ::targetOf, nameOf,
-            ::makeCategory,
+            ::makeCategory, onLines = { shownShop = it },
         ) { shop, id ->
             chosen[shop.kind to shop.key] = id
         }
         shown?.let { doubt ->
             LinesDialog(
-                stringResource(doubt.label), doubts[doubt].orEmpty(), categories, nameOf, ::isTaken, onTick = { line, on -> ticked[line.index] = on },
+                stringResource(doubt.label), doubts[doubt].orEmpty(), categories, nameOf, ::isTaken, ::tick,
                 note = if (doubt == Doubt.REFUND) stringResource(Res.string.statement_refunds_note) else null,
             ) { shown = null }
+        }
+        shownShop?.let { shop ->
+            // As it was when it opened: a line that is unticked stays, to be ticked again.
+            val lines = remember(shop) { shop.lines.filter { it.doubt == null || isTaken(it) } }
+            LinesDialog(shop.name.ifEmpty { "?" }, lines, categories, nameOf, ::isTaken, ::tick, note = null) { shownShop = null }
         }
     }
 }
@@ -380,6 +389,7 @@ private fun ShopCard(
     targetOf: (Shop) -> Category?,
     nameOf: (Category) -> String,
     onNew: (Shop) -> Unit,
+    onLines: (Shop) -> Unit,
     onChoose: (Shop, String?) -> Unit,
 ) {
     if (shops.isEmpty()) return
@@ -391,7 +401,13 @@ private fun ShopCard(
         shops.take(shown).forEachIndexed { i, (shop, lines) ->
             if (i > 0) Divider()
             val subtitle = lines.singleOrNull()?.let { "${formatDate(it.row.date)} · ${money(it.row.cents)}" } ?: countAndTotal(lines.map { it.row })
-            TargetRow(shop.name.ifEmpty { "?" }, subtitle, targetOf(shop), none, choices.getValue(shop.kind), nameOf, { onNew(shop) }) { onChoose(shop, it) }
+            val target = targetOf(shop)
+            // The normal lines, and the others that were ticked. When none is left, even a single one can come back.
+            val canChoose = target != null && (lines.isEmpty() || shop.lines.count { it.doubt == null } + lines.count { it.doubt != null } > 1)
+            TargetRow(
+                shop.name.ifEmpty { "?" }, subtitle, target, none, choices.getValue(shop.kind), nameOf, { onNew(shop) },
+                onLines = { onLines(shop) }.takeIf { canChoose },
+            ) { onChoose(shop, it) }
         }
         ShowMore(shops.size, shown) { shown += MORE_SHOWN }
     }
@@ -528,6 +544,8 @@ private fun TargetRow(
     choices: List<Category>,
     nameOf: (Category) -> String,
     onNew: (() -> Unit)? = null,
+    /** To leave out some of its lines. */
+    onLines: (() -> Unit)? = null,
     onChoose: (String?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -542,8 +560,7 @@ private fun TargetRow(
                 }
                 Text(target?.let(nameOf) ?: emptyLabel, Modifier.widthIn(max = 132.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Rounded.ArrowDropDown, null)
-                // Sub-categories come right after the category they belong to.
-                if (open) CategoryMenu(true, { open = false }, emptyLabel, choices.filter { it.parentId == null }.flatMap { top -> listOf(top) + choices.filter { it.parentId == top.id } }, onNew, onChoose)
+                if (open) CategoryMenu(true, { open = false }, emptyLabel, choices, onNew, onLines, onChoose)
             }
         },
     ) { open = true }

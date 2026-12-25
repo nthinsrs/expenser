@@ -78,9 +78,15 @@ object Money {
         if (total <= 0L) 0 else divRound(part * 100, total).toInt()
 }
 
-/** Finds the amounts that [query] stands for: "12.5" and "12,50" just that one, "12" all from 12.00 to 12.99. None when it is no amount. */
+private val THOUSANDS = Regex(",(?=\\d{3}(\\D|$))")
+
+/**
+ * Finds the amounts that [query] stands for: "12.5" and "12,50" just that one, "12" all from 12.00 to 12.99. None when it is no amount.
+ * It can also be written like on screen or on a statement: "$1,250.00", "1 250,00 $", "+$1,250.00", "1250.00-".
+ */
 fun Money.matcher(query: String): (Long) -> Boolean {
-    val parsed = parseCents(query) ?: return { false }
-    val whole = '.' !in query && ',' !in query
+    val typed = query.filterNot { it == '$' || it.isWhitespace() }.trim('+', '-', MINUS).replace(THOUSANDS, "")
+    val parsed = parseCents(typed) ?: return { false }
+    val whole = '.' !in typed && ',' !in typed
     return { cents -> parsed == cents || (whole && parsed / 100 == cents / 100) }
 }

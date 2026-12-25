@@ -1,0 +1,4 @@
+-- Version 6: lists the receipts without reading every photo, and finds the parts of a purchase without reading every entry.
+CREATE INDEX receipt_list ON receipt(deleted, entry_id, updated_at, id);
+DROP INDEX receipt_entry;
+CREATE INDEX entry_split ON entry(split_id) WHERE split_id IS NOT NULL;

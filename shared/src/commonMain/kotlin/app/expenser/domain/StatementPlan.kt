@@ -1,6 +1,5 @@
 package app.expenser.domain
 
-import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlin.math.abs
 

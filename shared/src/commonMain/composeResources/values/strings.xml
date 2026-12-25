@@ -209,7 +209,7 @@
     <string name="restore_merge">Add to my current entries</string>
     <string name="restore_merge_hint">If an entry is in both, the most recent version is kept.</string>
     <string name="restore_replace">Replace everything</string>
-    <string name="restore_replace_hint">Entries added since the backup will be removed.</string>
+    <string name="restore_replace_hint">Anything you added or changed since the backup will be removed.</string>
     <string name="restore_confirm">Restore</string>
     <string name="restore_done">Backup restored.</string>
     <string name="restore_done_missing">Backup restored, but some receipt photos were missing from the file.</string>
@@ -220,7 +220,7 @@
     <string name="undo_restore">Undo the last restore or import</string>
     <string name="undo_restore_hint">Go back to %1$s.</string>
     <string name="undo_restore_title">Undo the last restore or import?</string>
-    <string name="undo_restore_body">Entries added since then will be removed.</string>
+    <string name="undo_restore_body">Anything you added or changed since then will be lost.</string>
     <string name="restore_undone">Restore or import undone.</string>
     <string name="backup_password">Password</string>
     <string name="password_off">Protect your backups and move your data to a new phone.</string>
@@ -275,6 +275,7 @@
     <!-- Entries -->
     <string name="duplicate">Duplicate</string>
     <string name="select">Select</string>
+    <string name="select_title">Select</string>
     <string name="change_category">Change category</string>
     <plurals name="entries_deleted">
         <item quantity="one">Entry deleted</item>
@@ -328,7 +329,7 @@
     <string name="forecast_title">This month’s forecast</string>
     <string name="still_planned">Planned</string>
     <string name="usual_spending">Usual spending to come</string>
-    <string name="forecast_usual_note">Usual spending is based on the same days in recent months. Planned covers recurring entries and entries dated later.</string>
+    <string name="forecast_usual_note">Usual spending is based on the same days in recent months, or on this month if you just started. Planned covers recurring entries and entries dated later.</string>
     <string name="left_after_planned">Left after planned expenses</string>
     <string name="per_month">Per month</string>
     <string name="per_year">Per year</string>
@@ -421,13 +422,14 @@
     <string name="update_browser">Download in the browser</string>
     <string name="update_browser_hint">Then open the file to install it.</string>
     <string name="update_allow_title">Allow updates</string>
-    <string name="update_allow_body">Android only asks once. On the next screen, turn on “Allow from this source”, then come back.\n\nAfter that, updates install when you’re not using the app. You can turn this off in Settings.</string>
+    <string name="update_allow_body">Android only asks once. On the next screen, turn on “Allow from this source”, then come back.\n\nAfter that, updates install when you’re not using the app, unless automatic updates are off in Settings.</string>
     <string name="update_allow_button">Continue</string>
     <string name="update_done">Updated to version %1$s</string>
     <string name="update_news">What’s new</string>
     <string name="update_blocked">Android blocked the update.</string>
     <string name="update_no_space">Not enough space for the update.</string>
     <string name="import_pdf">No transactions found in this PDF. Try your bank’s OFX, QFX or CSV download.</string>
+    <string name="import_backup">This is a backup. Open it with “Restore a backup” in Settings.</string>
     <string name="import_spreadsheet">This is an Excel file. Save it as CSV first, or download a PDF, OFX or CSV from your bank.</string>
     <string name="statement_known">Already imported: %1$s</string>
     <string name="statement_currency">Amounts in this file are in %1$s. They won’t be converted.</string>
@@ -442,10 +444,11 @@
     <string name="statement_twin">Matches %1$s, %2$s</string>
     <string name="select_all">Select all</string>
     <string name="statement_unknown">Not recognized</string>
-    <string name="statement_unknown_note">Added to %1$s unless you pick a category. Your choices are used again next time.</string>
+    <string name="statement_unknown_note">Added to the category shown unless you pick another. Your choices are used again next time.</string>
     <string name="statement_recognized">Recognized</string>
     <string name="statement_recognized_note">Tap to change the category.</string>
     <string name="statement_leave_out">Don’t import</string>
+    <string name="statement_choose">Choose entries</string>
     <string name="show_all">Show all (%1$s)</string>
     <string name="insights">Highlights</string>
     <string name="insights_none">Nothing yet. This needs three full months of entries.</string>
@@ -457,8 +460,8 @@
     <string name="insight_price_more">About %1$s more a year</string>
     <string name="insight_price_less">About %1$s less a year</string>
     <string name="insight_yearly_note">Last paid on %1$s. Due again soon?</string>
-    <string name="insight_same_days">%1$s spent so far</string>
-    <string name="insight_same_days_note">Usually about %1$s by now, not counting recurring entries.</string>
+    <string name="insight_same_days">%1$s so far, without recurring entries</string>
+    <string name="insight_same_days_note">Usually about %1$s by now</string>
     <string name="insight_category">%1$s: %2$s in %3$s</string>
     <string name="insight_category_high">Highest in %1$s months, usually about %2$s</string>
     <string name="insight_category_low">Lowest in %1$s months, usually about %2$s</string>
