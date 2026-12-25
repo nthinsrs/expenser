@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.ConnectivityManager
 import android.os.Build
-import android.os.SystemClock
 import app.expenser.domain.UpdateInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -17,12 +16,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 
-/** The one [Updater] of the process, used by the app and by the daily job. */
+/** The one [Updater] of the process. */
 object AndroidUpdates {
     @Volatile private var instance: Updater? = null
 
@@ -41,21 +42,15 @@ object AndroidUpdates {
     fun mayInstall(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
 }
 
-/** Whether the app is on the screen, and since when it is not. */
+/** Whether the app is on the screen. */
 object AppInFront {
     val state = MutableStateFlow(false)
-    private var leftAt: Long? = null
-
-    fun set(front: Boolean) {
-        state.value = front
-        leftAt = if (front) null else SystemClock.elapsedRealtime()
-    }
-
-    /** Also true when the app was only started for something in the background. */
-    fun isAwayFor(ms: Long): Boolean = !state.value && (leftAt?.let { SystemClock.elapsedRealtime() - it >= ms } ?: true)
 }
 
 private const val ANSWER_MS = 20_000L
+
+/** Coming back from the settings of the phone takes a moment. */
+private const val RETURN_MS = 2_000L
 
 private fun asked(context: Context) = File(context.noBackupFilesDir, "update.asked")
 
@@ -70,9 +65,10 @@ private class AndroidPackages(private val context: Context) : UpdatePackages {
     override suspend fun has(info: UpdateInfo) = files.has(info)
     override suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit) = files.download(info, onProgress)
     override suspend fun clear() = withContext(Dispatchers.IO) { files.clear() }
+    override suspend fun isInFront() = withTimeoutOrNull(RETURN_MS) { AppInFront.state.first { it } } != null
 
-    override suspend fun install(info: UpdateInfo, mayAsk: Boolean): InstallResult = withContext(Dispatchers.IO) {
-        if (!AndroidUpdates.mayInstall(context)) return@withContext InstallResult.NeedsUser
+    override suspend fun install(info: UpdateInfo): InstallResult = withContext(Dispatchers.IO) {
+        if (!AndroidUpdates.mayInstall(context)) return@withContext InstallResult.Cancelled
         val installer = context.packageManager.packageInstaller
         // Left over from an attempt that was interrupted.
         installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
@@ -91,7 +87,7 @@ private class AndroidPackages(private val context: Context) : UpdatePackages {
             files.clear()
             return@withContext InstallResult.Failed(InstallProblem.FAILED)
         }
-        if (mayAsk) asked(context).writeText(info.version) else asked(context).delete()
+        asked(context).writeText(info.version)
         val answer = CompletableDeferred<Intent?>()
         InstallReceiver.waiting = answer
         installer.openSession(id).use { it.commit(InstallReceiver.sender(context, id)) }
@@ -100,9 +96,9 @@ private class AndroidPackages(private val context: Context) : UpdatePackages {
         if (first.status == PackageInstaller.STATUS_FAILURE_ABORTED) return@withContext InstallResult.Failed(InstallProblem.BLOCKED)
         if (first.status != PackageInstaller.STATUS_PENDING_USER_ACTION) return@withContext first.result
         val question = first.question
-        if (!mayAsk || question == null) {
+        if (question == null || !isInFront()) {
             runCatching { installer.abandonSession(id) }
-            return@withContext InstallResult.NeedsUser
+            return@withContext InstallResult.Cancelled
         }
         val second = CompletableDeferred<Intent?>()
         InstallReceiver.waiting = second
@@ -153,7 +149,6 @@ private val Intent.result: InstallResult
     get() = when (status) {
         PackageInstaller.STATUS_SUCCESS -> InstallResult.Done
         PackageInstaller.STATUS_FAILURE_ABORTED -> InstallResult.Cancelled
-        PackageInstaller.STATUS_PENDING_USER_ACTION -> InstallResult.NeedsUser
         PackageInstaller.STATUS_FAILURE_BLOCKED -> InstallResult.Failed(InstallProblem.BLOCKED)
         PackageInstaller.STATUS_FAILURE_STORAGE -> InstallResult.Failed(InstallProblem.NO_SPACE)
         else -> InstallResult.Failed(InstallProblem.FAILED)

@@ -7,6 +7,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.job.JobScheduler
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -44,6 +45,8 @@ class ReminderReceiver : BroadcastReceiver() {
             Intent.ACTION_LOCALE_CHANGED -> runAsync { SpendingWidget.refresh(context) }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 schedule(context)
+                // Up to 0.14.1 a daily job installed updates, and Android could ask about that in the middle of something else.
+                context.getSystemService(JobScheduler::class.java).cancel(OLD_UPDATE_JOB)
                 // The system closed the app to update it and does not let it open again by itself.
                 AndroidUpdates.justAskedFor(context)?.let { updated(context, it) }
             }
@@ -63,6 +66,7 @@ class ReminderReceiver : BroadcastReceiver() {
         private const val ACTION_REMIND = "app.expenser.action.REMIND"
         private const val CHANNEL = "reminders"
         private const val UPDATE_CHANNEL = "updates"
+        private const val OLD_UPDATE_JOB = 2
         const val UPDATED = "updated"
 
         /** The same for all of them, so that a new one takes the place of the last. */

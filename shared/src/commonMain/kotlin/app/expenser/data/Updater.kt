@@ -30,10 +30,9 @@ enum class InstallProblem { BLOCKED, NO_SPACE, FAILED }
 
 sealed interface InstallResult {
     data object Done : InstallResult
-    data object Cancelled : InstallResult
 
-    /** The system wants to ask the owner first. */
-    data object NeedsUser : InstallResult
+    /** Nothing happened, and it can be tried again. */
+    data object Cancelled : InstallResult
     data class Failed(val problem: InstallProblem) : InstallResult
 }
 
@@ -48,11 +47,14 @@ interface UpdatePackages {
     /** True once the whole file is there and has been checked. [onProgress] gets percents. */
     suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): Boolean
 
+    /** Whether the app is on the screen. */
+    suspend fun isInFront(): Boolean
+
     /**
      * Replaces this app. On success the system ends the app, so usually nothing is returned.
-     * Unless [mayAsk], [InstallResult.NeedsUser] is returned instead of showing the system's question.
+     * The system can show a question or a warning first, so only when the app is on the screen.
      */
-    suspend fun install(info: UpdateInfo, mayAsk: Boolean): InstallResult
+    suspend fun install(info: UpdateInfo): InstallResult
 
     /** Removes files of versions that are installed or no longer offered. */
     suspend fun clear()
@@ -86,12 +88,11 @@ class Updater(
         val info = (_state.value as? UpdateState.Found)?.info ?: return@once
         if (!packages.has(info) && !download(info)) return@once
         _state.value = UpdateState.Installing(info)
-        AutoBackup.running.withLock { install(info, mayAsk = true) }
-    }
-
-    /** Installs what is ready, but only if the system lets that happen without a question. For the caller to hold [AutoBackup.running]. */
-    suspend fun installQuietly() = once {
-        (_state.value as? UpdateState.Ready)?.let { install(it.info, mayAsk = false) }
+        AutoBackup.running.withLock {
+            // Someone who left during the download is asked again when the app is open.
+            val result = if (packages.isInFront()) packages.install(info) else InstallResult.Cancelled
+            _state.value = UpdateState.Ready(info, (result as? InstallResult.Failed)?.problem)
+        }
     }
 
     private suspend fun download(info: UpdateInfo): Boolean {
@@ -99,12 +100,6 @@ class Updater(
         val done = packages.download(info) { _state.value = UpdateState.Downloading(info, it) }
         _state.value = if (done) UpdateState.Ready(info) else UpdateState.Available(info, failed = true)
         return done
-    }
-
-    private suspend fun install(info: UpdateInfo, mayAsk: Boolean) {
-        _state.value = UpdateState.Installing(info)
-        val result = packages.install(info, mayAsk)
-        _state.value = UpdateState.Ready(info, (result as? InstallResult.Failed)?.problem)
     }
 
     /** One thing at a time; a second request while something is going on is dropped. */

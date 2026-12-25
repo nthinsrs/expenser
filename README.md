@@ -132,7 +132,7 @@ Kotlin 2.5.0 · Compose Multiplatform 1.13.0 · Android Gradle Plugin 9.5.3 · G
 - Reminders and automatic backup are off until switched on, and run on the phone.
 - The network is only used for updates of the app itself. It downloads a manifest from GitHub and accepts it only if its ECDSA signature matches the public key built into the app. The manifest holds the size and SHA-256 of the APK, which are checked again while the file is handed to Android's installer. Android then only accepts a file signed with the same key as the installed app. Builds from a fork cannot push updates to existing installs.
 - "Ask an AI" sends nothing by itself. It hands the text on the screen to the app you choose in Android's share menu, and that app's own rules apply from then on. Income, tags, photos and the names in e-transfers are never in it.
-- With automatic updates on, a new version is looked for when the app opens and once a day over Wi-Fi. It installs by itself only after you allow this once in Android's settings, and only after half an hour without using the app.
+- New versions are looked for when you open the app, unless you switch that off. On Wi-Fi the file is downloaded too. Nothing is installed until you tap Install, and nothing about updates runs in the background.
 
 To report a security issue, please open a GitHub security advisory on this repository rather than a public issue.
 

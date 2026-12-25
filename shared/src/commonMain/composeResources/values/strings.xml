@@ -118,8 +118,8 @@
     <string name="update_latest">You’re up to date.</string>
     <string name="update_failed">Couldn’t check for updates. Try again later.</string>
     <string name="update_available">Version %1$s is available. Tap to install.</string>
-    <string name="update_auto">Automatic updates</string>
-    <string name="update_auto_hint">Over Wi-Fi, when you’re not using the app.</string>
+    <string name="update_auto">Check automatically</string>
+    <string name="update_auto_hint">When you open the app. You choose when to install.</string>
     <string name="update_banner">Version %1$s is available</string>
     <string name="update_later">Later</string>
     <string name="version">Version %1$s</string>
@@ -422,7 +422,7 @@
     <string name="update_browser">Download in the browser</string>
     <string name="update_browser_hint">Then open the file to install it.</string>
     <string name="update_allow_title">Allow updates</string>
-    <string name="update_allow_body">Android only asks once. On the next screen, turn on “Allow from this source”, then come back.\n\nAfter that, updates install when you’re not using the app, unless automatic updates are off in Settings.</string>
+    <string name="update_allow_body">Android only asks once. On the next screen, turn on “Allow from this source”, then come back.</string>
     <string name="update_allow_button">Continue</string>
     <string name="update_done">Updated to version %1$s</string>
     <string name="update_news">What’s new</string>

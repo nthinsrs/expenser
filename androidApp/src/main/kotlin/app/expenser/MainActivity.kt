@@ -98,9 +98,6 @@ class MainActivity : ComponentActivity() {
             launch {
                 repository.settingFlow(ExpenserRepository.AUTO_TARGET_KEY).collect { BackupJob.schedule(this@MainActivity, on = !it.isNullOrEmpty()) }
             }
-            launch {
-                repository.settingFlow(ExpenserRepository.UPDATE_AUTO_KEY).collect { UpdateJob.schedule(this@MainActivity, on = it != "0") }
-            }
             combine(
                 repository.entriesChanged,
                 repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY),
@@ -137,7 +134,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        AppInFront.set(true)
+        AppInFront.state.value = true
         // Notifications that are not needed any more.
         getSystemService(NotificationManager::class.java).run {
             cancel(ReminderReceiver.UPDATED, 1)
@@ -146,7 +143,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        AppInFront.set(false)
+        AppInFront.state.value = false
         super.onPause()
     }
 

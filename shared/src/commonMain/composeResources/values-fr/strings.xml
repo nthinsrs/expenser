@@ -117,8 +117,8 @@
     <string name="update_latest">Vous êtes à jour.</string>
     <string name="update_failed">Impossible de vérifier les mises à jour. Réessayez plus tard.</string>
     <string name="update_available">La version %1$s est disponible. Touchez pour l’installer.</string>
-    <string name="update_auto">Mises à jour automatiques</string>
-    <string name="update_auto_hint">Par Wi-Fi, quand vous n’utilisez pas l’application.</string>
+    <string name="update_auto">Vérifier automatiquement</string>
+    <string name="update_auto_hint">À l’ouverture de l’application. Vous choisissez quand installer.</string>
     <string name="update_banner">La version %1$s est disponible</string>
     <string name="update_later">Plus tard</string>
     <string name="version">Version %1$s</string>
@@ -421,7 +421,7 @@
     <string name="update_browser">Télécharger dans le navigateur</string>
     <string name="update_browser_hint">Ouvrez ensuite le fichier pour l’installer.</string>
     <string name="update_allow_title">Autoriser les mises à jour</string>
-    <string name="update_allow_body">Android ne le demande qu’une fois. À l’écran suivant, activez « Autoriser cette source », puis revenez ici.\n\nEnsuite, les nouvelles versions s’installent quand vous n’utilisez pas l’application, sauf si les mises à jour automatiques sont désactivées dans les réglages.</string>
+    <string name="update_allow_body">Android ne le demande qu’une fois. À l’écran suivant, activez « Autoriser cette source », puis revenez ici.</string>
     <string name="update_allow_button">Continuer</string>
     <string name="update_done">Version %1$s installée</string>
     <string name="update_news">Nouveautés</string>

@@ -9,6 +9,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.expenser.data.ExpenserRepository
+import app.expenser.data.Updater
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Runnable
 internal class AppScene(
     navigator: Navigator,
     databaseFrames: Int = 0,
+    updater: Updater? = null,
     repository: (database: CoroutineDispatcher) -> ExpenserRepository,
 ) : AutoCloseable {
     private val waiting = ArrayList<Pair<Int, Runnable>>()
@@ -30,13 +32,13 @@ internal class AppScene(
         override fun dispatch(context: CoroutineContext, block: Runnable) { synchronized(waiting) { waiting += count + frames to block } }
     }
 
-    private object Owner : LifecycleOwner {
+    private val owner = object : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
     }
 
     private val scene = repository(After(databaseFrames)).let { data ->
         ImageComposeScene(480, 900, coroutineContext = After(0)) {
-            CompositionLocalProvider(LocalLifecycleOwner provides Owner) { ExpenserTheme { App(data, navigator) } }
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) { ExpenserTheme { App(data, navigator, updater = updater) } }
         }
     }
 
@@ -47,6 +49,13 @@ internal class AppScene(
         scene.render(time)
         time += stepMs * 1_000_000L
         if (pauseMs > 0) Thread.sleep(pauseMs)
+    }
+
+    /** Another app comes to the front, and this one after it. */
+    fun leaveAndReturn() {
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        run(3)
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
     }
 
     fun tap(at: Offset) {

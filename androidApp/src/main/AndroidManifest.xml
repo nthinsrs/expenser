@@ -100,7 +100,6 @@
         </receiver>
 
         <service android:name=".BackupJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
-        <service android:name=".UpdateJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name="app.expenser.data.InstallReceiver" android:exported="false" />
 
         <!-- Lets the camera app write a receipt photo into this app's cache. -->

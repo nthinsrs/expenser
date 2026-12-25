@@ -51,6 +51,7 @@ import app.expenser.resources.update_try_again
 import app.expenser.resources.updates_section
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
 
 /** The permission to install apps, which Android wants before an app may update itself. */
@@ -67,7 +68,7 @@ expect fun rememberInstallAccess(): InstallAccess
 /** What the screens need to show and start an update. */
 class UpdateControl(
     val state: UpdateState,
-    /** The new version was put off for now. */
+    /** The new version was put off for today. */
     val hidden: Boolean,
     /** The version this app was updated to since the last time it was open, with what is new in it. */
     val news: Pair<String, String>?,
@@ -87,14 +88,16 @@ class UpdateControl(
 
 /** Follows [updater] and shows the one explanation that installing may need. */
 @Composable
-fun rememberUpdateControl(updater: Updater?, repository: ExpenserRepository, appVersion: String): UpdateControl {
+fun rememberUpdateControl(updater: Updater?, repository: ExpenserRepository, appVersion: String, day: LocalDate): UpdateControl {
     val state by (updater?.state ?: NOTHING).collectAsState()
     val scope = rememberCoroutineScope()
     val store = rememberStoring()
     val access = rememberInstallAccess()
     val stored by repository.settingFlow(ExpenserRepository.UPDATE_NEWS_KEY).collectAsState(initial = null)
     var explain by remember { mutableStateOf(false) }
-    var hidden by remember { mutableStateOf(false) }
+    // Stored, or it would be forgotten with the app lock and at the next start.
+    val later by repository.settingFlow(ExpenserRepository.UPDATE_LATER_KEY).collectAsState(initial = LOADING)
+    val offer = "${(state as? UpdateState.Found)?.info?.version} $day"
     val language = currentLanguage()
     // Kept for after the update, when this version of the app is gone.
     LaunchedEffect((state as? UpdateState.Found)?.info, language) {
@@ -114,10 +117,10 @@ fun rememberUpdateControl(updater: Updater?, repository: ExpenserRepository, app
     return UpdateControl(
         state,
         news = stored?.split('\n', limit = 2)?.takeIf { it.size == 2 && it[0] == appVersion }?.let { it[0] to it[1] },
-        hidden = hidden,
-        check = { hidden = false; scope.launch { updater?.check(fetch = false) } },
+        hidden = later == LOADING || later == offer,
+        check = { scope.launch { updater?.check(fetch = false) } },
         install = { if (access.isGranted()) scope.launch { updater?.update() } else explain = true },
-        hide = { hidden = true },
+        hide = { store { repository.putSetting(ExpenserRepository.UPDATE_LATER_KEY, offer) } },
         dismissNews = { store { repository.putSetting(ExpenserRepository.UPDATE_NEWS_KEY, "") } },
     )
 }

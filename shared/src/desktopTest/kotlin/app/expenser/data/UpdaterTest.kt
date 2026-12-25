@@ -21,11 +21,13 @@ class UpdaterTest {
         var there = false
         var downloads = true
         var result: InstallResult = InstallResult.Cancelled
-        val installs = mutableListOf<Boolean>()
+        var inFront = true
+        var installs = 0
         var cleared = 0
         override suspend fun has(info: UpdateInfo) = there
         override suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): Boolean { onProgress(50); there = downloads; return there }
-        override suspend fun install(info: UpdateInfo, mayAsk: Boolean): InstallResult { installs += mayAsk; return result }
+        override suspend fun isInFront() = inFront
+        override suspend fun install(info: UpdateInfo): InstallResult { installs++; return result }
         override suspend fun clear() { cleared++ }
     }
 
@@ -34,7 +36,7 @@ class UpdaterTest {
         val updater = Updater("1", packages) { UpdateResult.Available(info) }
         updater.check(fetch = true)
         assertEquals(UpdateState.Ready(info), updater.state.value)
-        assertTrue(packages.installs.isEmpty(), "looking never installs")
+        assertEquals(0, packages.installs, "looking never installs")
 
         val metered = Updater("1", Fake(isUnmetered = false)) { UpdateResult.Available(info) }
         metered.check(fetch = true)
@@ -49,25 +51,38 @@ class UpdaterTest {
         val update = launch { updater.update() }
         yield()
         assertEquals(UpdateState.Installing(info), updater.state.value)
-        assertTrue(packages.installs.isEmpty())
+        assertEquals(0, packages.installs)
         AutoBackup.running.unlock()
         update.join()
-        assertEquals(listOf(true), packages.installs)
+        assertEquals(1, packages.installs)
     }
 
     @Test fun updatingDownloadsAndInstalls() = runBlocking {
         val packages = Fake()
         val updater = Updater("1", packages) { UpdateResult.Available(info) }
         updater.update()
-        assertTrue(packages.installs.isEmpty(), "nothing was found yet")
+        assertEquals(0, packages.installs, "nothing was found yet")
         updater.check(fetch = false)
         updater.update()
-        assertEquals(listOf(true), packages.installs)
+        assertEquals(1, packages.installs)
         assertEquals(UpdateState.Ready(info), updater.state.value, "cancelled by the owner: still there")
         packages.result = InstallResult.Failed(InstallProblem.NO_SPACE)
-        updater.installQuietly()
-        assertEquals(listOf(true, false), packages.installs)
+        updater.update()
+        assertEquals(2, packages.installs)
         assertEquals(UpdateState.Ready(info, InstallProblem.NO_SPACE), updater.state.value)
+    }
+
+    @Test fun nothingIsInstalledOverAnotherApp() = runBlocking {
+        val packages = Fake().apply { inFront = false }
+        val updater = Updater("1", packages) { UpdateResult.Available(info) }
+        updater.check(fetch = false)
+        updater.update()
+        assertTrue(packages.there, "it was downloaded")
+        assertEquals(0, packages.installs)
+        assertEquals(UpdateState.Ready(info), updater.state.value, "offered again in the app")
+        packages.inFront = true
+        updater.update()
+        assertEquals(1, packages.installs)
     }
 
     @Test fun failuresAreShownAndCanBeTriedAgain() = runBlocking {
@@ -79,8 +94,8 @@ class UpdaterTest {
         result = UpdateResult.Available(info)
         updater.check(fetch = true)
         assertEquals(UpdateState.Available(info, failed = true), updater.state.value)
-        updater.installQuietly()
-        assertTrue(packages.installs.isEmpty(), "not downloaded")
+        updater.update()
+        assertEquals(0, packages.installs, "not downloaded")
         result = UpdateResult.Failed
         updater.check(fetch = true)
         assertEquals(info, (updater.state.value as UpdateState.Found).info, "no connection now: what was found still counts")

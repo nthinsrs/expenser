@@ -761,6 +761,9 @@ class ExpenserRepository(
 
         /** The version that was found and, on the next lines, what is new in it: shown once it is installed. */
         const val UPDATE_NEWS_KEY = "update.news"
+
+        /** The version that was put off, and the day on which that was done. */
+        const val UPDATE_LATER_KEY = "update.later"
         const val LAST_BACKUP_KEY = "backup.last"
         const val REMIND_BUDGETS_KEY = "remind.budgets"
         const val REMIND_RECURRING_KEY = "remind.recurring"

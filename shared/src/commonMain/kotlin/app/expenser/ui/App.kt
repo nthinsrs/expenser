@@ -44,6 +44,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.expenser.data.ExpenserRepository
+import app.expenser.data.UpdateState
 import app.expenser.data.Updater
 import app.expenser.domain.Budgets
 import app.expenser.domain.Category
@@ -86,7 +87,9 @@ import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -349,9 +352,14 @@ fun App(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val day by currentDay(lifecycle)
 
-    // Optional, once per app start. The only thing the app uses the network for.
-    LaunchedEffect(updater) {
-        if (updater != null && repository.setting(ExpenserRepository.UPDATE_AUTO_KEY) != "0") updater.check(fetch = true)
+    // Optional, when the app is opened, but once a day is enough. The only thing the app uses the network for.
+    LaunchedEffect(updater, day) {
+        if (updater == null) return@LaunchedEffect
+        // Without a connection it is tried again the next time the app is opened.
+        lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().first { shown ->
+            if (shown && repository.setting(ExpenserRepository.UPDATE_AUTO_KEY) != "0") updater.check(fetch = true)
+            shown && updater.state.value != UpdateState.CheckFailed
+        }
     }
 
     var started by remember { mutableStateOf(false) }
@@ -399,13 +407,13 @@ fun App(
             null -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {}
             true -> LockScreen(onUnlocked = { navigator.locked = false })
             false -> CompositionLocalProvider(LocalDay provides day) {
-                AppContent(repository, navigator, states, appVersion, encrypted, rememberUpdateControl(updater, repository, appVersion))
+                AppContent(repository, navigator, states, appVersion, encrypted, rememberUpdateControl(updater, repository, appVersion, day))
             }
         }
     }
 }
 
-private const val LOADING = "\u0000loading"
+internal const val LOADING = "\u0000loading"
 
 @Composable
 private fun AppContent(
