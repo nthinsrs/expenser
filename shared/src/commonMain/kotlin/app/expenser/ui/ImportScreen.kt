@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.expenser.data.BackupFile
 import app.expenser.data.ExpenserRepository
 import app.expenser.domain.Category
 import app.expenser.domain.Doubt
@@ -88,7 +87,6 @@ import app.expenser.resources.statement_unknown
 import app.expenser.resources.statement_unknown_note
 import app.expenser.resources.to_date
 import kotlin.math.abs
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
@@ -482,19 +480,7 @@ private fun ImportForm(
         val result = plan()
         // With nothing to add, the copy from before the last import is worth keeping.
         val known = repository.entryIds()
-        val added = if (result.entries.all { it.id in known }) 0 else {
-            files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
-            try {
-                repository.importEntries(result.newCategories, result.entries)
-            } catch (e: CancellationException) {
-                // The screen was closed. The entries can be there all the same.
-                throw e
-            } catch (e: Exception) {
-                // Nothing was changed, so there is nothing to undo.
-                files.deletePrivate(BEFORE_RESTORE)
-                throw e
-            }
-        }
+        val added = if (result.entries.all { it.id in known }) 0 else files.withUndo(repository) { repository.importEntries(result.newCategories, result.entries) }
         onImported(added)
         onDone()
     }

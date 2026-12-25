@@ -10,10 +10,14 @@ import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
+/** Android would name the model of the phone. */
+internal fun connect(url: String): HttpURLConnection =
+    (URL(url).openConnection() as HttpURLConnection).apply { setRequestProperty("User-Agent", "Expenser") }
+
 internal actual suspend fun httpsGet(url: String, maxBytes: Int): ByteArray? = withContext(Dispatchers.IO) {
     runCatching {
         require(url.startsWith("https://"))
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = connect(url)
         try {
             conn.connectTimeout = 10_000
             conn.readTimeout = 10_000

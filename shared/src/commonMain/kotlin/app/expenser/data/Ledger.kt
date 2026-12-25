@@ -36,6 +36,7 @@ data class Ledger(
     fun encode(): String = json.encodeToString(serializer(), this)
 
     companion object {
+        /** Goes up with every new table or field. An older app would drop what it does not know without a word; so it refuses the file. */
         const val SCHEMA_VERSION = 1
 
         private val YEARS = 1900..2200

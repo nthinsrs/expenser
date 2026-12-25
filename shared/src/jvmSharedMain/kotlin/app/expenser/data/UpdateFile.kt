@@ -7,8 +7,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
@@ -37,7 +35,7 @@ class UpdateFile(private val folder: File) {
 
     suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): Boolean = withContext(Dispatchers.IO) {
         try {
-            val conn = URL(info.apkUrl).openConnection() as HttpURLConnection
+            val conn = connect(info.apkUrl)
             try {
                 conn.connectTimeout = 15_000
                 conn.readTimeout = 30_000

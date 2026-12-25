@@ -88,7 +88,9 @@ import app.expenser.resources.weekly
 import app.expenser.resources.weekly_short
 import app.expenser.resources.yearly
 import app.expenser.resources.yearly_short
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -99,9 +101,9 @@ fun ruleLabel(rule: RecurrenceRule): String = when (rule.frequency) {
     Frequency.YEARLY -> if (rule.interval == 1) stringResource(Res.string.yearly) else stringResource(Res.string.every_n_years, rule.interval.toString())
 }
 
-/** The next date of a rule as of today, or why there is none. */
+/** The next date of a rule, or why there is none. */
 @Composable
-internal fun nextLabel(rule: RecurrenceRule, start: LocalDate, end: LocalDate?, paused: Boolean, from: LocalDate = today()): String {
+internal fun nextLabel(rule: RecurrenceRule, start: LocalDate, end: LocalDate?, paused: Boolean, from: LocalDate): String {
     if (paused) return stringResource(Res.string.paused)
     val next = Recurrence.nextOccurrence(rule, start, end, from) ?: return stringResource(Res.string.ended)
     return stringResource(Res.string.next_on, formatDate(next))
@@ -144,7 +146,8 @@ fun RecurringListScreen(repository: ExpenserRepository, onBack: () -> Unit, onEd
         addLabel = stringResource(Res.string.new_recurring), onAdd = { onEdit(null) },
     ) {
         val items = list ?: return@ListScreen
-        val day = today()
+        // The entry of today is in the ledger already.
+        val day = today().plus(1, DateTimeUnit.DAY)
         val totals = RecurringTotals.of(items, day)
         if (totals.count > 0) {
             item("totals") {
@@ -168,7 +171,7 @@ fun RecurringListScreen(repository: ExpenserRepository, onBack: () -> Unit, onEd
                     val cat = byId[r.categoryId]
                     NavRow(
                         title = r.description.ifBlank { cat?.displayName() ?: "" },
-                        subtitle = ruleLabel(r.rule) + " · " + nextLabel(r.rule, r.startDate, r.endDate, r.paused),
+                        subtitle = ruleLabel(r.rule) + " · " + nextLabel(r.rule, r.startDate, r.endDate, r.paused, day),
                         leading = { cat?.let { CategoryBadge(it) } },
                         trailing = {
                             Column(horizontalAlignment = Alignment.End) {
@@ -309,7 +312,7 @@ fun RecurringEditScreen(
             listOfNotNull(
                 // At an interval of 1 the selected button already says how often.
                 if (interval > 1) ruleLabel(rule) else null,
-                nextLabel(rule, start, end, paused),
+                nextLabel(rule, start, end, paused, if (start == savedStart) today().plus(1, DateTimeUnit.DAY) else today()),
                 if (past > 0) pluralStringResource(Res.plurals.past_entries_added, past, past.toString()) else null,
             ).joinToString(" · "),
         )

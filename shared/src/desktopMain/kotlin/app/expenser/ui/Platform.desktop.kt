@@ -8,6 +8,7 @@ import app.expenser.data.BackupKey
 import app.expenser.data.FileOut
 import app.expenser.data.ReadableFile
 import app.expenser.domain.Jpeg
+import java.io.File
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.FilterMipmap
@@ -50,6 +51,9 @@ actual fun rememberTextSharing() = object : TextSharing {
 }
 
 @Composable
+actual fun rememberLicenceReader(): (String) -> String = { File("../licenses", it).readText() }
+
+@Composable
 actual fun rememberInstallAccess() = object : InstallAccess {
     override fun isGranted() = false
     override suspend fun request() = false
@@ -76,6 +80,7 @@ actual fun rememberFileAccess(): FileAccess = object : FileAccess {
     override suspend fun writePrivate(name: String, write: suspend (FileOut) -> Unit) = Unit
     override suspend fun readPrivate(name: String): ReadableFile? = null
     override suspend fun deletePrivate(name: String) = Unit
+    override suspend fun movePrivate(from: String, to: String) = Unit
     override suspend fun setDatabasePassword(key: BackupKey?) = Unit
     override val automatic: AutomaticBackupAccess get() = error("Needs a phone")
 }

@@ -112,6 +112,25 @@ import org.jetbrains.compose.resources.stringResource
 /** A private copy of everything, written just before a restore or an import so that it can be undone. */
 internal const val BEFORE_RESTORE = "before-restore.zip"
 
+/** The copy from before, for as long as the next change can still fail. */
+internal const val BEFORE_THAT = "before-restore.old.zip"
+
+/**
+ * Keeps a copy of everything, then runs [change], to the end once it has begun. When it fails nothing was changed, and the
+ * copy from before the last one that worked is worth keeping. The new copy is in place first, in case the app is ended meanwhile.
+ */
+internal suspend fun <T> FileAccess.withUndo(repository: ExpenserRepository, change: suspend () -> T): T = withContext(NonCancellable) {
+    movePrivate(BEFORE_RESTORE, BEFORE_THAT)
+    try {
+        writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
+        change()
+    } catch (e: Throwable) {
+        deletePrivate(BEFORE_RESTORE)
+        movePrivate(BEFORE_THAT, BEFORE_RESTORE)
+        throw e
+    }.also { deletePrivate(BEFORE_THAT) }
+}
+
 // Some file apps give a file no type of its own, so anything can be picked; the content is checked.
 private val BACKUP_TYPES = listOf("application/zip", "application/octet-stream", "*/*")
 private val ANY_TYPE = listOf("*/*")
@@ -258,13 +277,8 @@ class DataTools internal constructor(
 
     private fun restore(chosen: Candidate, mode: RestoreMode) = run {
         val (result, protects) = finish {
-            files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
             val result = try {
-                BackupFile.restore(repository, chosen.file, mode)
-            } catch (e: Exception) {
-                // Nothing was changed, so there is nothing to undo.
-                files.deletePrivate(BEFORE_RESTORE)
-                throw e
+                files.withUndo(repository) { BackupFile.restore(repository, chosen.file, mode) }
             } finally {
                 refreshUndo()
             }

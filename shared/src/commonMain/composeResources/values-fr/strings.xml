@@ -208,7 +208,7 @@
     <string name="restore_merge">Ajouter à mes entrées actuelles</string>
     <string name="restore_merge_hint">Si une entrée est aux deux endroits, la version la plus récente est conservée.</string>
     <string name="restore_replace">Tout remplacer</string>
-    <string name="restore_replace_hint">Tout ce que vous avez ajouté ou modifié depuis la sauvegarde sera supprimé.</string>
+    <string name="restore_replace_hint">Tout ce que vous avez maintenant est d’abord supprimé.</string>
     <string name="restore_confirm">Restaurer</string>
     <string name="restore_done">Sauvegarde restaurée.</string>
     <string name="restore_done_missing">Sauvegarde restaurée, mais il manquait des photos de reçus dans le fichier.</string>
@@ -450,7 +450,7 @@
     <string name="statement_choose">Choisir les entrées</string>
     <string name="show_all">Tout afficher (%1$s)</string>
     <string name="insights">Faits saillants</string>
-    <string name="insights_none">Rien pour l’instant. Il faut trois mois complets d’entrées.</string>
+    <string name="insights_none">Rien à afficher pour l’instant. Les comparaisons demandent trois mois complets d’entrées.</string>
     <string name="insight_name">%1$s : %2$s</string>
     <string name="insight_regular_note">%1$s depuis %2$s. Ajouter aux entrées récurrentes?</string>
     <string name="insight_not_regular">Ne plus afficher</string>
@@ -506,8 +506,8 @@
     <string name="ask_shops">Commerces et descriptions</string>
     <string name="ask_shops_hint">Ce que vous avez acheté et où, pour des réponses plus précises.</string>
     <string name="ask_preview">Ce que vous partagez</string>
-    <string name="ask_note">L’application choisie garde ce texte dans vos discussions et peut s’en servir pour entraîner son IA, selon ses réglages.</string>
-    <string name="ask_failed">Impossible de partager le texte. Essayez Copier.</string>
+    <string name="ask_note">L’application choisie garde ce texte dans vos discussions et peut s’en servir pour entraîner son IA, selon vos réglages dans cette application.</string>
+    <string name="ask_failed">Impossible de partager le texte. Copiez-le plutôt.</string>
     <string name="share">Partager</string>
     <string name="copy">Copier</string>
     <string name="copied">Copié</string>
@@ -548,6 +548,22 @@
     <string name="category_delete_title">Supprimer cette catégorie?</string>
     <string name="category_delete_body">Rien ne l’utilise.</string>
     <string name="restore_done_password">Sauvegarde restaurée. Les prochaines auront le même mot de passe.</string>
-    <string name="statement_refunds_note">Ajoutés comme revenus. Pour réduire vos dépenses, soustrayez-les plutôt de l’achat.</string>
+    <string name="statement_refunds_note">Les remboursements sélectionnés sont ajoutés comme revenus. Pour réduire vos dépenses, soustrayez-les plutôt de l’achat.</string>
 
+    <string name="about_section">À propos</string>
+    <string name="privacy">Confidentialité</string>
+    <string name="privacy_hint">Ce qui reste sur votre téléphone et ce qui peut en sortir.</string>
+    <string name="privacy_data_title">Vos données</string>
+    <string name="privacy_data">Tout ce que vous ajoutez reste sur ce téléphone, sauf si vous l’enregistrez ailleurs ou le partagez. Les relevés bancaires sont aussi lus sur le téléphone. Aucun compte, aucune publicité, aucun suivi.</string>
+    <string name="privacy_internet_title">Internet</string>
+    <string name="privacy_internet">Sert seulement à trouver et à télécharger les nouvelles versions sur GitHub. Rien de ce que vous avez saisi n’est envoyé. GitHub voit votre adresse IP, comme tout site que vous visitez. Vous pouvez désactiver la vérification automatique dans les réglages.</string>
+    <string name="privacy_copies_title">Sauvegardes et rapports</string>
+    <string name="privacy_copies">Vous choisissez où les enregistrer. Les sauvegardes sont chiffrées si vous avez choisi un mot de passe, les rapports ne le sont jamais.\n\nLa sauvegarde en ligne d’Android ne contient pas vos données. Quand vous configurez un nouveau téléphone, Android peut les y copier, et il faut votre mot de passe pour les ouvrir.</string>
+    <string name="privacy_ask">Rien n’est envoyé tant que vous ne partagez pas. Vous voyez d’abord tout le texte, puis choisissez l’application qui le reçoit. Les revenus, les étiquettes et les photos n’y sont jamais.</string>
+    <string name="privacy_photos_title">Photos de reçus</string>
+    <string name="privacy_photos">Le lieu et les autres données cachées sont retirés quand vous ajoutez une photo. Seules les photos que vous choisissez sont accessibles, jamais le reste de votre galerie.</string>
+    <string name="source_code">Code source</string>
+    <string name="licences">Licences open source</string>
+    <string name="licence_read">Lire</string>
+    <string name="licence_public_domain">SQLCipher contient SQLite et LibTomCrypt, qui sont dans le domaine public.</string>
 </resources>

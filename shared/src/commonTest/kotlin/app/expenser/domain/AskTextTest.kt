@@ -85,6 +85,12 @@ class AskTextTest {
         val text = assertNotNull(text(listOf(entry("2026-12-02", 1000, "other", "INTERAC e-Transfer to: Robin"), entry("2026-12-03", 2000, "other", "Virement Interac à Camille"))))
         assertFalse("Robin" in text || "Camille" in text, text)
         assertContains(text, "- E-transfers (other): \$30.00, 2 times")
+        val short = listOf("INTERAC ETRNSFR SENT ROBIN", "Etrnsfr Sent Robin", "SEND E-TFR ROBIN", "Interac e-Trf Robin", "VIR INTERAC ROBIN", "VIR. INTERAC ROBIN", "E-XFER ROBIN", "INTERAC TFR ROBIN", "E TRANSFER ROBIN")
+        short.forEach { d -> assertFalse("robin" in assertNotNull(text(listOf(entry("2026-12-02", 1000, "other", d)))).lowercase(), d) }
+        // These only look a little like it.
+        listOf("Interac Purchase Virgin Plus", "Le Virage", "Store Trfl", "The Tfr Shop", "Elevir", "Evirka Boutique").forEach { d ->
+            assertContains(assertNotNull(text(listOf(entry("2026-12-02", 1000, "other", d)))), d)
+        }
     }
 
     @Test fun incomeAndPlannedExpensesStayOut() {

@@ -121,6 +121,9 @@ sealed interface Screen {
     data class CategoryDetail(val categoryId: String, val month: MonthKey) : Screen
     /** [atData] opens it at the part about backups. */
     data class Settings(val atData: Boolean = false) : Screen
+    data object Privacy : Screen
+    data object Licences : Screen
+    data class LicenceText(val licence: Licence) : Screen
     data object Categories : Screen
     data class CategoryEdit(val categoryId: String?, val kind: Kind, val parentId: String?) : Screen
     data object RecurringList : Screen
@@ -626,8 +629,13 @@ private fun AppContent(
                     onTags = { navigator.push(Screen.Tags) },
                     onImport = { navigator.push(Screen.Import(it)) },
                     onReports = { navigator.push(Screen.Reports(navigator.month)) },
+                    onPrivacy = { navigator.push(Screen.Privacy) },
+                    onLicences = { navigator.push(Screen.Licences) },
                     updates = updates,
                 )
+                Screen.Privacy -> PrivacyScreen(encrypted, onBack = back)
+                Screen.Licences -> LicencesScreen(onBack = back) { navigator.push(Screen.LicenceText(it)) }
+                is Screen.LicenceText -> LicenceScreen(screen.licence, onBack = back)
                 Screen.Budgets -> BudgetsScreen(repository, onBack = back) { navigator.push(Screen.CategoryEdit(null, Kind.EXPENSE, null)) }
                 Screen.Categories -> CategoriesScreen(repository, onBack = back) { id, kind, parent ->
                     navigator.push(Screen.CategoryEdit(id, kind, parent))

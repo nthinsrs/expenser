@@ -79,6 +79,12 @@ actual fun rememberTextSharing(): TextSharing {
     }
 }
 
+@Composable
+actual fun rememberLicenceReader(): (String) -> String {
+    val assets = LocalContext.current.assets
+    return { name -> assets.open(name).use { it.readBytes().decodeToString() } }
+}
+
 actual fun sinceBootMs(): Long = SystemClock.elapsedRealtime()
 
 @Composable

@@ -46,14 +46,14 @@ android {
     packaging {
         jniLibs { useLegacyPackaging = true }
         dex { useLegacyPackaging = true }
-        // One copy of the Apache licence is in licenses/; the rest is only read by developer tools.
-        resources { excludes += listOf("META-INF/androidx/**/LICENSE.txt", "META-INF/*.version", "kotlin/**", "DebugProbesKt.bin") }
+        // The app shows its own copy of the licences; the rest is only read by developer tools.
+        resources { excludes += listOf("META-INF/**/LICENSE.txt", "META-INF/**/verification.properties", "META-INF/*.version", "kotlin/**", "DebugProbesKt.bin") }
     }
 
     // The libraries bring translations for about 80 languages.
     androidResources { localeFilters += listOf("en", "fr") }
 
-    // The licences of included software go along with the app.
+    // The licences of included software, for Settings > About.
     sourceSets.named("main") { assets.directories.add(rootProject.file("licenses").path) }
 
     buildFeatures { compose = true }

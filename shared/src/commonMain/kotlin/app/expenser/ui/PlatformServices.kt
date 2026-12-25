@@ -31,6 +31,9 @@ interface FileAccess {
 
     suspend fun deletePrivate(name: String)
 
+    /** Takes the place of [to]. Does nothing when there is no [from]. */
+    suspend fun movePrivate(from: String, to: String)
+
     /** Keeps a copy of the database key that the owner's password opens, for a new phone. Null removes it. */
     suspend fun setDatabasePassword(key: BackupKey?)
 
@@ -118,6 +121,10 @@ interface TextSharing {
 
 @Composable
 expect fun rememberTextSharing(): TextSharing
+
+/** Reads a text from the folder licenses/, which comes with the app. */
+@Composable
+expect fun rememberLicenceReader(): (String) -> String
 
 /** Milliseconds on a clock that also counts while the phone sleeps and that nobody can set. */
 expect fun sinceBootMs(): Long

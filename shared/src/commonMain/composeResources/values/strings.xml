@@ -209,7 +209,7 @@
     <string name="restore_merge">Add to my current entries</string>
     <string name="restore_merge_hint">If an entry is in both, the most recent version is kept.</string>
     <string name="restore_replace">Replace everything</string>
-    <string name="restore_replace_hint">Anything you added or changed since the backup will be removed.</string>
+    <string name="restore_replace_hint">Everything you have now is removed first.</string>
     <string name="restore_confirm">Restore</string>
     <string name="restore_done">Backup restored.</string>
     <string name="restore_done_missing">Backup restored, but some receipt photos were missing from the file.</string>
@@ -451,7 +451,7 @@
     <string name="statement_choose">Choose entries</string>
     <string name="show_all">Show all (%1$s)</string>
     <string name="insights">Highlights</string>
-    <string name="insights_none">Nothing yet. This needs three full months of entries.</string>
+    <string name="insights_none">Nothing to show right now. Comparisons need three full months of entries.</string>
     <string name="insight_name">%1$s: %2$s</string>
     <string name="insight_regular_note">%1$s since %2$s. Add to recurring entries?</string>
     <string name="insight_not_regular">Don’t show this again</string>
@@ -508,7 +508,7 @@
     <string name="ask_shops_hint">What you bought and where, for more precise answers.</string>
     <string name="ask_preview">What you share</string>
     <string name="ask_note">The app you choose keeps this text in your chats and may train its AI with it, depending on your settings there.</string>
-    <string name="ask_failed">Couldn’t share the text. Try Copy.</string>
+    <string name="ask_failed">Couldn’t share the text. Copy it instead.</string>
     <string name="share">Share</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
@@ -549,6 +549,22 @@
     <string name="category_delete_title">Delete this category?</string>
     <string name="category_delete_body">Nothing uses it.</string>
     <string name="restore_done_password">Backup restored. New backups will use the same password.</string>
-    <string name="statement_refunds_note">Added as income. To lower your spending instead, subtract it from the purchase.</string>
+    <string name="statement_refunds_note">Refunds you select are added as income. To lower your spending instead, subtract them from the purchase.</string>
 
+    <string name="about_section">About</string>
+    <string name="privacy">Privacy</string>
+    <string name="privacy_hint">What stays on your phone and what can leave it.</string>
+    <string name="privacy_data_title">Your data</string>
+    <string name="privacy_data">Everything you add stays on this phone unless you save it somewhere else or share it. Bank statements are read on the phone, too. There’s no account, no ads and no tracking.</string>
+    <string name="privacy_internet_title">Internet</string>
+    <string name="privacy_internet">Only used to find and download new versions on GitHub. Nothing you’ve entered is sent. GitHub sees your IP address, like any website you visit. You can turn off the automatic check in Settings.</string>
+    <string name="privacy_copies_title">Backups and reports</string>
+    <string name="privacy_copies">They’re saved where you choose. Backups are encrypted if you’ve set a password, reports never are.\n\nAndroid’s cloud backup doesn’t include your data. When you set up a new phone, Android can copy it over, and you’ll need your password to open it there.</string>
+    <string name="privacy_ask">Nothing is sent until you share it. You see the whole text first and choose the app that gets it. Income, tags and photos are never in it.</string>
+    <string name="privacy_photos_title">Receipt photos</string>
+    <string name="privacy_photos">The location and other hidden details are removed when you add a photo. Only the photos you pick can be seen, never the rest of your gallery.</string>
+    <string name="source_code">Source code</string>
+    <string name="licences">Open-source licences</string>
+    <string name="licence_read">Read</string>
+    <string name="licence_public_domain">SQLCipher includes SQLite and LibTomCrypt, which are in the public domain.</string>
 </resources>

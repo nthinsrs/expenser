@@ -36,6 +36,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.StructureKind
 
 class BackupTest {
     private var clock = 1_000L
@@ -67,6 +70,28 @@ class BackupTest {
 
     private suspend fun problemOf(file: ReadableFile): BackupProblem =
         assertFailsWith<BackupException> { BackupFile.inspect(file) }.problem
+
+    /** When this fails, raise [Ledger.SCHEMA_VERSION] with the new field, or an older app restores the file without it and says nothing. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @Test fun aNewFieldNeedsANewVersion() {
+        fun fields(d: SerialDescriptor): String = (0 until d.elementsCount).joinToString(" ") { i ->
+            val type = d.getElementDescriptor(i)
+            val record = if (type.kind == StructureKind.LIST) type.getElementDescriptor(0) else type
+            d.getElementName(i) + if (record.kind == StructureKind.CLASS) "(" + fields(record) + ")" else ""
+        }
+        assertEquals(1, Ledger.SCHEMA_VERSION)
+        assertEquals(
+            "schema_version written_at written_by " +
+                "categories(id name parent_id kind colour icon sort_order archived monthly_budget_cents updated_at deleted carry_from) " +
+                "entries(id amount_cents kind category_id description date recurring_id updated_at deleted split_id tags) " +
+                "recurring(id amount_cents kind category_id description rule start_date end_date paused updated_at deleted) " +
+                "settings(key value updated_at) receipts(id entry_id updated_at deleted) " +
+                "favourites(id kind category_id amount_cents description sort_order updated_at deleted) tags(id name updated_at deleted) " +
+                "goals(id name target_cents target_date updated_at deleted) deposits(id goal_id amount_cents date updated_at deleted) " +
+                "past_budgets(id category_id until_month amount_cents updated_at deleted)",
+            fields(Ledger.serializer().descriptor),
+        )
+    }
 
     @Test fun everythingComesBackOnAnEmptyInstall() = runBlocking {
         val old = repo()

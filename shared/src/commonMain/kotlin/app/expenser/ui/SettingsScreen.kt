@@ -50,7 +50,6 @@ import app.expenser.resources.security_section
 import app.expenser.resources.settings
 import app.expenser.resources.tags
 import app.expenser.resources.tags_hint
-import app.expenser.resources.version
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -66,6 +65,8 @@ fun SettingsScreen(
     onTags: () -> Unit,
     onImport: (ImportFile) -> Unit,
     onReports: () -> Unit,
+    onPrivacy: () -> Unit,
+    onLicences: () -> Unit,
     updates: UpdateControl? = null,
     encrypted: Boolean? = null,
     atData: Boolean = false,
@@ -143,9 +144,7 @@ fun SettingsScreen(
             }
         }
         if (updates != null) item("updates") { UpdateSection(repository, updates) }
-        item("version") {
-            Note(stringResource(Res.string.version, appVersion))
-        }
+        item("about") { AboutSection(appVersion, onPrivacy, onLicences) }
     }
 }
 

@@ -117,6 +117,10 @@ actual fun rememberFileAccess(): FileAccess {
                 withContext(Dispatchers.IO) { File(context.filesDir, name).delete() }
             }
 
+            override suspend fun movePrivate(from: String, to: String) {
+                withContext(Dispatchers.IO) { File(context.filesDir, from).renameTo(File(context.filesDir, to)) }
+            }
+
             override suspend fun setDatabasePassword(key: BackupKey?) = AndroidData.setPassword(context, key)
 
             override val automatic = object : AutomaticBackupAccess {

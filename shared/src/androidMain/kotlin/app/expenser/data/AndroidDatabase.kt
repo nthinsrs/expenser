@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.expenser.db.ExpenserDatabase
+import app.expenser.ui.BEFORE_RESTORE
+import app.expenser.ui.BEFORE_THAT
 import app.expenser.ui.DataState
 import app.expenser.ui.today
 import java.io.File
@@ -190,6 +192,10 @@ object AndroidData {
     /** What was being written when the app was stopped. */
     private fun dropLeftovers(context: Context) {
         context.filesDir.listFiles { file -> file.extension == "part" }.orEmpty().forEach { it.delete() }
+        // In the middle of a restore or an import. Without a new copy it had not begun yet.
+        val old = File(context.filesDir, BEFORE_THAT)
+        val new = File(context.filesDir, BEFORE_RESTORE)
+        if (new.exists()) old.delete() else old.renameTo(new)
     }
 
     /** Private copies written by versions before 0.4.0 were not encrypted. */

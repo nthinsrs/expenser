@@ -131,7 +131,9 @@ object Merchant {
     private val CODE = Regex("^\\[[A-Z]{2}]\\s*")
     private val WEB = Regex("^www\\.|\\.(com|ca|net|org)(/.*)?$", RegexOption.IGNORE_CASE)
     private val NOT_A_WORD = Regex("[^\\p{L}\\p{N}&]+")
-    private val E_TRANSFER = Regex("\\be-?\\s?-?transfer|e-?virement|virement (par )?interac|interac.*(transfer|virement)|electronic funds transfer|transfert electronique de fonds")
+    /** The ways in which banks shorten the word. */
+    private const val SHORT = "(trnsfr|trnsfer|transfr|trsfr|trsf|tfr|trf|xfer|vir)\\b"
+    private val E_TRANSFER = Regex("\\be-?\\s?-?(transfer|virement|$SHORT)|\\b(virement|vir)\\.? (par )?interac|interac.*(transfer|virement|\\be?-?$SHORT)|electronic funds transfer|transfert electronique de fonds")
     private val TRANSFER = Regex("\\b(transfer|transfers|transfert|tfr|trsf|trf|xfer|virement|vir)\\b|\\b(visa|mastercard|amex|american express|credit card|carte de credit)\\b.*\\b(payment|paiement|pmt|pymt|bill pay|loc pay)\\b|\\b(payment|paiement|pmt|pymt|bill pay|loc pay)\\b.*\\b(visa|mastercard|amex|american express|credit card|carte de credit)\\b|" +
         "\\b(payment|paiement|pmt|pymt)\\b(?!.*\\binteres?t).*\\b(line of credit|credit line|marge de credit|ligne de credit)\\b|\\b(line of credit|credit line|marge de credit|ligne de credit)\\b(?!.*\\binteres?t).*\\b(payment|paiement|pmt|pymt)\\b")
     private val CARD_PAYMENT = Regex("\\b(payment|paiement|pmt)\\b.*\\b(thank|thanks|merci|received|recu)\\b|\\bthank you\\b.*\\bpayment\\b|\\bmerci\\b.*\\bpaiement\\b")
