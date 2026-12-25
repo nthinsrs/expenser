@@ -1,5 +1,6 @@
 package app.expenser.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -7,25 +8,24 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
-import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.ContextCompat
-import androidx.fragment.app.FragmentActivity
 
-private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
-    is FragmentActivity -> this
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
@@ -38,23 +38,15 @@ actual fun rememberAuthenticator(): Authenticator {
     return remember(context) {
         object : Authenticator {
             override suspend fun isAvailable(): Boolean =
-                BiometricManager.from(context).canAuthenticate(ALLOWED) == BiometricManager.BIOMETRIC_SUCCESS
+                context.getSystemService(BiometricManager::class.java).canAuthenticate(ALLOWED) == BiometricManager.BIOMETRIC_SUCCESS
 
             override fun authenticate(title: String, onResult: (Boolean) -> Unit) {
-                val activity = context.findActivity() ?: return onResult(false)
-                val prompt = BiometricPrompt(
-                    activity,
-                    ContextCompat.getMainExecutor(activity),
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onResult(true)
-                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onResult(false)
-                    },
-                )
-                val info = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(title)
-                    .setAllowedAuthenticators(ALLOWED)
-                    .build()
-                prompt.authenticate(info)
+                val answer = object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onResult(true)
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onResult(false)
+                }
+                BiometricPrompt.Builder(context).setTitle(title).setAllowedAuthenticators(ALLOWED).build()
+                    .authenticate(CancellationSignal(), context.mainExecutor, answer)
             }
 
             override fun openSettings() {

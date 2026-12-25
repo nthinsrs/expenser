@@ -112,6 +112,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -243,7 +245,7 @@ fun FormScreen(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Before the fields: what is open in them closes first.
-    PlatformBackHandler(enabled = onUnsaved != null) { onUnsaved?.invoke() }
+    ScreenBackHandler(enabled = onUnsaved != null) { onUnsaved?.invoke() }
     Scaffold(
         Modifier.screenName(title),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -392,7 +394,27 @@ fun rememberStoring(): Storing {
     return remember(say) { Storing(scope, say) }
 }
 
-private const val STEP_DOUBLE_TAP_MS = 400L
+private const val SECOND_TAP_MS = 400L
+
+/**
+ * For buttons that take their own row away. The next row moves up under the finger, and a double tap must not take that one, too.
+ * Remembered by the screen, as the row is gone after the first tap.
+ */
+internal class OneTap {
+    private var last: Long? = null
+
+    operator fun invoke(action: () -> Unit) {
+        val time = sinceBootMs()
+        if (last.let { it != null && time - it < SECOND_TAP_MS }) return
+        last = time
+        action()
+    }
+}
+
+/** A screen that is on its way out still lies there for a moment. A second tap meant for the new one must not press anything on it. */
+internal fun Modifier.untouchable(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+}
 
 /** One step of several, with the way on always in reach at the bottom. Nothing in it has to be filled in. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -418,7 +440,7 @@ fun StepScreen(
     var isReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val first = withFrameMillis { it }
-        while (withFrameMillis { it } - first < STEP_DOUBLE_TAP_MS) Unit
+        while (withFrameMillis { it } - first < SECOND_TAP_MS) Unit
         isReady = true
     }
     Scaffold(
@@ -735,19 +757,13 @@ fun StatPill(
         color = if (emphasised) color.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            FitText(label, MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FitText(amount, MaterialTheme.typography.titleLarge.merge(Tabular), color = color)
         }
     }
 }
 
-/** One line that gets smaller rather than cut off: a shortened amount would be a wrong amount. */
+/** One line that gets smaller rather than cut off, on a narrow phone or with large text: a shortened amount would be a wrong amount. */
 @Composable
 fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     BasicText(

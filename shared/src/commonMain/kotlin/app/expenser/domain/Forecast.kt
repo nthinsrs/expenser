@@ -59,7 +59,7 @@ data class Forecast(
             // The entry that a recurring one was made from has an id of its own.
             fun isHere(r: Recurring) = current.any { it.recurringId == r.id && it.date == r.startDate }
             val coming = recurring.flatMap { r ->
-                Recurrence.dueEntries(r, lastDay).filter { it.date > today && it.id !in known && it.id !in skipped && !(it.date == r.startDate && isHere(r)) }
+                Recurrence.dueEntries(r, lastDay, after = today).filter { it.id !in known && it.id !in skipped && !(it.date == r.startDate && isHere(r)) }
             } + current.filter { it.date > today }
             val spent = current.filter { it.kind == Kind.EXPENSE && it.date <= today }.sumOf { it.amountCents }
 

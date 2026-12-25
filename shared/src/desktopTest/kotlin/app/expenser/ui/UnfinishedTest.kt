@@ -128,6 +128,10 @@ class UnfinishedTest {
         nav.reopen(closed)
         nav.goalDeleted("g")
         assertEquals(Screen.Goals, nav.current)
+        // The form was closed before that was done.
+        nav.push(Screen.GoalDetail("g"))
+        nav.goalDeleted("g")
+        assertEquals(Screen.Goals, nav.current)
     }
 
     @Test fun photosThatAreNotReadyAreStillExpected() {

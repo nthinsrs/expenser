@@ -72,6 +72,18 @@ data class MonthSummary(
     val headline: Headline get() = Headline.of(spentCents, incomeCents, hasIncome)
 }
 
+/** Everything the page of a month shows. */
+class MonthOverview(
+    val summary: MonthSummary,
+    val categories: List<Category>,
+    val hasEntries: Boolean,
+    /** The rest is only there for the month it is now. */
+    val forecast: Forecast? = null,
+    val favourites: List<Favourite> = emptyList(),
+    /** Those that are not reached yet. */
+    val goals: List<Goal> = emptyList(),
+)
+
 object MonthAggregator {
 
     /** Stands in for a category that no longer exists. */

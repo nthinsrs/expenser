@@ -10,7 +10,7 @@ object Uuid5 {
 
     fun from(namespace: String, name: String): String {
         val ns = parse(namespace)
-        val hash = Sha1.digest(ns + name.encodeToByteArray())
+        val hash = digest("SHA-1", ns + name.encodeToByteArray())
         val b = hash.copyOf(16)
         b[6] = ((b[6].toInt() and 0x0F) or 0x50).toByte()
         b[8] = ((b[8].toInt() and 0x3F) or 0x80).toByte()
@@ -29,51 +29,5 @@ object Uuid5 {
     private fun format(b: ByteArray): String {
         val hex = b.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
         return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}"
-    }
-}
-
-/** Minimal SHA-1, enough for UUID v5 in common code. Not used for security. */
-internal object Sha1 {
-    fun digest(message: ByteArray): ByteArray {
-        var h0 = 0x67452301
-        var h1 = 0xEFCDAB89.toInt()
-        var h2 = 0x98BADCFE.toInt()
-        var h3 = 0x10325476
-        var h4 = 0xC3D2E1F0.toInt()
-
-        val ml = message.size.toLong() * 8
-        val padLen = ((56 - (message.size + 1) % 64) + 64) % 64
-        val padded = ByteArray(message.size + 1 + padLen + 8)
-        message.copyInto(padded)
-        padded[message.size] = 0x80.toByte()
-        for (i in 0 until 8) padded[padded.size - 1 - i] = (ml ushr (8 * i)).toByte()
-
-        val w = IntArray(80)
-        for (chunk in padded.indices step 64) {
-            for (i in 0 until 16) {
-                w[i] = ((padded[chunk + 4 * i].toInt() and 0xFF) shl 24) or
-                    ((padded[chunk + 4 * i + 1].toInt() and 0xFF) shl 16) or
-                    ((padded[chunk + 4 * i + 2].toInt() and 0xFF) shl 8) or
-                    (padded[chunk + 4 * i + 3].toInt() and 0xFF)
-            }
-            for (i in 16 until 80) w[i] = (w[i - 3] xor w[i - 8] xor w[i - 14] xor w[i - 16]).rotateLeft(1)
-            var a = h0; var b = h1; var c = h2; var d = h3; var e = h4
-            for (i in 0 until 80) {
-                val (f, k) = when (i) {
-                    in 0..19 -> ((b and c) or (b.inv() and d)) to 0x5A827999
-                    in 20..39 -> (b xor c xor d) to 0x6ED9EBA1
-                    in 40..59 -> ((b and c) or (b and d) or (c and d)) to 0x8F1BBCDC.toInt()
-                    else -> (b xor c xor d) to 0xCA62C1D6.toInt()
-                }
-                val t = a.rotateLeft(5) + f + e + k + w[i]
-                e = d; d = c; c = b.rotateLeft(30); b = a; a = t
-            }
-            h0 += a; h1 += b; h2 += c; h3 += d; h4 += e
-        }
-        val out = ByteArray(20)
-        intArrayOf(h0, h1, h2, h3, h4).forEachIndexed { i, h ->
-            for (j in 0 until 4) out[i * 4 + j] = (h ushr (24 - 8 * j)).toByte()
-        }
-        return out
     }
 }

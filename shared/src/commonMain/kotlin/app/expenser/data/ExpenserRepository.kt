@@ -18,8 +18,10 @@ import app.expenser.domain.Favourite
 import app.expenser.domain.Forecast
 import app.expenser.domain.Goal
 import app.expenser.domain.Kind
+import app.expenser.domain.MonthAggregator
 import app.expenser.domain.MonthBudgets
 import app.expenser.domain.MonthKey
+import app.expenser.domain.MonthOverview
 import app.expenser.domain.PastBudget
 import app.expenser.domain.Recurrence
 import app.expenser.domain.RecurrenceRule
@@ -32,10 +34,14 @@ import app.expenser.domain.Uuid5
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -43,6 +49,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -255,13 +265,13 @@ class ExpenserRepository(
     // ---- Import from another app ----
 
     /** The ids of all entries, deleted ones too. */
-    suspend fun entryIds(): Set<String> = withContext(io) { q.entryRows().executeAsList().mapTo(HashSet()) { it.id } }
+    suspend fun entryIds(): Set<String> = withContext(io) { q.entryIds().executeAsList().toHashSet() }
 
     /** Adds what is not there yet and returns how many entries that were. Entries deleted since an earlier import stay deleted. */
     suspend fun importEntries(newCategories: List<Category>, entries: List<Entry>): Int = withContext(io) {
         add {
             val t = now()
-            val known = q.entryRows().executeAsList().mapTo(HashSet()) { it.id }
+            val known = q.entryIds().executeAsList().toHashSet()
             val added = entries.filter { it.id !in known }
             // Only the categories that these entries need. One that was deleted since an earlier import comes back.
             val used = added.mapTo(HashSet()) { it.categoryId }
@@ -300,6 +310,33 @@ class ExpenserRepository(
 
     /** Whether nothing was ever added here. */
     suspend fun isEmpty(): Boolean = withContext(io) { q.hasRows().executeAsOne() == 0L }
+
+    private val starting = Mutex()
+    private val lastStart = MutableStateFlow<LocalDate?>(null)
+
+    /** The day that [startDay] was last done for. */
+    val startedOn: StateFlow<LocalDate?> = lastStart.asStateFlow()
+
+    /**
+     * What a new day needs: the entries that are due, and less to keep. Once a day is enough, however often this is called.
+     * On a full phone nothing can be added. What there is can still be looked at, and the next start tries again.
+     */
+    suspend fun startDay(day: LocalDate) = starting.withLock {
+        if (lastStart.value == day) return@withLock
+        try {
+            seedIfNeeded()
+        } catch (_: StorageFullException) {
+        }
+        try {
+            dropOldReceipts()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The database needs room for a copy of the photos before it can clear them.
+        }
+        generateRecurring(day)
+        if (hasRoom()) lastStart.value = day
+    }
 
     /** Inserts the starter categories once per seed version. */
     suspend fun seedIfNeeded() = withContext(io) {
@@ -365,7 +402,7 @@ class ExpenserRepository(
     val allEntries: Flow<List<Entry>> = q.allEntries().asEntries()
 
     /** Says when entries were changed, without reading them. */
-    val entriesChanged: Flow<Unit> = q.countEntries().asFlow().map {}
+    val entriesChanged: Flow<Unit> = q.countUpToTenEntries().asFlow().map {}
 
     val recurring: Flow<List<Recurring>> =
         q.allRecurring().asFlow().mapToList(io).map { rows -> rows.mapNotNull { it.toDomain() } }
@@ -449,10 +486,22 @@ class ExpenserRepository(
      * so running this again (or on another device) never duplicates, and deleted occurrences stay deleted.
      * On a full phone nothing is added. The next time catches up.
      */
-    suspend fun generateRecurring(today: LocalDate) = withContext(io) { if (hasRoom()) add { addDue(today) } }
+    suspend fun generateRecurring(today: LocalDate) = withContext(io) {
+        // Mostly there is nothing to add. Writing anyway would make every screen read everything again.
+        if (rules().any { missing(it, today).isNotEmpty() } && hasRoom()) add { addDue(today) }
+    }
 
-    private fun addDue(today: LocalDate) = q.allRecurring().executeAsList().mapNotNull { it.toDomain() }.forEach { r ->
-        Recurrence.dueEntries(r, today).forEach {
+    private fun rules(): List<Recurring> = q.allRecurring().executeAsList().mapNotNull { it.toDomain() }
+
+    /** The entries of [r] that are due by [today] and were never added. */
+    private fun missing(r: Recurring, today: LocalDate): List<Entry> {
+        val due = Recurrence.dueEntries(r, today)
+        val here = q.idsAmong(due.map { it.id }).executeAsList().toHashSet()
+        return due.filter { it.id !in here }
+    }
+
+    private fun addDue(today: LocalDate) = rules().forEach { r ->
+        missing(r, today).forEach {
             // The first one can be the entry that was made to repeat, also when both were moved to another day since.
             val isHere = it.date == r.startDate && q.hasEntryOn(r.id, it.date.toString()).executeAsOne()
             putOccurrence(it, if (isHere) SKIPPED_AT else GENERATED_AT, deleted = isHere)
@@ -471,12 +520,26 @@ class ExpenserRepository(
 
     private fun skippedAfter(day: LocalDate): Set<String> = q.skippedAfter(day.toString()).executeAsList().toSet()
 
-    /** What the month of [today] will probably come to. */
-    fun forecast(today: LocalDate): Flow<Forecast> {
-        val month = MonthKey.of(today)
-        return combine(
-            entriesBetween(month.plus(-Forecast.MONTHS_BACK).firstDay, month.lastDay), recurring, budgets(month),
-        ) { entries, rules, budgets -> Forecast.of(today, entries, firstEntryDate(), rules, budgets.overall?.cents, skippedAfter(today)) }.flowOn(io)
+    private val overviews = MutableStateFlow(emptyMap<MonthKey, MonthOverview>())
+
+    /** What [overview] said last about [month]. It can be older than the last change, and fills the page until the new one is there. */
+    fun lastOverview(month: MonthKey): MonthOverview? = overviews.value[month]
+
+    fun overview(month: MonthKey, today: LocalDate): Flow<MonthOverview> {
+        val isCurrent = month == MonthKey.of(today)
+        val extras = if (isCurrent) combine(recurring, favourites, goals, ::Triple) else flowOf(null)
+        // The forecast looks at the months before as well.
+        val from = if (isCurrent) month.plus(-Forecast.MONTHS_BACK) else month
+        return combine(categories, entriesBetween(from.firstDay, month.lastDay), budgets(month), extras) { categories, entries, budgets, now ->
+            val ofMonth = entries.filter { it.date >= month.firstDay }
+            val summary = MonthAggregator.summarize(categories, ofMonth, budgets)
+            if (now == null) return@combine MonthOverview(summary, categories, ofMonth.isNotEmpty())
+            val (rules, favourites, goals) = now
+            val forecast = Forecast.of(today, entries, firstEntryDate(), rules, budgets.overall?.cents, skippedAfter(today))
+            MonthOverview(summary, categories, ofMonth.isNotEmpty(), forecast, favourites, goals.filter { !it.isReached })
+        }.onEach { new ->
+            overviews.update { all -> (all - month).entries.toList().takeLast(OVERVIEWS_KEPT - 1).associate { it.toPair() } + (month to new) }
+        }.flowOn(io)
     }
 
     // ---- Reminders ----
@@ -554,7 +617,7 @@ class ExpenserRepository(
     // ---- Backup ----
 
     fun backupAdvice(today: LocalDate): Flow<BackupAdvice?> = combine(
-        q.countEntries().asFlow().mapToOne(io),
+        q.countUpToTenEntries().asFlow().mapToOne(io),
         settingFlow(LAST_BACKUP_KEY),
         settingFlow(BACKUP_ADVICE_KEY),
         settingFlow(AUTO_TARGET_KEY),
@@ -718,6 +781,9 @@ class ExpenserRepository(
         /** Keys of the reminders already shown, separated by spaces. */
         private const val REMINDED_KEY = "remind.shown"
         private const val MAX_REMINDED = 200
+
+        /** The month on screen and two on each side, which is as far as pages are built while it is there. */
+        private const val OVERVIEWS_KEPT = 5
         private val NO_DATA = ByteArray(0)
 
         // Times that are older than anything a person did, so that a correction wins when two phones are merged.

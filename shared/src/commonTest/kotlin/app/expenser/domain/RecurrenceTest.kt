@@ -14,12 +14,9 @@ class Uuid5Test {
         assertEquals("886313e1-3b8a-5372-9b90-0c9aee199e5d", Uuid5.from("6ba7b810-9dad-11d1-80b4-00c04fd430c8", "python.org"))
     }
 
-    @Test fun sha1KnownAnswers() {
-        fun hex(s: String) = Sha1.digest(s.encodeToByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
-        assertEquals("da39a3ee5e6b4b0d3255bfef95601890afd80709", hex(""))
-        assertEquals("a9993e364706816aba3e25717850c26c9cd0d89d", hex("abc"))
-        assertEquals("84983e441c3bd26ebaae4aa1f95129e5e54670f1", hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))
-    }
+    /** The entries on every phone have such ids, so they must never come out differently. */
+    @Test fun anOccurrenceKeepsItsId() =
+        assertEquals("c2fd6e27-6db4-5dfb-855f-4d7d09da8cff", Uuid5.forOccurrence("11111111-2222-4333-8444-555555555555", "2026-12-01"))
 
     @Test fun occurrenceIdsAreDeterministicAndDistinct() {
         val a = Uuid5.forOccurrence("r1", "2026-12-01")

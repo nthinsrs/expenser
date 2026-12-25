@@ -88,6 +88,7 @@ import app.expenser.resources.restore_title
 import app.expenser.resources.restore_undone
 import app.expenser.resources.restore_unreadable
 import app.expenser.resources.save
+import app.expenser.resources.save_failed
 import app.expenser.resources.undo
 import app.expenser.resources.undo_confirm
 import app.expenser.resources.undo_restore_body
@@ -209,23 +210,30 @@ class DataTools internal constructor(
         }
     }
 
-    /** Asks for a backup file. What is in it is shown before anything changes. */
-    fun chooseBackup() {
-        if (!busy) scope.launch { files.open(BACKUP_TYPES)?.let { open(it, null) } }
+    /** The system's file picker is open, or about to be: a double tap must not open a second one. */
+    private var isChoosing = false
+
+    private fun choose(types: List<String>, onChosen: suspend (ReadableFile) -> Unit) {
+        if (busy || isChoosing) return
+        isChoosing = true
+        scope.launch {
+            val file = try { files.open(types) } finally { isChoosing = false }
+            if (file != null) onChosen(file)
+        }
     }
 
+    /** Asks for a backup file. What is in it is shown before anything changes. */
+    fun chooseBackup() = choose(BACKUP_TYPES) { open(it, null) }
+
     /** Asks for a file with entries. [onRead] shows what is in it. */
-    fun chooseImport(onRead: (ImportFile) -> Unit) {
-        if (!busy) scope.launch {
-            val file = files.open(ANY_TYPE) ?: return@launch
-            busy = true
-            val result = try { file.readImport() } finally { busy = false }
-            when (result) {
-                is ImportReady -> onRead(result.file)
-                // In the wrong place, but it is clear what it is for.
-                ImportProblem.BACKUP -> open(file, null)
-                is ImportProblem -> say(result.message)
-            }
+    fun chooseImport(onRead: (ImportFile) -> Unit) = choose(ANY_TYPE) { file ->
+        busy = true
+        val result = try { file.readImport() } finally { busy = false }
+        when (result) {
+            is ImportReady -> onRead(result.file)
+            // In the wrong place, but it is clear what it is for.
+            ImportProblem.BACKUP -> open(file, null)
+            is ImportProblem -> say(result.message)
         }
     }
 
@@ -237,6 +245,8 @@ class DataTools internal constructor(
         val file = files.readPrivate(BEFORE_RESTORE) ?: return
         finish {
             BackupFile.restore(repository, file, RestoreMode.REPLACE)
+            // The copy can be weeks old.
+            repository.generateRecurring(today())
             files.deletePrivate(BEFORE_RESTORE)
             refreshUndo()
             // It came with the backup that was taken back.
@@ -312,10 +322,11 @@ class DataTools internal constructor(
         say(if (worked) Res.string.auto_done else Res.string.auto_failed_now)
     }
 
-    private fun stopAutomatic() {
-        scope.launch {
-            autoPlace()?.let(files.automatic::release)
+    private fun stopAutomatic() = run(failed = Res.string.save_failed) {
+        finish {
+            val place = autoPlace()
             repository.putSetting(ExpenserRepository.AUTO_TARGET_KEY, "")
+            place?.let(files.automatic::release)
         }
     }
 
@@ -340,7 +351,7 @@ class DataTools internal constructor(
         if (choosePlace) {
             val place by repository.settingFlow(ExpenserRepository.AUTO_TARGET_KEY).collectAsState(initial = null)
             PlaceDialog(
-                isOn = !place.isNullOrEmpty(),
+                isOn = !place.isNullOrEmpty(), canTurnOff = !busy,
                 onDismiss = { choosePlace = false },
                 onFolder = { choosePlace = false; startAutomatic { chooseFolder() } },
                 onFile = { choosePlace = false; startAutomatic { chooseFile("expenser-auto.expenser") } },
@@ -417,8 +428,11 @@ private fun UnlockDialog(tried: Boolean, onDismiss: () -> Unit, onOpen: (String)
 }
 
 @Composable
-private fun PlaceDialog(isOn: Boolean, onDismiss: () -> Unit, onFolder: () -> Unit, onFile: () -> Unit, onTurnOff: () -> Unit) {
-    FormDialog(stringResource(Res.string.auto_title), confirm = if (isOn) stringResource(Res.string.auto_turn_off) else null, onDismiss, onConfirm = onTurnOff) {
+private fun PlaceDialog(isOn: Boolean, canTurnOff: Boolean, onDismiss: () -> Unit, onFolder: () -> Unit, onFile: () -> Unit, onTurnOff: () -> Unit) {
+    FormDialog(
+        stringResource(Res.string.auto_title), confirm = if (isOn) stringResource(Res.string.auto_turn_off) else null, onDismiss,
+        canConfirm = canTurnOff, onConfirm = onTurnOff,
+    ) {
         NavRow(
             stringResource(Res.string.auto_file), stringResource(Res.string.auto_file_hint),
             leading = { SettingIcon(Icons.Rounded.CloudUpload) }, onClick = onFile,

@@ -28,6 +28,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -45,6 +46,57 @@ class RepositoryTest {
         "11111111-2222-4333-8444-555555555555", 145000, Kind.EXPENSE, Seed.idFor("housing"), "Rent",
         RecurrenceRule(RecurrenceRule.Frequency.MONTHLY), LocalDate(2026, 10, 1),
     )
+
+    /** Every screen reads again when an entry is written, so a start with nothing to add must not write one. */
+    @Test fun aStartWithNothingDueWritesNothing() = runBlocking {
+        val r = repo()
+        r.saveRecurring(rent, LocalDate(2026, 12, 1))
+        val day = LocalDate(2027, 2, 3)
+        r.startDay(day)
+        assertEquals(day, r.startedOn.value)
+        val before = r.allEntriesOnce()
+        var changes = 0
+        val listening = launch(Dispatchers.Unconfined) { r.entriesChanged.collect { changes++ } }
+        r.generateRecurring(day)
+        r.startDay(day)
+        assertEquals(1, changes, "only what one hears at first")
+        r.startDay(LocalDate(2027, 3, 3))
+        listening.cancel()
+        assertEquals(before.size + 1, r.allEntriesOnce().size)
+    }
+
+    /** One that was deleted has an id of its own, too, and must not come back. */
+    @Test fun aDeletedOccurrenceIsNotMissing() = runBlocking {
+        val r = repo()
+        r.saveRecurring(rent, LocalDate(2026, 12, 1))
+        val day = LocalDate(2027, 2, 3)
+        r.startDay(day)
+        val last = r.allEntriesOnce().maxBy { it.date }
+        r.deleteEntry(last.id)
+        r.generateRecurring(day)
+        assertNull(r.entry(last.id))
+    }
+
+    @Test fun theLastOverviewsAreKept() = runBlocking {
+        val r = repo()
+        r.seedIfNeeded()
+        val today = LocalDate(2026, 12, 23)
+        val month = MonthKey.of(today)
+        assertNull(r.lastOverview(month))
+        r.saveEntry(Entry("00000000-0000-4000-9000-000000000001", 500, Kind.EXPENSE, housing, "", today))
+        r.saveEntry(Entry("00000000-0000-4000-9000-000000000002", 700, Kind.EXPENSE, housing, "", LocalDate(2026, 11, 30)))
+        assertEquals(500, r.overview(month, today).first().summary.spentCents, "without the months that only the forecast needs")
+        assertEquals(500, r.lastOverview(month)?.summary?.spentCents)
+        val earlier = r.overview(month.plus(-1), today).first()
+        assertEquals(700, earlier.summary.spentCents)
+        assertNull(earlier.forecast)
+        assertFalse(r.overview(month.plus(-2), today).first().hasEntries)
+        r.overview(month.plus(1), today).first()
+        r.overview(month.plus(2), today).first()
+        assertEquals(500, r.lastOverview(month)?.summary?.spentCents, "also after a look at the months beside it")
+        r.overview(month.plus(3), today).first()
+        assertNull(r.lastOverview(month), "not all of them for good")
+    }
 
     @Test fun seedingIsIdempotent() = runBlocking {
         val r = repo()
@@ -113,7 +165,7 @@ class RepositoryTest {
         val today = LocalDate(2026, 12, 23)
         val r = withMusic(today)
         val dayBefore = LocalDate(2026, 12, 27)
-        suspend fun ExpenserRepository.planned() = forecast(today).first().plannedCents
+        suspend fun ExpenserRepository.planned() = overview(MonthKey.of(today), today).first().forecast?.plannedCents
         assertEquals(1500, r.planned())
         assertEquals("Music", r.upcomingReminders(dayBefore).single().recurring.description)
         val moved = checkNotNull(r.entry(music.id))
@@ -148,7 +200,7 @@ class RepositoryTest {
             val r = withMusic(today)
             r.saveRecurring(checkNotNull(r.recurringById("rule")).copy(startDate = day), today)
             assertEquals(day, r.entry(music.id)?.date)
-            assertEquals(if (day > today) 1500 else 0, r.forecast(today).first().plannedCents, "$day")
+            assertEquals(if (day > today) 1500L else 0L, r.overview(MonthKey.of(today), today).first().forecast?.plannedCents, "$day")
             val next = LocalDate(2027, 1, day.day)
             r.generateRecurring(next)
             assertEquals(listOf(day, next), r.allEntriesOnce().map { it.date }.sorted())
@@ -168,7 +220,7 @@ class RepositoryTest {
         val r = withMusic(today)
         val weekly = checkNotNull(r.recurringById("rule")).copy(startDate = LocalDate(2026, 12, 21), rule = RecurrenceRule(RecurrenceRule.Frequency.WEEKLY))
         r.saveRecurring(weekly, today)
-        assertEquals(1500, r.forecast(today).first().plannedCents)
+        assertEquals(1500L, r.overview(MonthKey.of(today), today).first().forecast?.plannedCents)
         r.generateRecurring(LocalDate(2026, 12, 28))
         assertEquals(listOf(21, 28), r.allEntriesOnce().map { it.date.day }.sorted())
     }

@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.first
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            // Alarms do not survive a restart or an update of the app.
+            // A restart ends all alarms.
             Intent.ACTION_BOOT_COMPLETED -> {
                 schedule(context)
                 // The phone was off or still locked at nine. What was already shown is not shown again.
@@ -73,8 +73,10 @@ class ReminderReceiver : BroadcastReceiver() {
             val now = ZonedDateTime.now()
             val todayAt = now.with(TIME)
             val next = if (todayAt > now) todayAt else todayAt.plusDays(1)
+            // The alarm of today can come up to an hour late. That of tomorrow has another number, so it does not take its place.
+            val number = (next.toLocalDate().toEpochDay() % 2).toInt()
             val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_REMIND)
-            val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val pending = PendingIntent.getBroadcast(context, number, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             context.getSystemService(AlarmManager::class.java)
                 .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pending)
         }

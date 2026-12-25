@@ -141,11 +141,15 @@ fun TrendsScreen(
     val store = rememberStoring()
     val snackbar = remember { SnackbarHostState() }
 
-    fun hide(insight: Insight.Regular) = store {
-        repository.setNotRegular(insight.key, true)
-        snackbar.currentSnackbarData?.dismiss()
-        val answer = snackbar.showSnackbar(getString(Res.string.insight_hidden), getString(Res.string.undo), duration = SnackbarDuration.Long)
-        if (answer == SnackbarResult.ActionPerformed) repository.setNotRegular(insight.key, false)
+    val once = remember { OneTap() }
+
+    fun hide(insight: Insight.Regular) = once {
+        store {
+            repository.setNotRegular(insight.key, true)
+            snackbar.currentSnackbarData?.dismiss()
+            val answer = snackbar.showSnackbar(getString(Res.string.insight_hidden), getString(Res.string.undo), duration = SnackbarDuration.Long)
+            if (answer == SnackbarResult.ActionPerformed) repository.setNotRegular(insight.key, false)
+        }
     }
 
     ListScreen(

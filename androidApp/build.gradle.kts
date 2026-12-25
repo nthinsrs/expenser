@@ -42,9 +42,10 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
-    // SQLCipher is large. Compressed, the download is a third smaller, and only the part for this phone is unpacked.
+    // Compressed, the download is half the size. The phone unpacks only its own part of SQLCipher, and runs both as fast.
     packaging {
         jniLibs { useLegacyPackaging = true }
+        dex { useLegacyPackaging = true }
         // One copy of the Apache licence is in licenses/; the rest is only read by developer tools.
         resources { excludes += listOf("META-INF/androidx/**/LICENSE.txt", "META-INF/*.version", "kotlin/**", "DebugProbesKt.bin") }
     }
@@ -87,7 +88,6 @@ dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.splashscreen)
-    implementation(libs.androidx.fragment)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.compose.runtime)
     implementation(libs.compose.ui)

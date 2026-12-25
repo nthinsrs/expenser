@@ -78,7 +78,6 @@ import app.expenser.domain.CategoryTotal
 import app.expenser.domain.Favourite
 import app.expenser.domain.Forecast
 import app.expenser.domain.Headline
-import app.expenser.domain.MonthAggregator
 import app.expenser.domain.MonthKey
 import app.expenser.domain.MonthSummary
 import app.expenser.domain.Tone
@@ -109,8 +108,8 @@ import app.expenser.resources.settings
 import app.expenser.resources.spent
 import app.expenser.resources.trends
 import app.expenser.resources.update_later
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.stringArrayResource
@@ -119,6 +118,9 @@ import org.jetbrains.compose.resources.stringResource
 /** The month of the first page, and how many there are: up to the year 2099. */
 private val FIRST_MONTH = MonthKey(1970, 1)
 private const val PAGE_COUNT = 130 * 12
+
+/** When the page has slid in and its ring is drawn. */
+private const val BESIDE_AFTER_MS = 1300L
 
 @Composable
 fun MonthScreen(
@@ -198,7 +200,13 @@ fun MonthScreen(
                 }
                 Banner(stringResource(text), stringResource(Res.string.update_later) to onDismissAdvice, stringResource(Res.string.settings) to onBackups)
             }
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+            // The months beside this one would hold it up. Until they are there, a swipe builds its page itself.
+            var beside by remember { mutableIntStateOf(0) }
+            LaunchedEffect(Unit) {
+                delay(BESIDE_AFTER_MS)
+                beside = 1
+            }
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = beside) { page ->
                 val pageMonth = FIRST_MONTH.plus(page)
                 MonthPage(
                     repository, pageMonth, pageMonth == current, padding.calculateBottomPadding(),
@@ -297,18 +305,8 @@ private fun MonthPage(
     onTrends: () -> Unit,
     onBudgets: () -> Unit,
 ) {
-    val categories by repository.categories.collectAsState(initial = emptyList())
-    val entriesFlow = remember(month) { repository.entriesForMonth(month) }
-    val entries by entriesFlow.collectAsState(initial = null)
     val day = LocalDay.current
-    // What is carried over depends on which month it is now.
-    val budgets by remember(month, MonthKey.of(day)) { repository.budgets(month) }.collectAsState(initial = null)
-    val forecast by remember(isCurrent, day) { if (isCurrent) repository.forecast(day) else flowOf(null) }.collectAsState(initial = null)
-    val favourites by remember(isCurrent) { if (isCurrent) repository.favourites else flowOf(emptyList()) }.collectAsState(initial = null)
-    val goals by remember(isCurrent) { if (isCurrent) repository.goals else flowOf(emptyList()) }.collectAsState(initial = null)
-    val summary = remember(categories, entries, budgets) {
-        entries?.let { e -> budgets?.let { MonthAggregator.summarize(categories, e, it) } }
-    }
+    val overview by remember(month, day) { repository.overview(month, day) }.collectAsState(initial = repository.lastOverview(month))
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -317,14 +315,13 @@ private fun MonthPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Nothing until everything is there, so that the list comes back where it was.
-        val chips = favourites ?: return@LazyColumn
-        val open = goals?.filter { !it.isReached } ?: return@LazyColumn
-        if (summary == null) return@LazyColumn
-        item("hero") { HeroCard(summary, forecast, isCurrent, onOpenEntries.takeIf { !entries.isNullOrEmpty() }, onTrends, onBudgets) }
-        if (chips.isNotEmpty()) {
+        val shown = overview ?: return@LazyColumn
+        val summary = shown.summary
+        item("hero") { HeroCard(summary, shown.forecast, isCurrent, onOpenEntries.takeIf { shown.hasEntries }, onTrends, onBudgets) }
+        if (shown.favourites.isNotEmpty()) {
             item("favourites") {
                 FavouriteChips(
-                    chips, categories, onAddFavourite, onChangeFavourite,
+                    shown.favourites, shown.categories, onAddFavourite, onChangeFavourite,
                     onMoveToFront = onMoveFavourite,
                     onRemove = onRemoveFavourite,
                 )
@@ -353,7 +350,7 @@ private fun MonthPage(
                 }
             }
         }
-        if (open.isNotEmpty()) item("goals") { GoalsCard(open, onOpenGoal) }
+        if (shown.goals.isNotEmpty()) item("goals") { GoalsCard(shown.goals, onOpenGoal) }
     }
 }
 

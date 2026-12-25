@@ -158,6 +158,7 @@ fun EntryScreen(
 ) {
     val scope = rememberCoroutineScope()
     val store = rememberStoring()
+    val once = remember { OneTap() }
     val categories by repository.categories.collectAsState(initial = emptyList())
 
     val day = LocalDay.current
@@ -362,7 +363,7 @@ fun EntryScreen(
                 parts = parts,
                 categories = categories,
                 onEdit = { partSheet = PartEdit(it) },
-                onRemove = { parts -= it },
+                onRemove = { part -> once { parts -= part } },
                 onAdd = { partSheet = PartEdit(null) },
             )
         }
@@ -501,7 +502,7 @@ internal fun CategoryPicker(
     OnNewCategory { onOpenParent(null); onSelect(it); made = it }
     // Going back closes a level that was just opened. An entry that was opened with its level is left at once.
     var tapped by remember { mutableStateOf(false) }
-    PlatformBackHandler(enabled = tapped && parent != null) { tapped = false; onOpenParent(null) }
+    ScreenBackHandler(enabled = tapped && parent != null) { tapped = false; onOpenParent(null) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
             if (parent != null) {

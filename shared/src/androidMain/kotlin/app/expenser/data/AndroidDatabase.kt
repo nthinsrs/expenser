@@ -5,6 +5,11 @@ import android.util.Log
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.expenser.db.ExpenserDatabase
 import app.expenser.ui.DataState
+import app.expenser.ui.today
+import java.io.File
+import java.io.PushbackInputStream
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,10 +20,6 @@ import kotlinx.coroutines.withContext
 import net.zetetic.database.DatabaseErrorHandler
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteOpenHelper
-import java.io.File
-import java.io.PushbackInputStream
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 /**
  * One database connection for the whole process, so the app, the widget and the reminders see each other's changes.
@@ -49,7 +50,7 @@ object AndroidData {
         withContext(Dispatchers.IO) {
             val app = context.applicationContext
             val keys = DatabaseKey(app)
-            try {
+            val repository = try {
                 if (password != null) recover(app, keys, password)
                 openNow(app, keys).also {
                     matchPassword(keys, it.repository)
@@ -61,6 +62,8 @@ object AndroidData {
                 current.value = if (keys.canRecover) DataState.NeedsPassword(wrong) else DataState.Unreadable
                 null
             }
+            // The app is still busy with its first picture. Later this would hold up the month on screen.
+            repository?.also { runCatching { it.startDay(today()) }.onFailure { e -> Log.e(TAG, "The start of the day failed", e) } }
         }
     }
 

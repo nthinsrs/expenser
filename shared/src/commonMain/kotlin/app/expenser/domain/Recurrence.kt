@@ -86,10 +86,10 @@ object Recurrence {
         return LocalDate(target.year, target.month, day)
     }
 
-    /** The entries a rule should have produced up to [until], with deterministic ids. Paused rules produce none. */
-    fun dueEntries(r: Recurring, until: LocalDate): List<Entry> {
+    /** The entries a rule should have produced [after] a day and up to [until], with deterministic ids. Paused rules produce none. */
+    fun dueEntries(r: Recurring, until: LocalDate, after: LocalDate? = null): List<Entry> {
         if (r.paused) return emptyList()
-        return occurrences(r.rule, r.startDate, r.endDate, until).map { date ->
+        return occurrences(r.rule, r.startDate, r.endDate, until).filter { after == null || it > after }.map { date ->
             Entry(
                 id = Uuid5.forOccurrence(r.id, date.toString()),
                 amountCents = r.amountCents,

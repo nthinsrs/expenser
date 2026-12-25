@@ -173,7 +173,8 @@ fun PickDateDialog(date: LocalDate, onPick: (LocalDate) -> Unit, earliest: Local
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = {
+            // There is no day while a typed date is not complete.
+            TextButton(enabled = state.selectedDateMillis != null, onClick = {
                 state.selectedDateMillis?.let { onPick(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date) }
                 onDismiss()
             }) { Text(stringResource(Res.string.ok)) }

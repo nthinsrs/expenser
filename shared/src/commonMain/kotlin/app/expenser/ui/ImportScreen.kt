@@ -88,6 +88,7 @@ import app.expenser.resources.statement_unknown
 import app.expenser.resources.statement_unknown_note
 import app.expenser.resources.to_date
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
@@ -483,7 +484,16 @@ private fun ImportForm(
         val known = repository.entryIds()
         val added = if (result.entries.all { it.id in known }) 0 else {
             files.writePrivate(BEFORE_RESTORE) { BackupFile.write(repository, it) }
-            repository.importEntries(result.newCategories, result.entries)
+            try {
+                repository.importEntries(result.newCategories, result.entries)
+            } catch (e: CancellationException) {
+                // The screen was closed. The entries can be there all the same.
+                throw e
+            } catch (e: Exception) {
+                // Nothing was changed, so there is nothing to undo.
+                files.deletePrivate(BEFORE_RESTORE)
+                throw e
+            }
         }
         onImported(added)
         onDone()

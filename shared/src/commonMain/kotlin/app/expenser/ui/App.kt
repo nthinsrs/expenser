@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -43,7 +44,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.expenser.data.ExpenserRepository
-import app.expenser.data.StorageFullException
 import app.expenser.data.Updater
 import app.expenser.domain.Budgets
 import app.expenser.domain.Category
@@ -163,6 +163,14 @@ internal fun OnNewCategory(onTake: (String) -> Unit) {
 
 private val LocalPlace = staticCompositionLocalOf<Place?> { null }
 
+private val LocalIsShown = compositionLocalOf { true }
+
+/** Takes the back key. While the screens change, only the one that comes gets it, not the one that goes or is covered. */
+@Composable
+internal fun ScreenBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    PlatformBackHandler(enabled && LocalIsShown.current, onBack)
+}
+
 /** Like remember, but for as long as the screen is open: another screen may cover it, or the app lock. Every [key] is used once on a screen. */
 @Composable
 fun <T : Any> rememberOnScreen(key: String, init: () -> T): T {
@@ -245,10 +253,9 @@ class Navigator {
         if (place.id == from) place.newCategoryId = categoryId
     }
 
-    /** Closes the form of a goal that was deleted, and the goal's own page. */
-    internal fun goalDeleted(id: String?) {
-        back()
-        if (id != null && current == Screen.GoalDetail(id)) back()
+    /** Closes the form of a goal that was deleted, if it is still open, and the goal's own page. */
+    internal fun goalDeleted(id: String) {
+        while (current == Screen.GoalEdit(id) || current == Screen.GoalDetail(id)) back()
     }
 
     /** Shows [screen] instead of the current one; going back skips the current one. */
@@ -351,16 +358,13 @@ fun App(
 
     LaunchedEffect(Unit) {
         if (repository.isNew()) navigator.startSetup()
+        // Together with the first screen. A moment later would be one more empty picture.
+        if (navigator.locked == null) navigator.locked = repository.setting(ExpenserRepository.LOCK_KEY) == "1"
         started = true
-        // On a full phone nothing can be added. What there is can still be looked at, and the next start tries again.
-        unlessFull {
-            repository.seedIfNeeded()
-            repository.dropOldReceipts()
-        }
-        snapshotFlow { day }.collect { repository.generateRecurring(it) }
+        snapshotFlow { day }.collect { repository.startDay(it) }
     }
     LaunchedEffect(day) { navigator.startDay(day) }
-    // The first known value of the setting decides whether we start locked.
+    // Also when Android made the window again after a long time away, which is when ON_START forgets the answer.
     LaunchedEffect(lockSetting) {
         if (navigator.locked == null && lockSetting != LOADING) navigator.locked = lockSetting == "1"
     }
@@ -403,10 +407,6 @@ fun App(
 
 private const val LOADING = "\u0000loading"
 
-private suspend fun unlessFull(block: suspend () -> Unit) {
-    try { block() } catch (_: StorageFullException) {}
-}
-
 @Composable
 private fun AppContent(
     repository: ExpenserRepository,
@@ -438,6 +438,7 @@ private fun AppContent(
 
     /** Leaves a form that was filled in, with a way back to it. */
     fun leaveUnsaved(form: Place, message: StringResource) {
+        if (form != navigator.place) return
         navigator.back()
         scope.launch { offer(getString(message), Res.string.keep_editing) { navigator.reopen(form) } }
     }
@@ -538,8 +539,13 @@ private fun AppContent(
             },
             label = "screens",
         ) { place ->
-            val back: () -> Unit = { navigator.back() }
-            CompositionLocalProvider(LocalPlace provides place, LocalMessage provides say, LocalMessages provides snackbar.takeIf { place == navigator.place }) { states.SaveableStateProvider(place.id) { when (val screen = place.screen) {
+            val isShown = place == navigator.place
+            // Something that a second tap started, or that took a while, must not close the screen behind this one, too.
+            fun close(how: () -> Unit) { if (place == navigator.place) how() }
+            val back = { close { navigator.back() } }
+            CompositionLocalProvider(
+                LocalPlace provides place, LocalIsShown provides isShown, LocalMessage provides say, LocalMessages provides snackbar.takeIf { isShown },
+            ) { states.SaveableStateProvider(place.id) { Box(if (isShown) Modifier else Modifier.untouchable()) { when (val screen = place.screen) {
                 Screen.Month -> MonthScreen(
                     repository = repository,
                     month = navigator.month,
@@ -621,7 +627,7 @@ private fun AppContent(
                 is Screen.CategoryEdit -> CategoryEditScreen(
                     repository, screen.categoryId, screen.kind, screen.parentId, onDone = back,
                     onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
-                    onSaved = navigator::made,
+                    onSaved = { close { navigator.made(it) } },
                 )
                 Screen.RecurringList -> RecurringListScreen(repository, onBack = back) { navigator.push(Screen.RecurringEdit(it)) }
                 is Screen.RecurringEdit -> RecurringEditScreen(
@@ -652,7 +658,7 @@ private fun AppContent(
                 is Screen.GoalDetail -> GoalScreen(repository, screen.goalId, onBack = back) { navigator.push(Screen.GoalEdit(screen.goalId)) }
                 is Screen.GoalEdit -> GoalEditScreen(
                     repository, screen.goalId, onDone = back, onUnsaved = { leaveUnsaved(place, Res.string.changes_not_saved) },
-                ) { navigator.goalDeleted(screen.goalId) }
+                ) { screen.goalId?.let(navigator::goalDeleted) }
                 is Screen.Setup -> SetupScreen(
                     repository, screen.step,
                     onStep = { navigator.push(Screen.Setup(it)) },
@@ -674,7 +680,7 @@ private fun AppContent(
                         )
                     }
                 }
-            } } }
+            } } } }
         }
         // Above the round button of the screens that have one.
         val isForm = navigator.current.isForm

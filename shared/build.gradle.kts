@@ -54,8 +54,6 @@ kotlin {
         val jvmSharedMain by creating { dependsOn(commonMain.get()) }
         androidMain { dependsOn(jvmSharedMain) }
         androidMain.dependencies {
-            implementation(libs.androidx.biometric)
-            implementation(libs.androidx.fragment)
             implementation(libs.sqldelight.android)
             implementation(libs.sqlcipher.android)
             implementation(libs.androidx.activity.compose)

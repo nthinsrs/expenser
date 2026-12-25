@@ -1,11 +1,5 @@
 package app.expenser.ui
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.expenser.data.ExpenserRepository
 import app.expenser.db.ExpenserDatabase
@@ -29,10 +23,6 @@ class MonthOnScreenTest {
         }
     }
 
-    private class Owner : LifecycleOwner {
-        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
-    }
-
     /** Decides whether a message says where a new entry went. */
     @Test fun theMonthBehindAFormIsTheOneOfItsCategoryPage() {
         val now = MonthKey.of(today())
@@ -52,13 +42,8 @@ class MonthOnScreenTest {
     @Test fun theCurrentMonthIsBackAfterALongTimeAway() {
         val now = MonthKey.of(today())
         val navigator = Navigator()
-        val owner = Owner()
-        val scene = ImageComposeScene(480, 900) {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) { ExpenserTheme { App(repository, navigator) } }
-        }
-        try {
-            var time = 0L
-            fun settle() = repeat(40) { scene.render(time); time += 50_000_000L; Thread.sleep(5) }
+        AppScene(navigator) { repository }.use { app ->
+            fun settle() = app.run(40, stepMs = 50, pauseMs = 5)
             settle()
             navigator.month = now.plus(-2)
             settle()
@@ -69,8 +54,6 @@ class MonthOnScreenTest {
             navigator.locked = false
             settle()
             assertEquals(now, navigator.month)
-        } finally {
-            scene.close()
         }
     }
 }

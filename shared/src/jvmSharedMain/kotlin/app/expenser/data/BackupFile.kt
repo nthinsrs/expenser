@@ -96,6 +96,9 @@ actual object BackupFile {
     } catch (_: IllegalArgumentException) {
         // ZipInputStream reports badly encoded names this way.
         throw BackupException(BackupProblem.UNREADABLE)
+    } catch (_: OutOfMemoryError) {
+        // A small file can unpack to more than this phone holds.
+        throw BackupException(BackupProblem.UNREADABLE)
     }
 
     private fun readLedger(zip: ZipInputStream): Ledger {

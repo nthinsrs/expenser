@@ -243,6 +243,12 @@ insertEntryIfAbsent:
 INSERT OR IGNORE INTO entry (id, amount_cents, kind, category_id, description, date, recurring_id, updated_at, deleted)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+entryIds:
+SELECT id FROM entry;
+
+idsAmong:
+SELECT id FROM entry WHERE id IN :ids;
+
 allRecurring:
 SELECT * FROM recurring WHERE deleted = 0 ORDER BY paused, description;
 
@@ -381,8 +387,9 @@ hasRows:
 SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM entry LIMIT 1)) + (SELECT COUNT(*) FROM (SELECT 1 FROM recurring LIMIT 1))
     + (SELECT COUNT(*) FROM (SELECT 1 FROM goal LIMIT 1)) + (SELECT COUNT(*) FROM (SELECT 1 FROM favourite LIMIT 1));
 
-countEntries:
-SELECT COUNT(*) FROM entry WHERE deleted = 0;
+-- Stops at ten. More than that nobody asks for.
+countUpToTenEntries:
+SELECT COUNT(*) FROM (SELECT 1 FROM entry WHERE deleted = 0 LIMIT 10);
 
 entryIdsWithReceipts:
 SELECT DISTINCT entry_id FROM receipt WHERE deleted = 0;
@@ -397,7 +404,7 @@ UPDATE receipt SET deleted = 1, data = :empty, updated_at = :updatedAt WHERE id 
 -- Photos of entries deleted before :cutoff. Until then an undo still finds them.
 dropReceiptsOfDeletedEntries:
 UPDATE receipt SET deleted = 1, data = :empty, updated_at = :updatedAt
-WHERE deleted = 0 AND entry_id IN (SELECT id FROM entry WHERE deleted = 1 AND updated_at < :cutoff);
+WHERE deleted = 0 AND EXISTS (SELECT 1 FROM entry WHERE entry.id = receipt.entry_id AND entry.deleted = 1 AND entry.updated_at < :cutoff);
 
 -- Backup: every row, tombstones included
 

@@ -74,6 +74,7 @@ enum class BackupAdvice {
     AUTO_FAILED, OLD, NEVER;
 
     companion object {
+        /** The query behind it stops counting there. */
         private const val ENTRIES = 10
         private const val DAYS = 30
 

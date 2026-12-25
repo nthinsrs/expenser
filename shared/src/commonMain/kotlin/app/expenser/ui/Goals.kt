@@ -134,10 +134,18 @@ fun GoalScreen(repository: ExpenserRepository, goalId: String, onBack: () -> Uni
     val goals by repository.goals.collectAsState(initial = emptyList())
     val deposits by remember(goalId) { repository.deposits(goalId) }.collectAsState(initial = null)
     val store = rememberStoring()
+    val once = remember { OneTap() }
     val snackbar = remember { SnackbarHostState() }
     // True to put money aside, false to take it out.
     var moving by remember { mutableStateOf<Boolean?>(null) }
     val goal = goals.firstOrNull { it.id == goalId }
+
+    fun delete(deposit: Deposit) = store {
+        repository.setDepositDeleted(deposit.id, true)
+        snackbar.currentSnackbarData?.dismiss()
+        val answer = snackbar.showSnackbar(getString(Res.string.deleted), getString(Res.string.undo), duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) repository.setDepositDeleted(deposit.id, false)
+    }
 
     ListScreen(
         goal?.name.orEmpty(), onBack, snackbar = snackbar,
@@ -171,14 +179,7 @@ fun GoalScreen(repository: ExpenserRepository, goalId: String, onBack: () -> Uni
                             Note(formatDate(d.date))
                         }
                         AmountText(d.amountCents, Kind.EXPENSE)
-                        IconButton(onClick = {
-                            store {
-                                repository.setDepositDeleted(d.id, true)
-                                snackbar.currentSnackbarData?.dismiss()
-                                val answer = snackbar.showSnackbar(getString(Res.string.deleted), getString(Res.string.undo), duration = SnackbarDuration.Long)
-                                if (answer == SnackbarResult.ActionPerformed) repository.setDepositDeleted(d.id, false)
-                            }
-                        }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        IconButton(onClick = { once { delete(d) } }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.delete), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }

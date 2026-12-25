@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.LocaleList
 import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -16,7 +17,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.lifecycleScope
@@ -72,8 +72,7 @@ class OpenScreens(app: Application, state: SavedStateHandle) : AndroidViewModel(
     }
 }
 
-// FragmentActivity (a ComponentActivity) is required by BiometricPrompt for the app lock.
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     private val navigator get() = screens.navigator
     private val screens by viewModels<OpenScreens>()
 
@@ -107,7 +106,8 @@ class MainActivity : FragmentActivity() {
                 repository.settingFlow(ExpenserRepository.OVERALL_BUDGET_KEY),
                 repository.settingFlow(ExpenserRepository.BUDGET_CARRY_KEY),
                 repository.settingFlow(ExpenserRepository.LOCK_KEY),
-            ) { _, _, _, _ -> }.collect { SpendingWidget.refresh(this@MainActivity) }
+                repository.startedOn,
+            ) { _, _, _, _, _ -> }.collect { SpendingWidget.refresh(this@MainActivity) }
         }
         val version = AndroidUpdates.versionName(this)
         val updater = AndroidUpdates.of(this)

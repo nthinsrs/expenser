@@ -68,7 +68,7 @@ fun EntryListScreen(
     val tags by repository.tags.collectAsState(initial = emptyList())
     val selection = rememberOnScreen("selection") { EntrySelection() }
     val chosen = remember(shown, selection.ids) { selection.ids?.let { ids -> shown.filter { it.id in ids } } }
-    PlatformBackHandler(enabled = chosen != null) { selection.end() }
+    ScreenBackHandler(enabled = chosen != null) { selection.end() }
 
     ListScreen(
         title = if (chosen == null) title else if (chosen.isEmpty()) stringResource(Res.string.select_title) else chosen.size.toString(),
